@@ -1,0 +1,153 @@
+"""Read and write the user-editable settings shared by the GUI Settings dialog and the CLI.
+
+Both front ends use the same file (``USER_STATE_PATH``). The CLI never rewrites
+the whole file from a stale copy: :func:`update_settings` re-reads it, changes only
+the settings keys and writes atomically, so analytics, progress and recent files
+written by the app are preserved.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from .anki import AnkiSettings
+from .appearance_manager import available_themes
+from .language_config import SUPPORTED_LANGUAGES
+from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
+from .user_data import default_user_data
+
+_BOOL_TRUE = {"1", "true", "yes", "on", "y"}
+_BOOL_FALSE = {"0", "false", "no", "off", "n"}
+
+
+def _text(value: str) -> str:
+    text = str(value).strip()
+    if not text:
+        raise ValueError("value cannot be empty")
+    return text
+
+
+def _language(value: str) -> str:
+    code = str(value).strip().lower()
+    if code not in SUPPORTED_LANGUAGES:
+        raise ValueError(f"unknown language '{value}' (choose from {', '.join(sorted(SUPPORTED_LANGUAGES))})")
+    return code
+
+
+def _choice(*options: str):
+    def parse(value: str) -> str:
+        text = str(value).strip().lower()
+        if text not in options:
+            raise ValueError(f"must be one of: {', '.join(options)}")
+        return text
+
+    return parse
+
+
+def _theme(value: str) -> str:
+    ids = [theme_id for theme_id, _ in available_themes()]
+    return _choice(*ids)(value)
+
+
+def _bool(value: str) -> bool:
+    text = str(value).strip().lower()
+    if text in _BOOL_TRUE:
+        return True
+    if text in _BOOL_FALSE:
+        return False
+    raise ValueError("must be on/off (or true/false, yes/no)")
+
+
+def _tags(value) -> list[str]:
+    if isinstance(value, str):
+        return value.replace(",", " ").split()
+    return [str(tag).strip() for tag in value if str(tag).strip()]
+
+
+# CLI key -> (section, field, parser, help text)
+SETTING_SPECS: dict[str, tuple[str, str, object, str]] = {
+    "deck": ("anki", "deck_name", _text, "Anki deck new cards go into"),
+    "note-type": ("anki", "note_type", _text, "Anki note type (model)"),
+    "sentence-field": ("anki", "sentence_field", _text, "Note field that receives the sentence"),
+    "translation-field": ("anki", "translation_field", _text, "Note field that receives the translation"),
+    "url": ("anki", "connect_url", _text, "AnkiConnect URL"),
+    "tags": ("anki", "tags", _tags, "Space-separated tags added to every card"),
+    "learning-language": ("preferences", "learning_language", _language, "Language you are learning"),
+    "native-language": ("preferences", "native_language", _language, "Language translations are shown in"),
+    "translation-mode": ("preferences", "translation_mode", _choice("online", "offline"), "online or offline"),
+    "prefetch": ("preferences", "prefetch_enabled", _bool, "Pre-translate pages in the background (on/off)"),
+    "theme": ("preferences", "theme_mode", _theme, "Appearance theme id"),
+}
+
+
+def parse_setting(key: str, value) -> tuple[str, str, object]:
+    """Validate one ``key=value`` pair; returns ``(section, field, parsed_value)``."""
+    if key not in SETTING_SPECS:
+        raise ValueError(f"unknown setting '{key}' (known: {', '.join(SETTING_SPECS)})")
+    section, field, parser, _ = SETTING_SPECS[key]
+    try:
+        return section, field, parser(value)
+    except ValueError as exc:
+        raise ValueError(f"{key}: {exc}") from None
+
+
+def _read_raw(path: Path | None = None) -> dict:
+    candidates = [path] if path is not None else [USER_STATE_PATH, LEGACY_USER_STATE_PATH]
+    for candidate in candidates:
+        if not candidate.exists():
+            continue
+        try:
+            loaded = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(loaded, dict):
+            return loaded
+    return {}
+
+
+def read_settings(path: Path | None = None) -> dict:
+    """Return ``{"anki": {...}, "preferences": {...}}`` with defaults filled in."""
+    raw = _read_raw(path)
+    defaults = default_user_data()
+    prefs = {**defaults["preferences"], **(raw.get("preferences") if isinstance(raw.get("preferences"), dict) else {})}
+    keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "theme_mode")
+    return {
+        "anki": AnkiSettings.from_dict(raw.get("anki")).to_dict(),
+        "preferences": {name: prefs[name] for name in keep},
+    }
+
+
+def update_settings(changes: dict[str, dict], path: Path | None = None) -> dict:
+    """Merge ``{"anki": {...}, "preferences": {...}}`` into the shared file and save atomically.
+
+    Everything else in the file is left untouched. Returns the settings as saved.
+    """
+    target = path if path is not None else USER_STATE_PATH
+    payload = _read_raw(path) or default_user_data()
+    if isinstance(changes.get("anki"), dict):
+        merged = {**AnkiSettings.from_dict(payload.get("anki")).to_dict(), **changes["anki"]}
+        payload["anki"] = AnkiSettings.from_dict(merged).to_dict()
+    if isinstance(changes.get("preferences"), dict):
+        prefs = payload.get("preferences") if isinstance(payload.get("preferences"), dict) else {}
+        payload["preferences"] = {**prefs, **changes["preferences"]}
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = target.with_suffix(".tmp")
+    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temp, target)
+    return read_settings(target)
+
+
+def apply_pairs(pairs: dict[str, object], path: Path | None = None) -> dict:
+    """Validate CLI ``key -> value`` pairs, then save them. Raises ``ValueError`` before writing anything."""
+    changes: dict[str, dict] = {"anki": {}, "preferences": {}}
+    for key, value in pairs.items():
+        section, field, parsed = parse_setting(key, value)
+        changes[section][field] = parsed
+    return update_settings(changes, path)
+
+
+def flatten(settings: dict) -> dict[str, object]:
+    """Settings as ``{cli key: value}`` for display."""
+    return {key: settings[section][field] for key, (section, field, _, _) in SETTING_SPECS.items()}

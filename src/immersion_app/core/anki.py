@@ -342,7 +342,7 @@ def fetch_deck_words() -> set:
     return words
 
 
-def add_anki_card(sentence, target_word, translation):
+def add_anki_card(sentence, target_word, translation, extra_tags=()):
     logger.info(f"Adding Anki card: word='{target_word}', sentence_length={len(sentence)} chars")
     logger.debug(f"Card details: sentence='{sentence[:100]}...', translation='{translation}'")
     settings = _settings
@@ -353,7 +353,7 @@ def add_anki_card(sentence, target_word, translation):
             settings.sentence_field: highlight_word_in_sentence(sentence, target_word),
             settings.translation_field: translation,
         },
-        "tags": list(settings.tags),
+        "tags": list(settings.tags) + [tag for tag in extra_tags if tag and tag not in settings.tags],
     }
     try:
         note_id = anki_connect_invoke("addNote", note=note)

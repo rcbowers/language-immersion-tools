@@ -10,6 +10,7 @@ class WorkspaceMode(Enum):
     WELCOME = auto()
     PDF = auto()
     VIDEO = auto()
+    LOOKUP = auto()
 
 
 class ModeManager(QObject):
@@ -63,7 +64,7 @@ class ModeManager(QObject):
             self.set_mode(WorkspaceMode.WELCOME, force=True)
 
     def _can_transition_to(self, mode: WorkspaceMode) -> bool:
-        if mode == WorkspaceMode.WELCOME:
+        if mode in (WorkspaceMode.WELCOME, WorkspaceMode.LOOKUP):
             return True
         if mode == WorkspaceMode.PDF:
             return self._pdf_loaded

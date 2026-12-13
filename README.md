@@ -111,7 +111,7 @@ The dot in the status bar fills in (●) when study time is being counted. It co
 
 ## Online vs offline translation
 - **Online** is the default. It uses Google Translate through [`googletrans`](https://pypi.org/project/googletrans/), which is an unofficial library. It needs internet and sends the words you look up to Google, and since it's unofficial it sometimes breaks or gets rate limited. If that happens, turn off *Pre-translate words on each page* in Settings or switch to offline.
-- **Offline** uses [MarianMT](https://huggingface.co/Helsinki-NLP) models through Hugging Face Transformers. Install `requirements-offline.txt` first. The first time you use a language pair it downloads that model (a few hundred MB). After that everything stays on your computer.
+- **Offline** uses [MarianMT](https://huggingface.co/Helsinki-NLP) models through Hugging Face Transformers. Install `requirements-offline.txt` first. The first time you use a language pair it downloads that model (a few hundred MB). After that everything stays on your computer. With `ctranslate2` installed (included in `requirements-offline.txt`) the model is also converted once to a faster int8 format, which makes offline translation about 4x faster and its startup about a second.
 
 You can switch in Settings or by clicking the *Translation* badge in the status bar.
 
@@ -141,6 +141,25 @@ python -m immersion_app.cli.analyze books --types srt pdf            # word-freq
 python auto_miner.py [INPUT_FILE] [--deck "My Deck"] [--source-lang es] [--target-lang en]
 ```
 By default it reads `automine_inputs.md` from the data folder. You can point it at a different file with `IMMERSION_AUTOMINE_FILE`.
+
+**Lookup Mode** is for immersing on paper: pick a source on the welcome screen (*Lookup Mode*), type a word, and the app translates it, finds the sentence in your digital copy of the source and adds the Anki card. The same thing is available in a terminal:
+
+```bash
+python lookup_miner.py [SOURCE] [--deck "My Deck"] [--source-lang es] [--target-lang en]
+```
+`SOURCE` is a PDF, EPUB or SRT path or a web URL. Without it you're asked for one (Enter reuses the last source). Languages default to the ones set in the app.
+
+There's also a full-screen, colour version with the same options (`pip install -r requirements-tui.txt` first): `python lookup_miner_tui.py [SOURCE]`. Enter adds the card, Esc skips, `E` edits the translation, Left/Right switch matches, `, . < >` adjust the context, Ctrl+X picks a different source, Ctrl+Q quits. Words match without accents (`cancion` finds `canción`). After translating a sentence (Shift+Enter or `T`), Shift+Up/Down step to the previous/next sentence in the source and translate it for reference (the target word is dropped); Esc goes back to typing a word. Translation runs in the background: the card and its matches (or the next sentence) appear straight away, so you can switch matches or keep stepping while it translates.
+
+**Settings from the terminal.** `immersion_settings.py` is the command-line version of the Settings dialog and uses the same saved settings, so the app and every CLI stay in sync (the app picks up CLI changes when you switch back to its window):
+
+```bash
+python immersion_settings.py                    # walk through every setting (lists decks/note types from Anki)
+python immersion_settings.py show
+python immersion_settings.py set deck="2025 Spanish Immersion" note-type=Basic sentence-field=Front translation-field=Back
+python immersion_settings.py check              # verify the deck, note type and fields exist in Anki
+python immersion_settings.py keys               # every setting you can set
+```
 
 ## Troubleshooting
 - **Anki says "Not connected."** Make sure Anki is open and AnkiConnect is installed, then click the badge to check again. 

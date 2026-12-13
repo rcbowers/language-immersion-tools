@@ -107,3 +107,22 @@ class ModeManagerTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LookupModeTests(unittest.TestCase):
+    """Lookup mode needs no loaded content."""
+
+    def test_lookup_mode_reachable_without_content(self):
+        manager = ModeManager()
+        capture = SignalCapture()
+        manager.mode_changed.connect(capture.on_mode_changed)
+        self.assertTrue(manager.set_mode(WorkspaceMode.LOOKUP))
+        self.assertEqual(manager.current_mode, WorkspaceMode.LOOKUP)
+        self.assertEqual(capture.mode_changes, [WorkspaceMode.LOOKUP])
+        self.assertEqual(manager.mode_string(), "")
+
+    def test_lookup_returns_to_welcome(self):
+        manager = ModeManager()
+        manager.set_mode(WorkspaceMode.LOOKUP)
+        self.assertTrue(manager.set_mode(WorkspaceMode.WELCOME))
+        self.assertEqual(manager.current_mode, WorkspaceMode.WELCOME)

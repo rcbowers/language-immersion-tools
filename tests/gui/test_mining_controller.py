@@ -215,3 +215,12 @@ def test_manual_word_empty_clears_selection(setup):
     controller.submit_manual_word("   ")
     assert selection.word == ""
     assert selection.translation == ""
+
+
+def test_lookup_card_events_are_ignored_by_mining_controller(setup):
+    controller, window, selection, anki = setup()
+    controller._add_in_flight = True
+    anki.card_added.emit({"word": "gato", "sentence": "gato", "translation": "cat", "lookup": True})
+    anki.card_add_failed.emit({"word": "gato", "lookup": True}, "boom", False)
+    assert controller._add_in_flight is True
+    assert window.recorded == [] and window.feedback == []

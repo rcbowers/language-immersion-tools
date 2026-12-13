@@ -143,6 +143,34 @@ def test_apply_blank_anki_values_fall_back_to_defaults(env):
     assert user_data["anki"]["note_type"] == anki.DEFAULT_NOTE_TYPE
 
 
+def _disk(monkeypatch, anki_values=None, **prefs):
+    settings = {
+        "anki": anki_values or AnkiSettings().to_dict(),
+        "preferences": {"learning_language": "es", "native_language": "en", "translation_mode": "online",
+                        "prefetch_enabled": True, "theme_mode": "light", **prefs},
+    }
+    monkeypatch.setattr(sc, "read_settings", lambda: settings)
+    monkeypatch.setattr(sc, "flush_user_data", lambda timeout_ms=0: None)
+
+
+def test_reload_from_disk_applies_cli_changes(env, monkeypatch):
+    window = _window()
+    controller, user_data, service = _controller(window)
+    _disk(monkeypatch, AnkiSettings(deck_name="2025 Spanish Immersion").to_dict(), native_language="it")
+    assert controller.reload_from_disk() is True
+    assert anki.get_anki_settings().deck_name == "2025 Spanish Immersion"
+    assert user_data["anki"]["deck_name"] == "2025 Spanish Immersion"
+    assert window._set_native_language == [(("it",), {})]
+    assert len(service.refresh_connection) == 1
+
+
+def test_reload_from_disk_is_a_noop_when_unchanged(env, monkeypatch):
+    controller, _, service = _controller()
+    _disk(monkeypatch)
+    assert controller.reload_from_disk() is False
+    assert env.saved == [] and service.refresh_connection == []
+
+
 def test_current_values_reflect_preferences_and_anki(env):
     anki.configure_anki(AnkiSettings(deck_name="D"))
     controller, *_ = _controller(prefs={"learning_language": "ja", "native_language": "en"})

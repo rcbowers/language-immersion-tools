@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Translation Backend Abstraction
-Provides online (Google Translate) and offline (MarianMT) translation backends.
+Provides online (Google Translate) and offline (MarianMT, via CTranslate2 when
+installed) translation backends.
 """
 
 import asyncio
@@ -10,6 +11,7 @@ import inspect
 import logging
 import threading
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -353,14 +355,85 @@ class OfflineTranslationBackend(TranslationBackend):
         return self._models_downloaded
 
 
-class MarianMTTranslationBackend(TranslationBackend):
-    """MarianMT backend for offline translation using HuggingFace transformers."""
+class _TorchMarianEngine:
+    """MarianMT through transformers/torch: the slow path, used when CTranslate2 isn't available."""
 
-    def __init__(self):
-        self._models = {}  # Cache: {"{src}-{tgt}": (tokenizer, model)}
+    def __init__(self, tokenizer, model, device: str):
+        self.tokenizer = tokenizer
+        self.model = model
+        self.device = device
+
+    def translate(self, texts: list[str]) -> list[str]:
+        import torch
+
+        encoded = self.tokenizer(texts, return_tensors="pt", padding=True, truncation=True, max_length=512)
+        encoded = {k: v.to(self.device) for k, v in encoded.items()}
+        with torch.no_grad():
+            translated_tokens = self.model.generate(**encoded)
+        return self.tokenizer.batch_decode(translated_tokens, skip_special_tokens=True)
+
+
+class _CT2MarianEngine:
+    """MarianMT converted to CTranslate2 (int8): about 4x faster on CPU, loads in about a second.
+
+    Tokenizes with the model's own SentencePiece files, so torch and transformers are
+    never imported once the model has been converted.
+    """
+
+    BEAM_SIZE = 4  # same as the Helsinki-NLP models' default generation config
+    MAX_LENGTH = 512
+
+    def __init__(self, model_dir: Path):
+        import ctranslate2
+        import sentencepiece
+
+        device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
+        # "default" keeps the int8 weights, or the nearest type the device supports.
+        self.translator = ctranslate2.Translator(str(model_dir), device=device, compute_type="default")
+        self.device = device
+        self.source_sp = sentencepiece.SentencePieceProcessor(model_file=str(model_dir / "source.spm"))
+        self.target_sp = sentencepiece.SentencePieceProcessor(model_file=str(model_dir / "target.spm"))
+
+    def translate(self, texts: list[str]) -> list[str]:
+        batch = [self.source_sp.encode(text, out_type=str) + ["</s>"] for text in texts]
+        results = self.translator.translate_batch(
+            batch,
+            beam_size=self.BEAM_SIZE,
+            max_input_length=self.MAX_LENGTH,
+            max_decoding_length=self.MAX_LENGTH,
+        )
+        return [self.target_sp.decode(result.hypotheses[0]) for result in results]
+
+
+_CT2_REQUIRED_FILES = ("model.bin", "source.spm", "target.spm")
+
+
+class MarianMTTranslationBackend(TranslationBackend):
+    """Offline translation with the Helsinki-NLP MarianMT models.
+
+    Runs them through CTranslate2 when it is installed: the Hugging Face model is
+    converted to int8 once per language pair (cached under *ct2_cache_dir*) and later
+    sessions load the converted copy directly. Without CTranslate2, or if the
+    conversion fails, it falls back to transformers/torch.
+    """
+
+    def __init__(self, ct2_cache_dir: Path | None = None):
+        self._models = {}  # Cache: {"{src}-{tgt}": engine with .translate(texts)}
         self._model_locks = {}  # Thread safety: {"{src}-{tgt}": Lock}
         self._global_lock = threading.Lock()
-        self._device = self._determine_device()
+        self._device_name: str | None = None
+        self._ct2_cache_dir = ct2_cache_dir
+
+    @property
+    def _device(self) -> str:
+        """Best torch device, detected on first use (importing torch takes seconds)."""
+        if self._device_name is None:
+            self._device_name = self._determine_device()
+        return self._device_name
+
+    def preload(self, src_lang: str, dest_lang: str) -> None:
+        """Load the model for a language pair now so the first translation is fast."""
+        self._get_or_load_model(src_lang, dest_lang)
 
     def _determine_device(self) -> str:
         """Detect the best available device for inference."""
@@ -390,7 +463,7 @@ class MarianMTTranslationBackend(TranslationBackend):
         Thread-safe lazy loading with per-model locks.
 
         Returns:
-            tuple: (tokenizer, model)
+            The engine for the pair (an object with ``translate(texts) -> list[str]``).
         """
         pair_key = f"{src_lang}-{dest_lang}"
 
@@ -406,94 +479,93 @@ class MarianMTTranslationBackend(TranslationBackend):
                 logger.debug(f"MarianMT model cache HIT (after lock): {pair_key}")
                 return self._models[pair_key]
 
-            try:
-                from transformers import MarianMTModel, MarianTokenizer
-                import torch
-            except ImportError:
-                logger.error("transformers or torch not installed")
-                raise RuntimeError(
-                    "transformers or torch not installed. Install with: "
-                    "pip install transformers torch sentencepiece sacremoses"
-                )
-
             model_name = self._get_model_name(src_lang, dest_lang)
+            engine = self._load_ct2_engine(model_name, pair_key) or self._load_torch_engine(model_name)
+            self._models[pair_key] = engine
+            self._model_locks[pair_key] = threading.Lock()
+            return engine
 
-            try:
-                # Download and load model (auto-downloads to ~/.cache/huggingface/hub/)
-                logger.info(f"Loading MarianMT model: {model_name} (device: {self._device})")
-                tokenizer = MarianTokenizer.from_pretrained(model_name)
-                model = MarianMTModel.from_pretrained(model_name)
+    # ---- CTranslate2 (fast path) -----------------------------------------
+    def _ct2_model_dir(self, pair_key: str) -> Path:
+        if self._ct2_cache_dir is None:
+            from immersion_app.core.paths import CT2_MODEL_DIR
 
-                # Move model to appropriate device
-                model = model.to(self._device)
-                model.eval()  # Set to evaluation mode
+            self._ct2_cache_dir = CT2_MODEL_DIR
+        return Path(self._ct2_cache_dir) / f"opus-mt-{pair_key}-int8"
 
-                # Cache the model
-                self._models[pair_key] = (tokenizer, model)
+    def _load_ct2_engine(self, model_name: str, pair_key: str):
+        """The CTranslate2 engine for the pair, or None to fall back to torch."""
+        try:
+            import ctranslate2  # noqa: F401
+            import sentencepiece  # noqa: F401
+        except ImportError:
+            logger.info("ctranslate2 not installed; using the slower transformers/torch MarianMT path")
+            return None
+        model_dir = self._ct2_model_dir(pair_key)
+        try:
+            if not all((model_dir / name).exists() for name in _CT2_REQUIRED_FILES):
+                self._convert_to_ct2(model_name, model_dir)
+            engine = _CT2MarianEngine(model_dir)
+        except Exception as e:
+            logger.warning(f"CTranslate2 unavailable for {model_name} ({e}); using transformers/torch")
+            return None
+        logger.info(f"MarianMT model loaded with CTranslate2: {model_name} on {engine.device}")
+        return engine
 
-                # Create per-model lock for inference
-                self._model_locks[pair_key] = threading.Lock()
+    @staticmethod
+    def _convert_to_ct2(model_name: str, model_dir: Path) -> None:
+        """Convert the Hugging Face model to int8 once (downloads it first if needed)."""
+        import shutil
 
-                logger.info(f"MarianMT model loaded successfully: {model_name} on {self._device}")
-                return (tokenizer, model)
+        from ctranslate2.converters import TransformersConverter
 
-            except Exception as e:
-                logger.error(f"Failed to load MarianMT model {model_name}: {e}", exc_info=True)
-                raise RuntimeError(
-                    f"Failed to load model {model_name}. "
-                    f"Ensure internet connection for first download or try online mode. "
-                    f"Error: {str(e)}"
-                )
+        logger.info(f"Converting {model_name} for CTranslate2 (one time, may download the model)")
+        model_dir.parent.mkdir(parents=True, exist_ok=True)
+        staging = model_dir.with_name(model_dir.name + ".partial")
+        shutil.rmtree(staging, ignore_errors=True)
+        TransformersConverter(model_name, copy_files=["source.spm", "target.spm"]).convert(
+            str(staging), quantization="int8", force=True
+        )
+        shutil.rmtree(model_dir, ignore_errors=True)
+        staging.replace(model_dir)  # only a complete conversion ever lands at model_dir
+
+    # ---- transformers/torch (fallback) -----------------------------------
+    def _load_torch_engine(self, model_name: str):
+        try:
+            from transformers import MarianMTModel, MarianTokenizer
+            import torch  # noqa: F401
+        except ImportError:
+            logger.error("transformers or torch not installed")
+            raise RuntimeError(
+                "transformers or torch not installed. Install with: "
+                "pip install transformers torch sentencepiece sacremoses"
+            )
+
+        try:
+            # Download and load model (auto-downloads to ~/.cache/huggingface/hub/)
+            logger.info(f"Loading MarianMT model: {model_name} (device: {self._device})")
+            tokenizer = MarianTokenizer.from_pretrained(model_name)
+            model = MarianMTModel.from_pretrained(model_name)
+            model = model.to(self._device)
+            model.eval()  # Set to evaluation mode
+            logger.info(f"MarianMT model loaded successfully: {model_name} on {self._device}")
+            return _TorchMarianEngine(tokenizer, model, self._device)
+        except Exception as e:
+            logger.error(f"Failed to load MarianMT model {model_name}: {e}", exc_info=True)
+            raise RuntimeError(
+                f"Failed to load model {model_name}. "
+                f"Ensure internet connection for first download or try online mode. "
+                f"Error: {str(e)}"
+            )
 
     def _translate_with_model(self, texts: list[str], src_lang: str, dest_lang: str) -> list[str]:
-        """
-        Translate a batch of texts using the model.
-
-        Args:
-            texts: List of texts to translate
-            src_lang: Source language code
-            dest_lang: Destination language code
-
-        Returns:
-            List of translated texts
-        """
+        """Translate a batch of texts with the pair's engine (one call at a time per model)."""
         if not texts:
             return []
 
-        try:
-            import torch
-        except ImportError:
-            raise RuntimeError("torch not installed")
-
-        # Get or load model
-        tokenizer, model = self._get_or_load_model(src_lang, dest_lang)
-
-        # Get per-model lock to ensure thread safety
-        pair_key = f"{src_lang}-{dest_lang}"
-        model_lock = self._model_locks[pair_key]
-
-        # Perform translation with model lock
-        with model_lock:
-            # Tokenize all texts at once with padding
-            encoded = tokenizer(
-                texts,
-                return_tensors="pt",
-                padding=True,
-                truncation=True,
-                max_length=512
-            )
-
-            # Move inputs to device
-            encoded = {k: v.to(self._device) for k, v in encoded.items()}
-
-            # Generate translations (no gradient computation needed)
-            with torch.no_grad():
-                translated_tokens = model.generate(**encoded)
-
-            # Decode all translations
-            translations = tokenizer.batch_decode(translated_tokens, skip_special_tokens=True)
-
-            return translations
+        engine = self._get_or_load_model(src_lang, dest_lang)
+        with self._model_locks[f"{src_lang}-{dest_lang}"]:
+            return engine.translate(texts)
 
     def translate(self, text: str, src_lang: str, dest_lang: str) -> str:
         """
@@ -552,22 +624,19 @@ class MarianMTTranslationBackend(TranslationBackend):
         Clear all cached models from memory.
         Call this when changing languages to free up memory.
         """
-        try:
-            import torch
-        except ImportError:
-            return
-
         logger.info(f"Clearing MarianMT model cache ({len(self._models)} models)")
-        # Clear model references
         self._models.clear()
         self._model_locks.clear()
-
-        # Force garbage collection
         gc.collect()
 
-        # Clear CUDA cache if using GPU
-        if self._device == "cuda" and torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        # Free GPU memory only if the torch path ever ran on CUDA (don't import torch for it).
+        if self._device_name == "cuda":
+            try:
+                import torch
+
+                torch.cuda.empty_cache()
+            except ImportError:
+                pass
 
         logger.info("MarianMT model cache cleared")
 

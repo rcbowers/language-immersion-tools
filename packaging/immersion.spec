@@ -19,7 +19,7 @@ a = Analysis(
     datas=datas,
     hiddenimports=["googletrans", "httpx", "h2", "hyperframe", "hpack"],
     excludes=[
-        "torch", "transformers", "whisper", "sentencepiece", "sacremoses",
+        "torch", "transformers", "ctranslate2", "whisper", "sentencepiece", "sacremoses",
         "matplotlib", "spacy", "tkinter", "pytest",
     ],
     noarchive=False,

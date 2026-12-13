@@ -52,6 +52,7 @@ from immersion_app.core.language_config import (
     get_marian_language_code,
     normalize_language_code,
 )
+from immersion_app.core.lookup_state import LookupState
 from immersion_app.core.mode import WorkspaceMode, ModeManager
 from immersion_app.core.perf import perf_timed
 from immersion_app.core.pdf_service import PDFService
@@ -62,11 +63,19 @@ from immersion_app.core.video_service import VideoService
 from immersion_app.core.paths import DATA_ROOT, PREVIEW_DIR, PROCESSED_LOG_PATH, QUEUE_JSON_PATH
 from immersion_app.core.queue_store import load_queue_entries, queue_count
 from immersion_app.core.user_data import flush_user_data, load_user_data, save_user_data
-from immersion_app.gui.controllers import AnalyticsController, MiningController, PDFController, VideoController, WorkspaceController
+from immersion_app.gui.controllers import (
+    AnalyticsController,
+    LookupController,
+    MiningController,
+    PDFController,
+    VideoController,
+    WorkspaceController,
+)
 from immersion_app.gui.controllers.settings_controller import SettingsController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
 from immersion_app.gui.widgets.card_feedback_toast import CardFeedbackToast
 from immersion_app.gui.widgets.getting_started_panel import GettingStartedPanel
+from immersion_app.gui.widgets.lookup_panel import LookupPanel
 from immersion_app.gui.widgets.pdf_clickable_label import ClickablePdfLabel as PdfClickableLabelWidget
 from immersion_app.gui.widgets.queue_dialog import QueueDialog as QueueDialogWidget
 from immersion_app.gui.widgets.subtitle_widget import ClickableSubtitleLabel
@@ -194,6 +203,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         # Mode management
         self.mode_manager = ModeManager()
         self.selection = SelectionState()
+        self.lookup_state = LookupState(self)
         self.shortcut_manager = ShortcutManager()
         self.anki_service = AnkiService(thread_pool=self.thread_pool, parent=self)
         self.translation_service = TranslationService(
@@ -279,6 +289,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.pdf_controller = PDFController(self, self.pdf_service, self.selection, self.mining_controller, self.content_browser_manager)
         self.video_controller = VideoController(self, self.video_service, self.mining_controller, self.content_browser_manager)
         self.workspace_controller = WorkspaceController(self, self.pdf_controller, self.video_controller)
+        self._wire_lookup_mode()
         self.analytics_controller = AnalyticsController(self, self.activity_analytics)
         self.settings_controller = SettingsController(self, self.user_data, self.anki_service, thread_pool=self.thread_pool, parent=self)
         self.appearance_manager.appearance_changed.connect(self._on_appearance_changed)
@@ -354,6 +365,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.workspace_stack.addWidget(self.welcome_page)
         self.workspace_stack.addWidget(self.pdf_page)
         self.workspace_stack.addWidget(self.video_page)
+        self.lookup_page = LookupPanel(self.lookup_state)
+        self.workspace_stack.addWidget(self.lookup_page)
         main_layout.addWidget(self.workspace_stack, stretch=1)
 
         self.setCentralWidget(main_container)
@@ -438,6 +451,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.shortcut_panel.refresh_theme()
         if hasattr(self, "welcome_page"):
             self._refresh_welcome_page_theme()
+        if hasattr(self, "lookup_page"):
+            self.lookup_page.refresh_theme()
         if hasattr(self, "pdf_page"):
             self._refresh_pdf_page_theme()
         if hasattr(self, "video_page"):
@@ -497,6 +512,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.content_browser_grid.refresh_theme()
         self.welcome_open_button.setStyleSheet(Theme.get_button_style("primary"))
         self.welcome_queue_button.setStyleSheet(Theme.get_button_style("secondary"))
+        self.welcome_lookup_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.welcome_shortcuts_label.setStyleSheet(f"""
             QLabel {{
                 color: {Theme.TEXT_MUTED};
@@ -727,6 +743,26 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             restore_position = last_position.get("video_position_ms", 0)
             self.video_controller.load_video(file_path, restore_position_ms=restore_position)
 
+    def _wire_lookup_mode(self):
+        """Connect the Lookup panel's signals to its controller (no logic lives here)."""
+        self.lookup_controller = LookupController(
+            self, self.lookup_state, self.anki_service, thread_pool=self.thread_pool, parent=self
+        )
+        panel = self.lookup_page
+        panel.source_submitted.connect(self.lookup_controller.load_source)
+        panel.word_submitted.connect(self.lookup_controller.submit_word)
+        panel.add_requested.connect(self.lookup_controller.add)
+        panel.step_requested.connect(self.lookup_controller.step_candidate)
+        panel.window_adjust_requested.connect(self.lookup_controller.adjust_window)
+        panel.back_requested.connect(self.lookup_controller.leave)
+        self.lookup_controller.card_added.connect(panel.reset_for_next_word)
+        self.lookup_controller.sources_changed.connect(
+            lambda: panel.set_recent_sources(self.lookup_controller.recent_sources())
+        )
+
+    def _open_lookup_mode(self):
+        self.lookup_controller.enter()
+
     def _on_mode_changed_internal(self, mode: WorkspaceMode):
         """
         Internal mode change handler - SINGLE PLACE for mode changes.
@@ -744,6 +780,12 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         elif mode == WorkspaceMode.VIDEO:
             self.workspace_stack.setCurrentWidget(self.video_page)
             self.command_bar.set_page_info(0, 0)
+        elif mode == WorkspaceMode.LOOKUP:
+            self.workspace_stack.setCurrentWidget(self.lookup_page)
+            self.command_bar.set_title("Lookup Mode")
+            self.command_bar.set_page_info(0, 0)
+            self.lookup_page.set_recent_sources(self.lookup_controller.recent_sources())
+            self.lookup_page.focus_word()
 
         # Update keyboard shortcuts
         self.shortcut_manager.update_for_mode(mode)
@@ -861,6 +903,13 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.welcome_open_button.setMinimumWidth(140)
         self.welcome_open_button.clicked.connect(self._open_content_dialog)
         button_row.addWidget(self.welcome_open_button)
+
+        self.welcome_lookup_button = QPushButton("Lookup Mode")
+        self.welcome_lookup_button.setFixedHeight(40)
+        self.welcome_lookup_button.setMinimumWidth(140)
+        self.welcome_lookup_button.setToolTip("Immerse on paper; use the app to translate and make Anki cards")
+        self.welcome_lookup_button.clicked.connect(self._open_lookup_mode)
+        button_row.addWidget(self.welcome_lookup_button)
 
         self.welcome_queue_button = QPushButton("View Queue")
         self.welcome_queue_button.setFixedHeight(40)
@@ -1555,6 +1604,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         )
 
     def _add_now(self):
+        if self.mode_manager.current_mode == WorkspaceMode.LOOKUP:
+            self.lookup_page.request_add()
+            return
         self.mining_controller.add_now()
 
     def _add_to_queue(self):

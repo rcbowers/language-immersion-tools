@@ -236,6 +236,13 @@ def test_add_card_builds_note_from_settings(monkeypatch):
     assert note["fields"]["Extra"] == "cat"
 
 
+def test_add_card_appends_extra_tags_without_duplicates(monkeypatch):
+    anki.configure_anki(anki.AnkiSettings(tags=("t1", "t2")))
+    seen = _fake_invoke(monkeypatch, {"addNote": 1})
+    anki.add_anki_card("El gato", "gato", "cat", extra_tags=("source:book.pdf", "t1", ""))
+    assert seen[0][1]["note"]["tags"] == ["t1", "t2", "source:book.pdf"]
+
+
 def test_add_card_propagates_errors(monkeypatch):
     _fake_invoke(monkeypatch, {"addNote": RuntimeError("AnkiConnect error: duplicate")})
     with pytest.raises(RuntimeError, match="duplicate"):

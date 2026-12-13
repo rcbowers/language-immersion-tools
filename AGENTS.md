@@ -151,6 +151,18 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 
 **Reference:** `architecture_design_readme.md` lines 367-477
 
+### Lookup Mode (paper immersion)
+
+- `WorkspaceMode.LOOKUP` needs no loaded content (reachable from the welcome page).
+- Core: `lookup_service.py` (find context, translate, build the card payload; no Qt), `lookup_state.py` (state manager the panel reads), `lookup_recent.py` (recent sources in `user_data["lookup"]`), `lookup_tasks.py` (QRunnable worker), `fallback_translator.py` (shared with the CLIs), `word_suggestions.py` (typo suggestions from the source's vocabulary). `LookupService.note_position()` records the reading position so `find()` returns `start`, the nearest match; only the TUI calls it so far.
+- GUI: `gui/controllers/lookup_controller.py` (orchestration; handles its own add/queue results, tagged `lookup=True` so `MiningController` ignores them) and `gui/widgets/lookup_panel.py` (presentation only).
+- CLI: `lookup_miner.py` (root), a thin loop over `LookupService` that reuses the terminal helpers from `auto_miner.py`.
+
+### Settings CLI
+
+- `immersion_settings.py` (root) is the CLI twin of the Settings dialog; `core/settings_store.py` (no GUI) holds the key specs, validation and an atomic read-modify-write of only `anki` and `preferences` in the shared user-data file. When you add a setting to the dialog, add it to `SETTING_SPECS` too.
+- `SettingsController.reload_from_disk()` adopts external changes when the app window becomes active.
+
 ---
 
 ## 🔄 Implementation Workflow

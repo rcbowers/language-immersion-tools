@@ -110,12 +110,16 @@ class MiningController(QObject):
         )
 
     def _on_card_added(self, result: dict):
+        if result.get("lookup"):  # handled by LookupController
+            return
         self._add_in_flight = False
         self.window._record_successful_card_add(result["word"])
         self.window._show_card_feedback("Added to Anki", result["sentence"], "added", note_id=result.get("note_id"))
         self.window._close_popover()
 
     def _on_card_add_failed(self, payload: dict, message: str, is_connection_error: bool):
+        if payload.get("lookup"):  # handled by LookupController
+            return
         self._add_in_flight = False
         if is_connection_error:
             queue_payload = payload.get("queue_payload")

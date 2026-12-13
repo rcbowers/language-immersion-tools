@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import types
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -248,6 +249,7 @@ def _install_fake_torch(monkeypatch, cuda=False, mps=False):
     transformers.MarianMTModel = _FakeModel
     transformers.MarianTokenizer = _FakeTokenizer
     monkeypatch.setitem(sys.modules, "transformers", transformers)
+    monkeypatch.setitem(sys.modules, "ctranslate2", None)  # these tests cover the torch path
 
 
 @pytest.fixture
@@ -328,6 +330,112 @@ def test_marian_missing_libraries_give_install_hint(monkeypatch):
 
 def test_marian_metadata(marian):
     assert marian.get_name() == "MarianMT"
+
+
+# --- MarianMT via CTranslate2 (fake library) ------------------------------
+
+
+class _FakeCT2:
+    conversions: list = []
+    fail_convert = False
+    loaded_dirs: list = []
+
+
+def _install_fake_ct2(monkeypatch):
+    """Fake ctranslate2 + sentencepiece: 'translation' upper-cases the SentencePiece tokens."""
+    _FakeCT2.conversions, _FakeCT2.fail_convert, _FakeCT2.loaded_dirs = [], False, []
+
+    class Translator:
+        def __init__(self, model_dir, device, compute_type):
+            _FakeCT2.loaded_dirs.append(model_dir)
+            self.device = device
+
+        def translate_batch(self, batch, **kwargs):
+            assert kwargs["beam_size"] == 4
+            return [SimpleNamespace(hypotheses=[[tok.upper() for tok in toks if tok != "</s>"]]) for toks in batch]
+
+    class TransformersConverter:
+        def __init__(self, model_name, copy_files):
+            self.model_name = model_name
+
+        def convert(self, output_dir, quantization, force):
+            if _FakeCT2.fail_convert:
+                raise OSError("no such model")
+            _FakeCT2.conversions.append((self.model_name, quantization))
+            out = Path(output_dir)
+            out.mkdir(parents=True)
+            for name in ("model.bin", "source.spm", "target.spm"):
+                (out / name).write_text("x")
+
+    ct2 = types.ModuleType("ctranslate2")
+    ct2.Translator = Translator
+    ct2.get_cuda_device_count = lambda: 0
+    converters = types.ModuleType("ctranslate2.converters")
+    converters.TransformersConverter = TransformersConverter
+    ct2.converters = converters
+
+    class SentencePieceProcessor:
+        def __init__(self, model_file):
+            pass
+
+        def encode(self, text, out_type):
+            return text.split()
+
+        def decode(self, pieces):
+            return " ".join(pieces)
+
+    spm = types.ModuleType("sentencepiece")
+    spm.SentencePieceProcessor = SentencePieceProcessor
+    monkeypatch.setitem(sys.modules, "ctranslate2", ct2)
+    monkeypatch.setitem(sys.modules, "ctranslate2.converters", converters)
+    monkeypatch.setitem(sys.modules, "sentencepiece", spm)
+
+
+@pytest.fixture
+def ct2_marian(monkeypatch, tmp_path):
+    _FakeMarian.missing, _FakeMarian.loaded, _FakeMarian.devices = set(), [], []
+    _install_fake_torch(monkeypatch)
+    _install_fake_ct2(monkeypatch)
+    return tb.MarianMTTranslationBackend(ct2_cache_dir=tmp_path)
+
+
+def test_ct2_converts_once_then_translates_without_torch(ct2_marian, tmp_path):
+    assert ct2_marian.translate("hola amigo", "es", "en") == "HOLA AMIGO"
+    assert ct2_marian.translate_batch(["a b", "c"], "es", "en") == ["A B", "C"]
+    assert _FakeCT2.conversions == [("Helsinki-NLP/opus-mt-es-en", "int8")]
+    assert (tmp_path / "opus-mt-es-en-int8" / "model.bin").exists()
+    assert not (tmp_path / "opus-mt-es-en-int8.partial").exists()
+    assert _FakeMarian.loaded == []  # transformers never touched
+
+
+def test_ct2_reuses_converted_model_in_a_new_session(ct2_marian, tmp_path):
+    ct2_marian.preload("es", "en")
+    fresh = tb.MarianMTTranslationBackend(ct2_cache_dir=tmp_path)
+    assert fresh.translate("hola", "es", "en") == "HOLA"
+    assert len(_FakeCT2.conversions) == 1
+    assert len(_FakeCT2.loaded_dirs) == 2
+
+
+def test_ct2_incomplete_cache_is_converted_again(ct2_marian, tmp_path):
+    broken = tmp_path / "opus-mt-es-en-int8"
+    broken.mkdir()
+    (broken / "model.bin").write_text("x")  # spm files missing: an interrupted copy
+    assert ct2_marian.translate("hola", "es", "en") == "HOLA"
+    assert len(_FakeCT2.conversions) == 1
+
+
+def test_ct2_conversion_failure_falls_back_to_torch(ct2_marian, tmp_path):
+    _FakeCT2.fail_convert = True
+    assert ct2_marian.translate("hola", "es", "en") == "<hola>"  # the fake torch path
+    assert _FakeMarian.loaded == ["Helsinki-NLP/opus-mt-es-en"]
+    assert not (tmp_path / "opus-mt-es-en-int8").exists()
+
+
+def test_ct2_clear_cache_does_not_import_torch(ct2_marian, monkeypatch):
+    ct2_marian.translate("hola", "es", "en")
+    monkeypatch.setitem(sys.modules, "torch", None)  # importing it now would raise
+    ct2_marian.clear_model_cache()
+    assert ct2_marian._models == {}
 
 
 # --- Argos backend (fake library) ----------------------------------------

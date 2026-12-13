@@ -1,0 +1,3 @@
+# Full-screen terminal UI for lookup_miner_tui.py (optional).
+-r requirements.txt
+textual>=0.80

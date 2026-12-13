@@ -120,3 +120,22 @@ def test_unavailable_saved_mode_falls_back_at_startup(qtbot, tmp_path, monkeypat
         assert win.translation_mode == "online"
     finally:
         win._block_detector.stop()
+
+
+def test_lookup_mode_opens_from_landing_page_and_returns(qtbot, window):
+    window.show()
+    _wait_for_startup(qtbot, window)
+    window.welcome_lookup_button.click()
+    assert window.mode_manager.current_mode == WorkspaceMode.LOOKUP
+    assert window.workspace_stack.currentWidget() is window.lookup_page
+    window.lookup_page.back_button.click()
+    assert window.mode_manager.current_mode == WorkspaceMode.WELCOME
+    assert window.workspace_stack.currentWidget() is window.welcome_page
+
+
+def test_add_now_shortcut_routes_to_lookup_panel_in_lookup_mode(qtbot, window):
+    window.show()
+    _wait_for_startup(qtbot, window)
+    window.mode_manager.set_mode(WorkspaceMode.LOOKUP)
+    with qtbot.waitSignal(window.lookup_page.add_requested):
+        window._add_now()

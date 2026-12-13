@@ -101,6 +101,7 @@ def default_user_data():
             "vocabulary_seen": [],
         },
         "recent_files": [],
+        "lookup": {"recent_sources": []},
         "progress": {
             "completed_pages": {},
             "completed_videos": {},
@@ -166,6 +167,11 @@ def load_user_data():
     payload["last_session"] = payload.get("last_session") or default_user_data()["last_session"]
     payload["workspace"] = payload.get("workspace") or {"current_view": "welcome"}
     payload["recent_files"] = payload.get("recent_files") or []
+    lookup = payload.get("lookup") if isinstance(payload.get("lookup"), dict) else {}
+    recent_sources = lookup.get("recent_sources")
+    payload["lookup"] = {
+        "recent_sources": [str(path) for path in recent_sources if path] if isinstance(recent_sources, list) else []
+    }
 
     # Ensure progress section exists
     progress = payload.get("progress") or {}

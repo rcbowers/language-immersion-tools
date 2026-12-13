@@ -32,6 +32,7 @@ class MiningCandidate:
     match_end: int | None = None
     preceding_words: tuple[str, ...] = ()
     following_words: tuple[str, ...] = ()
+    context_index: int | None = None  # position of ``sentence`` in the searched contexts
 
 
 def _fold_with_offsets(text: str) -> tuple[str, list[int]]:
@@ -90,6 +91,7 @@ def find_candidates(query: str, contexts: Iterable[MiningContext]) -> list[Minin
                     match_end=end,
                     preceding_words=_nearby_words(contexts, context_index, -1),
                     following_words=_nearby_words(contexts, context_index, 1),
+                    context_index=context_index,
                 )
             )
     return candidates

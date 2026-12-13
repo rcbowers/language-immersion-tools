@@ -73,6 +73,23 @@ def test_add_task_success_emits_finished_with_note_id(monkeypatch):
     assert finished.calls[0][0] == {"sentence": "s", "word": "w", "translation": "t", "location": "p1", "note_id": 99}
 
 
+def test_add_task_passes_tags_only_when_present(monkeypatch):
+    calls = []
+    monkeypatch.setattr(svc, "add_anki_card", lambda *a, **kw: calls.append((a, kw)) or 1)
+    svc.AnkiAddTask({"sentence": "s", "word": "w", "translation": "t", "tags": ["source:b"]}).run()
+    svc.AnkiAddTask({"sentence": "s", "word": "w", "translation": "t"}).run()
+    assert calls[0] == (("s", "w", "t"), {"extra_tags": ["source:b"]})
+    assert calls[1] == (("s", "w", "t"), {})
+
+
+def test_queue_payload_carries_tags_only_when_given(service):
+    plain = service.build_queue_payload(word="w", sentence="s", translation="t", source_name="n", source_type="pdf", location="")
+    tagged = service.build_queue_payload(
+        word="w", sentence="s", translation="t", source_name="n", source_type="pdf", location="", tags=["source:n"]
+    )
+    assert "tags" not in plain and tagged["tags"] == ["source:n"]
+
+
 def test_add_task_duplicate_is_not_a_connection_error(monkeypatch):
     def dup(*a):
         raise RuntimeError("AnkiConnect error: duplicate")

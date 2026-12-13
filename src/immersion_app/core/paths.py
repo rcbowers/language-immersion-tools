@@ -50,6 +50,8 @@ QUEUE_DIR = DATA_ROOT / "queue"
 LOG_DIR = DATA_ROOT / "logs"
 STATE_DIR = DATA_ROOT / "state"
 PREVIEW_DIR = DATA_ROOT / "previews"
+# Offline translation models converted for CTranslate2 (one folder per language pair).
+CT2_MODEL_DIR = DATA_ROOT / "models" / "ctranslate2"
 
 QUEUE_JSON_PATH = QUEUE_DIR / "queued_cards.json"
 PROCESSED_LOG_PATH = LOG_DIR / "processed_cards.log"

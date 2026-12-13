@@ -4,6 +4,31 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 
 ## [Unreleased]
 
+### Added
+- Lookup Mode terminal tools (`lookup_miner.py`, `lookup_miner_tui.py`) list the recent source history at the source prompt; Enter reuses the newest, a number picks an older one.
+- **Lookup Mode** (button on the welcome screen): immerse on paper and use the app only to translate and make cards. Pick a source (PDF, EPUB, SRT or a URL) with *Browse…*, a typed path or the recent list, type a word and press Enter. The word is translated, the sentence is found in the source automatically (cycle occurrences with *Prev/Next* or Alt+Left/Right, adjust the context window with the buttons or Alt+`,` `.` and Alt+Shift+`<` `>`), and Ctrl+Enter adds the card, clears the fields and refocuses the word box. The translation can be edited before adding. A word that is not found in the source still translates and makes a card with just the word. Words already in your deck show a non-blocking warning, and Anki rejections show a toast instead of a dialog. Cards get a `source:<name>` tag, and the offline queue keeps the real source type and location.
+- `lookup_miner.py`: the same flow in a terminal (`python lookup_miner.py [SOURCE] [--deck ...] [--source-lang es] [--target-lang en]`). Uses the app's languages and Anki settings by default and the same keys as `auto_miner.py`.
+- `lookup_miner_tui.py`: a full-screen, colour version of `lookup_miner.py` built on Textual (live status bar, highlighted card preview, a footer that shows the keys that apply). Same options and keys; `lookup_miner.py` is unchanged. Optional: `pip install -r requirements-tui.txt`.
+- `immersion_settings.py`: command-line Settings (`show`, `set deck="..." note-type=...`, `check`, `keys`, or an interactive walk-through that lists your decks and note types from Anki). It edits the same file as the Settings dialog without touching analytics or progress, and the app adopts the changes when you switch back to its window.
+- `--offline` for `lookup_miner.py` and `lookup_miner_tui.py`: translate only with local MarianMT (no Google Translate) and preload the model in the background at startup, so the first lookup is not slow. This is automatic when the app's translation mode is offline (Settings or `immersion_settings.py`); `--online` overrides it for one session.
+- `lookup_miner_tui.py`: press Shift+Enter when submitting a word to also translate the context sentence. It appears between Front and Back as a reference only and is never added to the card. `t` (review) translates the current context on demand, for terminals that do not report Shift+Enter.
+- `lookup_miner_tui.py`: Shift+Up/Down after a sentence translation step through the source sentence by sentence and translate each one (reference only; Esc returns to the word prompt). Ctrl+X goes back to the source prompt to pick another PDF/EPUB/SRT (Esc there keeps the current one).
+- `lookup_miner_tui.py`: translation no longer blocks the screen. The card and its matches appear as soon as the word is found, so you can switch matches and adjust the context while the back translates (Enter waits for it; `E` lets you type your own). Shift+Up/Down shows the next sentence immediately and fills in its translation when ready. `LookupService` gains `find()` and `translate_word()`; `lookup()` is unchanged.
+- `lookup_miner_tui.py`: a lookup opens on the match nearest the last card you made (or the sentence you browsed to) instead of the first one in the source; Left/Right still cycle in source order. `LookupService.note_position()` sets the reading position and `LookupResult.start` gives the match to show first.
+- `lookup_miner_tui.py`: a word with no match lists near spellings from the source (one typo for words of up to 4 letters, two for longer; swapped letters count as one). Press 1-9 to look one up. See `core/word_suggestions.py` and `LookupResult.suggestions`.
+- `lookup_miner_tui.py`: Esc cancels a lookup in progress and puts the word back in the entry; Esc while the word or sentence is still translating cancels the translation but keeps the card (`E` types one, Esc again skips); pressing Esc twice at the word prompt clears it.
+- Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
+
+### Changed
+
+- Offline translation (MarianMT) runs through CTranslate2 when it is installed: about 4x faster per translation on CPU (a word ~0.03 s, a sentence ~0.25 s) and the model loads in about a second instead of 25-30 s, because torch and transformers are no longer imported. Each language pair is converted to int8 once on first use (about a minute, cached in the data folder under `models/ctranslate2`). int8 can word a short phrase slightly differently from the original model. Without `ctranslate2`, or if the conversion fails, the transformers/torch path is used as before.
+- Creating the MarianMT backend no longer imports torch (it detects the device on first use), which removes about 7 seconds from the startup of both lookup CLIs.
+- `FallbackTranslator` moved to `core/fallback_translator.py` so the app and both CLIs share it (`auto_miner.FallbackTranslator` still works).
+
+### Fixed
+
+- `lookup_miner_tui.py`: Ctrl+Q did nothing because the app's phase check blocked every action it did not know about, including quit.
+
 ## [0.9.0] - 2026-11-11, first public release
 
 ### Added

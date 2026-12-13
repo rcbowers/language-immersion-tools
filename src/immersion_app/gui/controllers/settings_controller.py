@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtGui import QGuiApplication
 
 from immersion_app.core.anki import (
     AnkiSettings,
@@ -18,7 +19,8 @@ from immersion_app.core.appearance_manager import available_themes
 from immersion_app.core.language_config import get_language_label, list_language_codes
 from immersion_app.core.paths import DATA_ROOT
 from immersion_app.core.signals import safe_emit
-from immersion_app.core.user_data import save_user_data
+from immersion_app.core.settings_store import read_settings
+from immersion_app.core.user_data import flush_user_data, save_user_data
 from immersion_app.gui.widgets.settings_dialog import SettingsDialog
 
 logger = logging.getLogger(__name__)
@@ -66,6 +68,30 @@ class SettingsController(QObject):
         self.anki_service = anki_service
         self._thread_pool = thread_pool or QThreadPool.globalInstance()
         self._dialog: SettingsDialog | None = None
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.applicationStateChanged.connect(self._on_application_state_changed)
+
+    # ---- sync with the settings CLI -------------------------------------
+    def _on_application_state_changed(self, state) -> None:
+        if state == Qt.ApplicationState.ApplicationActive:
+            self.reload_from_disk()
+
+    def reload_from_disk(self) -> bool:
+        """Adopt settings changed outside the app (``immersion_settings.py``); True if anything changed.
+
+        Pending background saves are flushed first so the file is never older than memory.
+        """
+        flush_user_data(timeout_ms=1000)
+        disk = read_settings()
+        prefs = self.user_data.get("preferences", {})
+        names = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "theme_mode")
+        defaults = {"translation_mode": "online", "prefetch_enabled": True, "theme_mode": "light"}
+        same_prefs = all(disk["preferences"][name] == prefs.get(name, defaults.get(name)) for name in names)
+        if same_prefs and disk["anki"] == get_anki_settings().to_dict():
+            return False
+        self.apply({"anki": disk["anki"], **disk["preferences"]})
+        return True
 
     # ---- dialog lifecycle --------------------------------------------
     def show_dialog(self) -> None:

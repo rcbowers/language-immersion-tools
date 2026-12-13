@@ -52,7 +52,13 @@ class AnkiAddTask(QRunnable):
 
     def run(self):
         try:
-            note_id = add_anki_card(self.payload["sentence"], self.payload["word"], self.payload["translation"])
+            tags = self.payload.get("tags")
+            if tags:
+                note_id = add_anki_card(
+                    self.payload["sentence"], self.payload["word"], self.payload["translation"], extra_tags=tags
+                )
+            else:
+                note_id = add_anki_card(self.payload["sentence"], self.payload["word"], self.payload["translation"])
         except Exception as exc:
             # AnkiConnect errors (e.g. duplicate note) are RuntimeErrors and must reach the UI.
             safe_emit(self.signals.failed, dict(self.payload), str(exc), isinstance(exc, ConnectionError))
@@ -83,7 +89,10 @@ class QueueProcessTask(QRunnable):
                 sentence_counts[sentence] = sentence_counts.get(sentence, 0) + 1
                 sentence_for_note = sentence if sentence_counts[sentence] == 1 else f"{sentence} ({sentence_counts[sentence]})"
                 try:
-                    add_anki_card(sentence_for_note, entry["word"], entry["translation"])
+                    if entry.get("tags"):
+                        add_anki_card(sentence_for_note, entry["word"], entry["translation"], extra_tags=entry["tags"])
+                    else:
+                        add_anki_card(sentence_for_note, entry["word"], entry["translation"])
                     successful_entries.append(entry)
                 except Exception as exc:
                     logger.warning("Queued card failed for %r: %s", entry.get("word"), exc)
@@ -130,8 +139,18 @@ class AnkiService(QObject):
         append_queue_entry(payload)
         self.queue_entry_added.emit(payload)
 
-    def build_queue_payload(self, *, word: str, sentence: str, translation: str, source_name: str, source_type: str, location: str):
-        return {
+    def build_queue_payload(
+        self,
+        *,
+        word: str,
+        sentence: str,
+        translation: str,
+        source_name: str,
+        source_type: str,
+        location: str,
+        tags: list[str] | None = None,
+    ):
+        payload = {
             "sentence": sentence or word,
             "word": word,
             "translation": translation,
@@ -141,6 +160,9 @@ class AnkiService(QObject):
             "created_at": datetime.now().isoformat(timespec="seconds"),
             "status": "queued",
         }
+        if tags:
+            payload["tags"] = list(tags)
+        return payload
 
     def add_card_async(self, sentence: str, word: str, translation: str, **extra):
         """Add a card on a worker thread; emits ``card_added`` or ``card_add_failed``/``card_failed``."""
@@ -179,7 +201,10 @@ class AnkiService(QObject):
             sentence_counts[sentence] = sentence_counts.get(sentence, 0) + 1
             sentence_for_note = sentence if sentence_counts[sentence] == 1 else f"{sentence} ({sentence_counts[sentence]})"
             try:
-                add_anki_card(sentence_for_note, entry["word"], entry["translation"])
+                if entry.get("tags"):
+                    add_anki_card(sentence_for_note, entry["word"], entry["translation"], extra_tags=entry["tags"])
+                else:
+                    add_anki_card(sentence_for_note, entry["word"], entry["translation"])
                 successful_entries.append(entry)
             except Exception:
                 failed_entries.append(entry)

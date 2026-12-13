@@ -47,6 +47,7 @@ from immersion_app.core.auto_mining import (
     render_context_neighbor_words,
     render_context_window,
 )
+from immersion_app.core.fallback_translator import FallbackTranslator  # noqa: F401  (re-exported)
 from immersion_app.core.language_config import (
     SUPPORTED_LANGUAGES,
     get_google_language_code,
@@ -87,59 +88,6 @@ CARD_VERTICAL_PADDING = 2
 ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 RECENT_SOURCES_PATH = AUTOMINE_RECENT_SOURCES_PATH
 MAX_RECENT_SOURCES = 10
-
-
-class FallbackTranslator:
-    """Use local MarianMT after an online translation failure in this session."""
-
-    def __init__(
-        self,
-        online_backend: TranslationBackend,
-        offline_backend: TranslationBackend,
-        *,
-        online_source_code: str,
-        online_target_code: str,
-        offline_source_code: str,
-        offline_target_code: str,
-        notify: Callable[[str], None] = print,
-    ):
-        self._online_backend = online_backend
-        self._offline_backend = offline_backend
-        self._online_source_code = online_source_code
-        self._online_target_code = online_target_code
-        self._offline_source_code = offline_source_code
-        self._offline_target_code = offline_target_code
-        self._notify = notify
-        self._using_offline = False
-
-    def translate(self, text: str) -> str:
-        """Translate *text*, permanently switching to local fallback on failure."""
-        if self._using_offline:
-            return self._translate_offline(text)
-        try:
-            return self._online_backend.translate(
-                text, self._online_source_code, self._online_target_code
-            )
-        except Exception as online_error:
-            self._using_offline = True
-            self._notify(
-                "Google Translate is unavailable; switching to local MarianMT "
-                "for the rest of this session. The first fallback translation "
-                "may download a language model."
-            )
-            try:
-                return self._translate_offline(text)
-            except Exception as offline_error:
-                raise RuntimeError(
-                    "Online translation failed "
-                    f"({online_error}); local MarianMT fallback also failed "
-                    f"({offline_error})."
-                ) from offline_error
-
-    def _translate_offline(self, text: str) -> str:
-        return self._offline_backend.translate(
-            text, self._offline_source_code, self._offline_target_code
-        )
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
