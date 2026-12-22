@@ -280,6 +280,12 @@ class Theme:
     SCREEN_MINER_EDITOR_HEIGHT = 80
     SCREEN_MINER_FOCUS_BORDER = "#b79ced"  # lavender, the same in every theme
     SCREEN_MINER_BORDER_WIDTH = 3
+    # Invisible scheme: the lines sit directly on whatever is behind the window.
+    SCREEN_MINER_OVERLAY_TEXT = "#ffffff"
+    SCREEN_MINER_OVERLAY_SELECTED = "#ffd54a"
+    SCREEN_MINER_OVERLAY_SHADOW = "#000000"
+    SCREEN_MINER_OVERLAY_SHADOW_BLUR = 6
+    SCREEN_MINER_OVERLAY_SHADOW_OFFSET = 1
     SNIP_DIM_ALPHA = 110
     SNIP_BORDER_WIDTH = 2
     SNIP_MIN_SIZE = 8  # smaller drags count as a stray click

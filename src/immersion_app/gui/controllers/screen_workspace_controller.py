@@ -45,6 +45,7 @@ class ScreenWorkspaceController(QObject):
         if self.settings.geometry:
             self.window.setGeometry(*self.settings.geometry)
         self.window.apply_theme()
+        self.window.set_invisible(self.settings.invisible)
         self.window.show()
         self.main_window.hide()
         self.apply_settings()

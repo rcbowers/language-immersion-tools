@@ -1,8 +1,8 @@
-"""The app's Settings dialog plus Screen Miner's hotkey."""
+"""The app's Settings dialog plus Screen Miner's hotkey and window colors."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QFormLayout, QGroupBox, QLineEdit, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFormLayout, QGroupBox, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
 from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.settings_dialog import SettingsDialog
@@ -19,6 +19,14 @@ class ScreenMinerSettingsDialog(SettingsDialog):
         self.hotkey_edit = QLineEdit()
         self.hotkey_edit.setStyleSheet(Theme.get_input_style())
         form.addRow("Lasso hotkey", self.hotkey_edit)
+        self.scheme_combo = QComboBox()
+        self.scheme_combo.addItem("App theme", False)
+        self.scheme_combo.addItem("Invisible", True)
+        self.scheme_combo.setToolTip(
+            "Invisible: a transparent window showing only the original and translated lines. "
+            "Mouse over it for the controls; drag it to move it."
+        )
+        form.addRow("Window colors", self.scheme_combo)
 
         # The combined dialog is tall: scroll the groups, keep Save/Cancel visible.
         outer: QVBoxLayout = self.layout()
@@ -43,6 +51,11 @@ class ScreenMinerSettingsDialog(SettingsDialog):
     def set_values(self, values: dict) -> None:
         super().set_values(values)
         self.hotkey_edit.setText(values.get("hotkey", ""))
+        self.scheme_combo.setCurrentIndex(self.scheme_combo.findData(bool(values.get("invisible"))))
 
     def values(self) -> dict:
-        return {**super().values(), "hotkey": self.hotkey_edit.text().strip()}
+        return {
+            **super().values(),
+            "hotkey": self.hotkey_edit.text().strip(),
+            "invisible": self.scheme_combo.currentData(),
+        }

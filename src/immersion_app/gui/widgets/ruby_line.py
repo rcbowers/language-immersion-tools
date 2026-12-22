@@ -29,6 +29,7 @@ class RubyLine(QWidget):
         self._selection = None
         self._gloss = ""
         self._unspaced = False
+        self._overlay = False
         self._pieces: list[_Piece] = []
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
@@ -36,6 +37,16 @@ class RubyLine(QWidget):
         self._line, self._tokens, self._selection = line, tokens, selection
         self._gloss, self._unspaced = gloss, unspaced
         self._relayout()
+
+    def set_overlay(self, overlay: bool) -> None:
+        """Use the colors meant for drawing over a transparent window."""
+        self._overlay = overlay
+        self.update()
+
+    def _color(self, selected: bool):
+        if self._overlay:
+            return Theme.to_qcolor(Theme.SCREEN_MINER_OVERLAY_SELECTED if selected else Theme.SCREEN_MINER_OVERLAY_TEXT)
+        return Theme.to_qcolor(Theme.DANGER if selected else Theme.TEXT)
 
     # ---- layout -------------------------------------------------------------
     @staticmethod
@@ -134,7 +145,7 @@ class RubyLine(QWidget):
             inside = start <= piece.start and piece.end <= end
             if inside:
                 selected.append(piece)
-            painter.setPen(Theme.to_qcolor(Theme.DANGER if inside else Theme.TEXT))
+            painter.setPen(self._color(inside))
             painter.drawText(piece.rect.bottomLeft() - QPointF(0, painter.fontMetrics().descent()), self._line[piece.start:piece.end])
         if selected and self._gloss:
             self._paint_gloss(painter, selected)
@@ -142,7 +153,7 @@ class RubyLine(QWidget):
     def _paint_gloss(self, painter: QPainter, selected: list[_Piece]) -> None:
         font = self._font(Theme.SCREEN_MINER_GLOSS_FONT_PX)
         painter.setFont(font)
-        painter.setPen(Theme.to_qcolor(Theme.DANGER))
+        painter.setPen(self._color(True))
         metrics = QFontMetricsF(font)
         first_row = [p.rect for p in selected if p.rect.top() == selected[0].rect.top()]
         left, right = first_row[0].left(), first_row[-1].right()
@@ -160,3 +171,4 @@ class RubyLine(QWidget):
                 extend = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
                 self.token_clicked.emit(piece.token, extend)
                 return
+        event.ignore()  # not on a word: the window may use it to move itself

@@ -24,7 +24,7 @@ class ScreenMinerSettingsController(SettingsController):
         self.state = window.state
 
     def current_values(self) -> dict:
-        return {**super().current_values(), "hotkey": self.settings.hotkey}
+        return {**super().current_values(), "hotkey": self.settings.hotkey, "invisible": self.settings.invisible}
 
     def show_dialog(self) -> None:
         if self._dialog is not None:
@@ -55,6 +55,11 @@ class ScreenMinerSettingsController(SettingsController):
     def apply(self, values: dict) -> None:
         self.shared_controller.apply(values)
         self.window.apply_theme()
+        invisible = values.get("invisible", self.settings.invisible)
+        if invisible != self.settings.invisible:
+            self.settings.invisible = invisible
+            self.settings.save()
+        self.window.set_invisible(invisible)
         hotkey = values.get("hotkey")
         if hotkey and hotkey != self.settings.hotkey:
             try:

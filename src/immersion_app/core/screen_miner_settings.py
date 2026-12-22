@@ -1,4 +1,4 @@
-"""Screen Miner's own preferences (hotkey, window position).
+"""Screen Miner's own preferences (hotkey, window position, invisible colors).
 
 Kept in a separate file so the main app, which rewrites the shared user-data file
 from memory, can't undo them.
@@ -54,6 +54,7 @@ def parse_hotkey(hotkey: str) -> tuple[tuple[str, ...], str]:
 class ScreenMinerSettings:
     hotkey: str = DEFAULT_HOTKEY
     geometry: list[int] | None = None  # x, y, width, height
+    invisible: bool = False  # transparent window showing only the lines until hovered
 
     @classmethod
     def load(cls, path: Path | None = None) -> "ScreenMinerSettings":
@@ -66,7 +67,8 @@ class ScreenMinerSettings:
         geometry = data.get("geometry")
         if not (isinstance(geometry, list) and len(geometry) == 4 and all(isinstance(v, int) for v in geometry)):
             geometry = None
-        return cls(hotkey=str(data.get("hotkey") or DEFAULT_HOTKEY), geometry=geometry)
+        return cls(hotkey=str(data.get("hotkey") or DEFAULT_HOTKEY), geometry=geometry,
+                   invisible=data.get("invisible") is True)
 
     def save(self, path: Path | None = None) -> None:
         target = path or SETTINGS_PATH

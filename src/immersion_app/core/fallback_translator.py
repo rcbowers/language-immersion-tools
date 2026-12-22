@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import threading
 
-from immersion_app.core.language_config import get_google_language_code, get_marian_language_code
+from immersion_app.core.language_config import get_google_language_code, get_language_label, get_marian_language_code
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +60,12 @@ class AutomaticBackend:
         return result
 
     def translate(self, text, *_codes):
+        source, target = self._languages
+        if source == target:
+            raise RuntimeError(
+                f"\"I'm learning\" and \"Translate into\" are both {get_language_label(source)}. "
+                "Change one in Settings."
+            )
         key = (*self._languages, text)
         if key in self._cache:
             return self._cache[key]

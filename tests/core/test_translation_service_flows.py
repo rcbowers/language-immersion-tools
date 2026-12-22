@@ -478,3 +478,11 @@ def test_unavailable_local_model_is_not_reloaded_for_every_word(pools):
     assert attempts == [("es", "en")]
     assert offline.calls == []
     assert len(online.calls) == 2
+
+
+def test_same_source_and_target_language_is_explained():
+    from immersion_app.core.fallback_translator import AutomaticBackend
+
+    backend = AutomaticBackend(None, None, "en", "en", lambda _mode: None, {})
+    with pytest.raises(RuntimeError, match="both English"):
+        backend.translate("Hola")

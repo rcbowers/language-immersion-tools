@@ -246,3 +246,98 @@ def test_settings_save_only_shared_keys_and_the_hotkey(qtbot, monkeypatch):
     assert settings.hotkey == "Alt+L"
     controller.apply({"anki": {}, "hotkey": "L"})
     assert settings.hotkey == "Alt+L" and state.status_kind == "error"
+
+
+def test_invisible_scheme_shows_only_the_lines_until_hovered(app_parts, qtbot):
+    window, state = app_parts[0], app_parts[1]
+    window.show()
+    state.set_line("Hola", (), "es")
+    state.set_translation("Hello")
+    state.set_status("Added", "ok")
+    lines = (window.ruby_line, window.translation_label)
+    chrome = (window.lasso_button, window.back_button, window.top_separator, window.status_label)
+    positions = [w.pos() for w in lines]
+
+    window.set_invisible(True)
+    window._set_hovered(False)  # the test pointer may start over the window
+    assert window.isVisible() and window.concealed
+    assert window.windowFlags() & Qt.WindowType.FramelessWindowHint
+    assert all(w.isVisible() for w in lines)
+    assert not any(w.isVisible() for w in chrome)
+    assert [w.pos() for w in lines] == positions  # hidden controls keep their space
+
+    window._set_hovered(True)
+    assert not window.concealed
+    assert all(w.isVisible() for w in lines + chrome)
+
+    window._set_hovered(False)
+    state.set_editing(True)  # never hide the box being typed in
+    assert window.editor.isVisible() and window.lasso_button.isVisible()
+
+    state.set_editing(False)
+    window.set_invisible(False)
+    assert not window.windowFlags() & Qt.WindowType.FramelessWindowHint
+    assert all(w.isVisible() for w in lines + chrome)
+
+
+def test_invisible_setting_is_saved(tmp_path):
+    path = tmp_path / "screen_miner.json"
+    ScreenMinerSettings(invisible=True).save(path)
+    assert ScreenMinerSettings.load(path).invisible is True
+
+
+def test_background_is_painted_except_when_concealed(app_parts):
+    window = app_parts[0]
+    window.show()
+
+    def corner_alpha():
+        return window.grab().toImage().pixelColor(8, 8).alpha()
+
+    assert corner_alpha() == 255
+    window.set_invisible(True)
+    window._set_hovered(False)
+    assert corner_alpha() == 0
+    window._set_hovered(True)
+    assert corner_alpha() == 255
+
+
+def test_invisible_scheme_says_it_is_waiting_when_there_is_no_line(app_parts):
+    window = app_parts[0]
+    window.show()
+    window.set_invisible(True)
+    window._set_hovered(False)
+    assert window.placeholder.isVisible()
+    assert window.placeholder.text() == "Waiting for text to translate"
+
+    window._set_hovered(True)
+    assert "Press Lasso" in window.placeholder.text()
+
+
+def test_switching_color_scheme_recreates_the_native_window_and_stays_on_top(qtbot):
+    window = ScreenMinerWindow(ScreenMinerState())
+    qtbot.addWidget(window)
+    window.show()
+    destroyed = []
+    window.windowHandle().destroyed.connect(lambda *_: destroyed.append(True))
+
+    window.set_invisible(True)
+
+    assert destroyed
+    assert window.isVisible()
+    assert window.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+
+
+def test_concealing_resizes_the_native_window_to_what_qt_paints(qtbot, monkeypatch):
+    window = ScreenMinerWindow(ScreenMinerState())
+    qtbot.addWidget(window)
+    window.set_invisible(True)
+    window.show()
+    window._set_hovered(True)
+    size, resizes = window.size(), []
+    original = window.resize
+    monkeypatch.setattr(window, "resize", lambda *args: (resizes.append(args), original(*args)))
+
+    window._set_hovered(False)
+
+    assert len(resizes) >= 2  # away and back, so Qt reconfigures the native window
+    assert window.size() == size

@@ -5,6 +5,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Screen Miner: an **Invisible** window color scheme (*Settings → Window colors*). The window is transparent and frameless and shows only the original and translated lines, in outlined white text, or "Waiting for text to translate" before there is a line. Mouse over it to get the controls back; drag it to move it.
 - Unified launcher with four immersion choices: local video, external video (Screen Miner), PDF/EPUB reading, and external text (Lookup Mode).
 - Lookup Mode includes nearest-match selection, spelling suggestions, background word and reference translation, sentence browsing and page translation.
 - Find in document (PDF/EPUB): Ctrl+F opens a find bar that searches the whole document and highlights matches. Enter / Shift+Enter (or *Next* / *Prev*) step through them across pages; Esc closes it.
@@ -24,7 +25,10 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Offline translation (MarianMT) runs through CTranslate2 when it is installed: about 4x faster per translation on CPU (a word ~0.03 s, a sentence ~0.25 s) and the model loads in about a second instead of 25-30 s, because torch and transformers are no longer imported. Each language pair is converted to int8 once on first use (about a minute, cached in the data folder under `models/ctranslate2`). int8 can word a short phrase slightly differently from the original model. Without `ctranslate2`, or if the conversion fails, the transformers/torch path is used as before.
 
 ### Fixed
+- The invisible Screen Miner no longer leaves a thin lavender line along its bottom edge on scaled displays.
+- Screen Miner (Linux): the window no longer stops staying on top after switching the window color scheme.
 
+- Setting the learning and translation languages to the same one now says so, instead of "Failed to load model".
 - Offline translation: ALL CAPS and Title Case headings are lowercased first ("Conducción De Calor" gave "Heat Driving"), and MarianMT searches 8 beams instead of 4, which fixes some mistranslations in long sentences.
 
 - Cards were added to Anki but the confirmation was often lost (nearly always when the UI was busy), and the Settings dialog could stay on "Contacting Anki…" or crash.

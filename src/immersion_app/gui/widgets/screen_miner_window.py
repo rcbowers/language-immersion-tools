@@ -3,8 +3,20 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QKeySequence, QPainter, QShortcut
+from PySide6.QtWidgets import (
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QSizeGrip,
+    QStyle,
+    QStyleOption,
+    QVBoxLayout,
+    QWidget,
+)
 
 from immersion_app.core.screen_miner_state import ScreenMinerState
 from immersion_app.core.tokenizer import UNSPACED_LANGUAGES
@@ -47,9 +59,14 @@ class ScreenMinerWindow(QWidget):
         super().__init__(parent)
         self.state = state
         self._hotkey = ""
+        self._invisible = False
+        self._hovered = False
+        self._was_concealed = False
         self.setWindowTitle("Screen Miner")
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        # Needed before the native window exists, so set even for the opaque themes.
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setMinimumWidth(Theme.SCREEN_MINER_MIN_WIDTH)
         self.resize(Theme.SCREEN_MINER_WIDTH, self.sizeHint().height())
         self._build()
@@ -89,6 +106,10 @@ class ScreenMinerWindow(QWidget):
         header.addWidget(self.lasso_button)
         header.addWidget(self.paste_button)
         header.addStretch(1)
+        self._header_buttons = (
+            self.back_button, self.lasso_button, self.paste_button, self.edit_button,
+            self.clear_button, self.add_button, self.settings_button, self.help_button,
+        )
         for button in (self.edit_button, self.clear_button, self.add_button, self.settings_button, self.help_button):
             header.addWidget(button)
         layout.addLayout(header)
@@ -121,6 +142,17 @@ class ScreenMinerWindow(QWidget):
         self.status_label.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.status_label)
         layout.addStretch(1)
+
+        for widget in (self.ruby_line, self.translation_label, self.placeholder):
+            shadow = QGraphicsDropShadowEffect(widget)
+            shadow.setColor(Theme.to_qcolor(Theme.SCREEN_MINER_OVERLAY_SHADOW))
+            shadow.setBlurRadius(Theme.SCREEN_MINER_OVERLAY_SHADOW_BLUR)
+            shadow.setOffset(Theme.SCREEN_MINER_OVERLAY_SHADOW_OFFSET)
+            shadow.setEnabled(False)
+            widget.setGraphicsEffect(shadow)
+        # Stands in for the title bar's resize border; positioned outside the layout.
+        self.size_grip = QSizeGrip(self)
+        self.size_grip.hide()
 
     def _bind_shortcuts(self) -> None:
         def bind(keys: str, slot) -> QShortcut:
@@ -171,21 +203,99 @@ class ScreenMinerWindow(QWidget):
         self._hotkey = hotkey
         self.render_state()
 
+    def set_invisible(self, invisible: bool) -> None:
+        """Transparent, frameless window that shows only the text until the mouse is over it."""
+        if invisible == self._invisible:
+            return
+        self._invisible = invisible
+        was_visible, geometry = self.isVisible(), self.geometry()
+        # Start over with a new native window: Cinnamon drops "always on top" for good if the
+        # old one is hidden and shown again right away.
+        self.hide()
+        self.destroy()
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, invisible)
+        if was_visible:
+            self.setGeometry(geometry)
+            self.show()
+        self.render_state()
+
+    @property
+    def concealed(self) -> bool:
+        """Only the original and translated lines are showing."""
+        return self._invisible and not self._hovered and not self.state.editing
+
+    def _set_shown(self, widget: QWidget, shown: bool) -> None:
+        """Show or hide ``widget``; a concealed one keeps its space so the lines don't move."""
+        policy = widget.sizePolicy()
+        policy.setRetainSizeWhenHidden(shown and self.concealed)
+        widget.setSizePolicy(policy)
+        widget.setVisible(shown and not self.concealed)
+
     def _apply_frame(self) -> None:
         """Lavender border while the window has focus; same width otherwise, so nothing shifts."""
-        border = Theme.SCREEN_MINER_FOCUS_BORDER if self.isActiveWindow() else Theme.BG
+        if self.concealed:
+            background = border = "transparent"
+        else:
+            background = Theme.BG
+            border = Theme.SCREEN_MINER_FOCUS_BORDER if self.isActiveWindow() else Theme.BG
         self.setStyleSheet(
-            f"ScreenMinerWindow {{ background-color: {Theme.BG};"
+            f"ScreenMinerWindow {{ background-color: {background};"
             f" border: {Theme.SCREEN_MINER_BORDER_WIDTH}px solid {border}; }}"
         )
+
+    def _apply_line_colors(self) -> None:
+        concealed = self.concealed
+        style = Theme.get_label_style("body")
+        if concealed:
+            style += f" QLabel {{ color: {Theme.SCREEN_MINER_OVERLAY_TEXT}; }}"
+        self.translation_label.setStyleSheet(style)
+        self.placeholder.setStyleSheet(style)
+        self.ruby_line.set_overlay(concealed)
+        for widget in (self.ruby_line, self.translation_label, self.placeholder):
+            widget.graphicsEffect().setEnabled(concealed)
 
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange:
             self._apply_frame()
 
+    def _set_hovered(self, hovered: bool) -> None:
+        if hovered != self._hovered:
+            self._hovered = hovered
+            if self._invisible:
+                self.render_state()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self._set_hovered(True)
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self._set_hovered(False)
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self._hovered = False  # no leave event arrives for a hidden window
+
+    def paintEvent(self, _event):
+        # A translucent window gets no automatic background: draw the stylesheet's.
+        option = QStyleOption()
+        option.initFrom(self)
+        self.style().drawPrimitive(QStyle.PrimitiveElement.PE_Widget, option, QPainter(self), self)
+
+    def mousePressEvent(self, event):
+        # Without a title bar, dragging the background moves the window.
+        if self._invisible and event.button() == Qt.MouseButton.LeftButton and self.windowHandle():
+            self.windowHandle().startSystemMove()
+            return
+        super().mousePressEvent(event)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        size = self.size_grip.sizeHint()
+        self.size_grip.setGeometry(self.width() - size.width(), self.height() - size.height(), size.width(), size.height())
+
     def apply_theme(self) -> None:
-        self._apply_frame()
         self.lasso_button.setStyleSheet(Theme.get_button_style("primary"))
         for button in (
             self.paste_button, self.edit_button, self.clear_button,
@@ -194,8 +304,6 @@ class ScreenMinerWindow(QWidget):
             button.setStyleSheet(Theme.get_button_style("ghost"))
         for separator in (self.top_separator, self.bottom_separator):
             separator.setStyleSheet(f"background-color: {Theme.BORDER_STRONG}; border: none;")
-        self.translation_label.setStyleSheet(Theme.get_label_style("body"))
-        self.placeholder.setStyleSheet(Theme.get_label_style("body"))
         self.editor.setStyleSheet(
             f"QPlainTextEdit {{ background-color: {Theme.SURFACE_ALT}; color: {Theme.TEXT};"
             f" font-size: {Theme.FONT_SIZE_HEADING}; }}"
@@ -206,7 +314,11 @@ class ScreenMinerWindow(QWidget):
         state = self.state
         has_line = bool(state.line)
         hotkey = f" ({self._hotkey})" if self._hotkey else ""
-        self.placeholder.setText(f"Press Lasso{hotkey}, then drag over a subtitle. Or paste text (Ctrl+V).")
+        self.placeholder.setText(
+            "Waiting for text to translate"
+            if self.concealed
+            else f"Press Lasso{hotkey}, then drag over a subtitle. Or paste text (Ctrl+V)."
+        )
         self.placeholder.setVisible(not has_line)
         self.ruby_line.set_content(
             state.line,
@@ -226,15 +338,35 @@ class ScreenMinerWindow(QWidget):
         for shortcut in self._browse_shortcuts:
             shortcut.setEnabled(not state.editing)
         self.translation_label.setText("Translating…" if state.translating else state.translation)
-        for widget in (self.top_separator, self.translation_label, self.bottom_separator):
-            widget.setVisible(has_line)
+        self.translation_label.setVisible(has_line)
+        for widget in (self.top_separator, self.bottom_separator):
+            self._set_shown(widget, has_line)
+        for button in self._header_buttons:
+            self._set_shown(button, True)
         self.edit_button.setEnabled(has_line)
         self.clear_button.setEnabled(has_line or bool(state.status))
         self.add_button.setEnabled(has_line and not state.editing)
         self.status_label.setText(state.status)
         self.status_label.setStyleSheet(Theme.get_status_text_style(state.status_kind))
-        self.status_label.setVisible(bool(state.status))
+        self._set_shown(self.status_label, bool(state.status))
+        self.size_grip.setVisible(self._invisible and not self.concealed)
+        self._apply_frame()
+        self._apply_line_colors()
         self._grow_to_fit()
+        if self.concealed and not self._was_concealed:
+            self._snap_to_logical_size()
+        self._was_concealed = self.concealed
+
+    def _snap_to_logical_size(self) -> None:
+        """Make the native window exactly as big as what Qt paints.
+
+        On a scaled display the window manager can leave a spare pixel row outside the
+        widget. Qt never repaints it, so it keeps the frame color under a transparent
+        window. Resizing away and back makes Qt set the native size again.
+        """
+        size = self.size()
+        self.resize(size.width(), size.height() + 1)
+        self.resize(size)
 
     def _grow_to_fit(self) -> None:
         layout = self.layout()

@@ -157,7 +157,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - `TranslationService` owns automatic MarianMT-first translation with online fallback, backend instances and the cache. Workers capture the language pair when starting a translation.
 - `MiningCard` in `core/mining_card.py` is the shared card model. `AnkiService.submit_card_async()` implements add, queue fallback and explicit queueing with origin-tagged outcomes. `MiningController` records successful additions across all modes.
 - Lookup uses `lookup_service.py`, `lookup_state.py`, `lookup_recent.py`, `lookup_tasks.py`, `word_suggestions.py`, `LookupController` and `LookupPanel`. Reference translations are separate from card drafts, and reading position determines the nearest match.
-- Screen Miner uses `ScreenWorkspaceController` for the floating window and hotkey lifecycle, `ScreenMinerController` for capture/mining, `screen_miner_service.py` for context and card building, `screen_miner_state.py`, `screen_miner_settings.py`, `tokenizer.py` and `integrations/ocr_backends.py`. Only hotkey and geometry have their own settings file.
+- Screen Miner uses `ScreenWorkspaceController` for the floating window and hotkey lifecycle, `ScreenMinerController` for capture/mining, `screen_miner_service.py` for context and card building, `screen_miner_state.py`, `screen_miner_settings.py`, `tokenizer.py` and `integrations/ocr_backends.py`. Only hotkey, geometry and the invisible color scheme have their own settings file.
 - Worker signals connect to methods of long-lived QObjects. The offline queue has short write locks and a separate batch processing lock, so cards appended during processing are preserved.
 
 ### Settings CLI
