@@ -137,39 +137,38 @@ def test_review_approves_current_candidate_and_uses_source_text():
     assert any("Source: show.srt 00:00:01,000" in line for line in output)
 
 
-def test_fallback_translator_switches_to_offline_after_an_online_failure():
+def test_translation_prefers_local_and_announces_online_fallback_once():
     calls = []
     notices = []
 
-    class OnlineBackend:
-        def translate(self, text, source, target):
-            calls.append(("online", text, source, target))
-            raise RuntimeError("Unexpected status code 429")
-
     class OfflineBackend:
         def translate(self, text, source, target):
-            calls.append(("offline", text, source, target))
-            return f"local {text}"
+            calls.append(("offline", text))
+            if text == "hola":
+                return "local hola"
+            raise RuntimeError("model failed")
 
-    translator = auto_miner.FallbackTranslator(
-        OnlineBackend(),
-        OfflineBackend(),
-        online_source_code="es",
-        online_target_code="en",
-        offline_source_code="es",
-        offline_target_code="en",
-        notify=notices.append,
+    class OnlineBackend:
+        def translate(self, text, source, target):
+            calls.append(("online", text))
+            return f"google {text}"
+
+    translator = auto_miner.AutomaticBackend(
+        OfflineBackend(), OnlineBackend(), "es", "en", auto_miner._fallback_notifier(notices.append), {}
     )
 
     assert translator.translate("hola") == "local hola"
-    assert translator.translate("adios") == "local adios"
+    assert notices == []
+    assert translator.translate("adios") == "google adios"
+    assert translator.translate("gato") == "google gato"
     assert calls == [
-        ("online", "hola", "es", "en"),
-        ("offline", "hola", "es", "en"),
-        ("offline", "adios", "es", "en"),
+        ("offline", "hola"),
+        ("offline", "adios"),
+        ("online", "adios"),
+        ("offline", "gato"),
+        ("online", "gato"),
     ]
     assert len(notices) == 1
-    assert "switching to local MarianMT" in notices[0]
 
 
 def test_review_displays_queue_progress():

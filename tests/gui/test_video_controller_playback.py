@@ -297,7 +297,7 @@ def test_periodic_save_persists_session_and_position(qtbot, tmp_path):
     controller.current_video_path = "C:/v/ep.mp4"
     controller._save_position_periodically()
     assert len(window._persist_session) == 1
-    assert browser.update_last_position == [(("C:/v/ep.mp4", {"video_position_ms": 42_000}), {})]
+    assert browser.update_last_position == [(("C:/v/ep.mp4", {"video_position_ms": 42_000, "srt_path": "", "subtitle_offset_ms": 0}), {})]
 
 
 def test_position_save_timer_interval_is_30_seconds(qtbot, tmp_path):
@@ -344,3 +344,33 @@ def test_shift_click_selects_phrase_using_raw_text(qtbot, tmp_path):
     controller.on_subtitle_click(1, Qt.KeyboardModifier.ShiftModifier)
     assert mining.request_translation == [(("Adios amigo",), {})]
     assert window.selection.set_video_selection[0][1]["selected_indices"] == [0, 1]
+
+
+def test_reopening_a_video_clears_the_source_so_the_position_is_restored(qtbot, tmp_path, monkeypatch):
+    """Qt ignores setSource() with the current URL, which would skip the restore."""
+
+    class Player(_Player):
+        def __init__(self):
+            super().__init__()
+            self.sources = []
+            self.mediaStatusChanged = SimpleNamespace(connect=_Calls(), disconnect=_Calls())
+
+        def setSource(self, url):
+            self.sources.append(url.toLocalFile())
+
+    class Stop(Exception):
+        pass
+
+    def stop(path):
+        raise Stop
+
+    video = tmp_path / "ep.mp4"
+    video.write_bytes(b"0" * 2048)
+    controller, window, *_ = _make(qtbot, tmp_path, player=Player(), with_subs=False)
+    window._ensure_media_player = lambda: None
+    monkeypatch.setattr(vc, "find_best_srt_for_video", stop)  # the rest of loading is not under test
+
+    with pytest.raises(Stop):
+        controller.load_video(str(video), restore_position_ms=5000)
+
+    assert window.media_player.sources == ["", str(video)]

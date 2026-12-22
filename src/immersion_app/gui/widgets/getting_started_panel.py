@@ -96,7 +96,8 @@ class GettingStartedPanel(QFrame):
         self.anki_step.button.clicked.connect(self._on_anki_button)
         self.language_step = _StepRow("Choose your languages", "Change…")
         self.language_step.button.clicked.connect(self.settings_requested.emit)
-        self.open_step = _StepRow("Open a PDF, EPUB or video", "Open…")
+        self.open_step = _StepRow("Choose an immersion mode", "Open…")
+        self.open_step.button.hide()
         self.open_step.button.clicked.connect(self.open_requested.emit)
         for step in (self.anki_step, self.language_step, self.open_step):
             layout.addWidget(step)
@@ -116,7 +117,7 @@ class GettingStartedPanel(QFrame):
     def set_has_opened_content(self, opened: bool) -> None:
         self.open_step.set_state(
             "ok" if opened else "pending",
-            "" if opened else "Click any word to translate · Ctrl+Space adds a card",
+            "" if opened else "Choose one of the four options above",
         )
 
     def is_complete(self) -> bool:

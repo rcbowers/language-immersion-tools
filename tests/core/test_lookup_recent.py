@@ -46,13 +46,13 @@ def test_remove_and_missing_section():
     remove_recent_source(data, "C:/b/one.pdf")
     assert get_recent_sources(data) == []
 
+def test_reading_position_follows_source_history():
+    from immersion_app.core.lookup_recent import reading_position, remember_position
 
-def test_resolve_source_choice_blank_number_and_literal():
-    from immersion_app.core.lookup_recent import resolve_source_choice
-
-    recent = ["C:/b/new.pdf", "C:/b/old.epub"]
-    assert resolve_source_choice("", recent) == "C:/b/new.pdf"
-    assert resolve_source_choice("2", recent) == "C:/b/old.epub"
-    assert resolve_source_choice("3", recent) == "3"  # out of range: taken literally
-    assert resolve_source_choice(' "C:/x.srt" ', recent) == "C:/x.srt"
-    assert resolve_source_choice("", []) == ""
+    data = default_user_data()
+    add_recent_source(data, "C:/b/one.pdf")
+    remember_position(data, "C:/b/one.pdf", 12)
+    add_recent_source(data, "C:/b/ONE.pdf")
+    assert reading_position(data, "C:/b/ONE.pdf") == 12
+    remove_recent_source(data, "C:/b/one.pdf")
+    assert reading_position(data, "C:/b/ONE.pdf") is None

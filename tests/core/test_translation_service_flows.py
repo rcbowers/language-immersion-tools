@@ -398,3 +398,83 @@ def test_shutdown_disables_prefetch_and_clears_pool(service, pools):
 def test_real_prefetch_pool_is_limited_to_two_threads():
     service = ts.TranslationService("es", "en")
     assert service._prefetch_pool.maxThreadCount() == 2
+
+
+def test_automatic_uses_offline_and_shares_cache_across_workers(pools):
+    main, prefetch = pools
+    service = ts.TranslationService("es", "en", thread_pool=main)
+    service._prefetch_pool = prefetch
+    offline, online = _Backend(), _Backend()
+    service._offline_backend, service._online_backend = offline, online
+    backends = _Recorder(service.backend_changed)
+    assert service.translate("hola") == "<hola>"
+    assert service.translate_async("hola") == 0
+    assert main.tasks == []
+    assert service.block_translator([["hola", "adios"]])() == "<hola> <adios>"
+    assert [call[0] for call in offline.calls] == ["hola", "adios"]
+    assert online.calls == []
+    assert backends.calls == [("offline",)]
+
+
+def test_automatic_falls_back_to_online_for_language_pair(pools):
+    service = ts.TranslationService("es", "en", thread_pool=pools[0])
+    offline, online = _Backend(fail_on={"hola"}), _Backend()
+    service._offline_backend, service._online_backend = offline, online
+    assert service.translate("hola") == "<hola>"
+    assert service.active_backend == "online"
+    assert service.translate("adios") == "<adios>"
+    assert [call[0] for call in offline.calls] == ["hola", "adios"]
+    assert [call[0] for call in online.calls] == ["hola"]
+    assert service.active_backend == "offline"
+
+
+def test_automatic_failure_does_not_cache_unusable_translation(pools):
+    service = ts.TranslationService("es", "en", thread_pool=pools[0])
+    service._offline_backend = _Backend(fail_on={"hola"})
+    service._online_backend = _Backend(fail_on={"hola"})
+    failed = _Recorder(service.translation_failed)
+    service.translate_async("hola")
+    pools[0].run_all()
+    assert "Offline translation failed" in failed.calls[0][2]
+    assert "online fallback failed" in failed.calls[0][2]
+    assert service.cached_translation("hola") is None
+
+
+def test_automatic_old_worker_cannot_change_new_language_cache_or_status(pools):
+    service = ts.TranslationService("es", "en", thread_pool=pools[0])
+    service._offline_backend, service._online_backend = _Backend(), _Backend()
+    service.translate_async("hola")
+    service.set_languages("fr", "en")
+    pools[0].run_all()
+    assert service.translation_cache == {}
+    assert service.active_backend is None
+
+
+def test_automatic_prefetch_uses_batch_and_shares_results(pools):
+    service = ts.TranslationService("es", "en", thread_pool=pools[0])
+    service._prefetch_pool = pools[1]
+    offline, online = _Backend(), _Backend()
+    service._offline_backend, service._online_backend = offline, online
+    service.prefetch_async(["hola", "adios"])
+    pools[1].run_all()
+    assert offline.batch_calls[0][0] == ["hola", "adios"]
+    assert service.translate("hola") == "<hola>"
+    assert offline.calls == []
+
+
+def test_unavailable_local_model_is_not_reloaded_for_every_word(pools):
+    service = ts.TranslationService("es", "en", thread_pool=pools[0])
+    offline, online = _Backend(), _Backend()
+    attempts = []
+
+    def unavailable(*codes):
+        attempts.append(codes)
+        raise RuntimeError("model unavailable")
+
+    offline.preload = unavailable
+    service._offline_backend, service._online_backend = offline, online
+    assert service.translate("hola") == "<hola>"
+    assert service.translate("adios") == "<adios>"
+    assert attempts == [("es", "en")]
+    assert offline.calls == []
+    assert len(online.calls) == 2

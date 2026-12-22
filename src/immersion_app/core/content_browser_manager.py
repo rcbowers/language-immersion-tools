@@ -153,7 +153,7 @@ class ContentBrowserManager(QObject):
     def update_last_position(self, file_path: str, last_position: dict) -> None:
         """Update the last position for a content item."""
         existing = self.get_content_by_path(file_path)
-        if existing:
+        if existing and existing.get("last_position") != last_position:
             existing["last_position"] = last_position
             save_user_data(self._user_data)
             self.content_updated.emit(existing)

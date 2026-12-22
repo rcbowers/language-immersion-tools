@@ -1,107 +1,95 @@
-"""Synchronous translator that falls back to local MarianMT after an online failure."""
+"""Offline-first translator: local MarianMT, falling back to Google Translate.
+
+The one backend-selection policy, shared by ``TranslationService`` and the batch CLI.
+"""
 
 from __future__ import annotations
 
-from typing import Callable
+import logging
+import threading
 
 from immersion_app.core.language_config import get_google_language_code, get_marian_language_code
-from immersion_app.integrations.translation_backends import (
-    MarianMTTranslationBackend,
-    OnlineTranslationBackend,
-    TranslationBackend,
-)
+
+logger = logging.getLogger(__name__)
 
 
-class FallbackTranslator:
-    """Use local MarianMT after an online translation failure in this session."""
+class AutomaticBackend:
+    """Offline-first backend for one language pair, shared by all workers.
 
-    def __init__(
-        self,
-        online_backend: TranslationBackend,
-        offline_backend: TranslationBackend,
-        *,
-        online_source_code: str,
-        online_target_code: str,
-        offline_source_code: str,
-        offline_target_code: str,
-        notify: Callable[[str], None] = print,
-    ):
-        self._online_backend = online_backend
-        self._offline_backend = offline_backend
-        self._online_source_code = online_source_code
-        self._online_target_code = online_target_code
-        self._offline_source_code = offline_source_code
-        self._offline_target_code = offline_target_code
+    ``notify`` receives ``"offline"`` or ``"online"`` after each uncached translation.
+    """
+
+    def __init__(self, offline, online, source, target, notify, cache):
+        self.offline = offline
+        self.online = online
+        self.offline_codes = (get_marian_language_code(source), get_marian_language_code(target))
+        self.online_codes = (get_google_language_code(source), get_google_language_code(target))
         self._notify = notify
-        self._using_offline = False
+        self._cache = cache
+        self._languages = (source, target)
+        self._offline_error = None
+        self._offline_prepared = False
+        self._lock = threading.RLock()
 
-    def translate(self, text: str) -> str:
-        """Translate *text*, permanently switching to local fallback on failure."""
-        if self._using_offline:
-            return self._translate_offline(text)
-        try:
-            return self._online_backend.translate(
-                text, self._online_source_code, self._online_target_code
-            )
-        except Exception as online_error:
-            self._using_offline = True
-            self._notify(
-                "Google Translate is unavailable; switching to local MarianMT "
-                "for the rest of this session. The first fallback translation "
-                "may download a language model."
-            )
+    @property
+    def offline_available(self):
+        return self._offline_error is None
+
+    def _prepare_offline(self):
+        if self._offline_error is not None:
+            raise self._offline_error
+        if not self._offline_prepared:
             try:
-                return self._translate_offline(text)
-            except Exception as offline_error:
-                raise RuntimeError(
-                    "Online translation failed "
-                    f"({online_error}); local MarianMT fallback also failed "
-                    f"({offline_error})."
-                ) from offline_error
+                preload = getattr(self.offline, "preload", None)
+                if preload is not None:
+                    preload(*self.offline_codes)
+            except Exception as exc:
+                # A missing model/dependency will not improve for the next word.
+                self._offline_error = exc
+                logger.warning("Local model unavailable; using online fallback: %s", exc)
+                raise
+            self._offline_prepared = True
 
-    def _translate_offline(self, text: str) -> str:
-        return self._offline_backend.translate(
-            text, self._offline_source_code, self._offline_target_code
-        )
+    def _offline_call(self, method, value):
+        with self._lock:
+            self._prepare_offline()
+            result = getattr(self.offline, method)(value, *self.offline_codes)
+            if isinstance(result, str) and not result.strip():
+                raise RuntimeError("Local translation returned no text")
+        self._notify("offline")
+        return result
 
+    def translate(self, text, *_codes):
+        key = (*self._languages, text)
+        if key in self._cache:
+            return self._cache[key]
+        try:
+            result = self._offline_call("translate", text)
+        except Exception as offline_error:
+            logger.warning("Local translation failed; using online fallback: %s", offline_error)
+            try:
+                result = self.online.translate(text, *self.online_codes)
+                self._notify("online")
+            except Exception as online_error:
+                raise RuntimeError(f"Offline translation failed ({offline_error}); online fallback failed ({online_error})") from online_error
+        result = result.strip()
+        if not result:
+            raise RuntimeError("Translation returned no text")
+        self._cache[key] = result
+        return result
 
-class OfflineTranslator:
-    """Translate only with local MarianMT; ``preload`` loads the model ahead of time."""
+    def translate_batch(self, texts, *_codes):
+        results = self._offline_call("translate_batch", texts)
+        if len(results) != len(texts) or any(not result.strip() for result in results):
+            raise RuntimeError("Incomplete batch translation")
+        for text, result in zip(texts, results):
+            self._cache[(*self._languages, text)] = result.strip()
+        return [result.strip() for result in results]
 
-    def __init__(self, backend: MarianMTTranslationBackend, source_code: str, target_code: str):
-        self._backend = backend
-        self._source_code = source_code
-        self._target_code = target_code
-
-    def translate(self, text: str) -> str:
-        return self._backend.translate(text, self._source_code, self._target_code)
-
-    def preload(self) -> None:
-        self._backend.preload(self._source_code, self._target_code)
-
-
-def build_offline_translator(source_lang: str, target_lang: str) -> OfflineTranslator:
-    """Build a MarianMT-only translator for a language pair (codes like ``es``/``en``)."""
-    return OfflineTranslator(
-        MarianMTTranslationBackend(),
-        get_marian_language_code(source_lang),
-        get_marian_language_code(target_lang),
-    )
-
-
-def build_fallback_translator(
-    source_lang: str,
-    target_lang: str,
-    *,
-    notify: Callable[[str], None] = print,
-) -> FallbackTranslator:
-    """Build the online-first translator for a language pair (codes like ``es``/``en``)."""
-    return FallbackTranslator(
-        OnlineTranslationBackend(),
-        MarianMTTranslationBackend(),
-        online_source_code=get_google_language_code(source_lang),
-        online_target_code=get_google_language_code(target_lang),
-        offline_source_code=get_marian_language_code(source_lang),
-        offline_target_code=get_marian_language_code(target_lang),
-        notify=notify,
-    )
+    def alternatives(self, text, *_codes):
+        if self._offline_error is not None:
+            return []
+        # Alternatives are optional and must not disable the primary translator.
+        with self._lock:
+            self._prepare_offline()
+            return self.offline.alternatives(text, *self.offline_codes)

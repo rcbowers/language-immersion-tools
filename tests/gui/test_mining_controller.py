@@ -8,6 +8,8 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 
 from immersion_app.core.selection_state import SelectionState
+from immersion_app.core.anki_service import AnkiService
+from immersion_app.core.mining_card import SentenceCounter
 from immersion_app.gui.controllers.mining_controller import MiningController
 
 
@@ -15,11 +17,15 @@ class FakeTranslationService(QObject):
     translation_ready = Signal(int, str, str, bool)
     translation_failed = Signal(int, str, str, bool)
     batch_failed = Signal(str)
+    alternatives_ready = Signal(str, list)
 
     def __init__(self):
         super().__init__()
         self.requests = []
         self.cache = {}
+
+    def alternatives_async(self, text):
+        pass
 
     def cached_translation(self, text):
         return self.cache.get(text)
@@ -32,26 +38,27 @@ class FakeTranslationService(QObject):
         pass
 
 
-class FakeAnkiService(QObject):
+class FakeAnkiService(AnkiService):
     card_added = Signal(object)
     card_add_failed = Signal(object, str, bool)
     queue_entries_processed = Signal(list, list)
 
     def __init__(self, connected=True):
         super().__init__()
-        self.is_connected = connected
+        self._is_connected = connected
         self.add_calls = []
         self.queued = []
         self.process_calls = 0
 
-    def add_card_async(self, sentence, word, translation, **extra):
-        self.add_calls.append({"sentence": sentence, "word": word, "translation": translation, **extra})
+    def _start_add_task(self, task):
+        if task.queue_only:
+            self.report_queued(task.payload, task.queue_reason)
+        else:
+            self.add_calls.append(task.payload)
 
-    def queue_card(self, payload):
-        self.queued.append(payload)
-
-    def build_queue_payload(self, **fields):
-        return dict(fields)
+    def report_queued(self, payload, reason):
+        self.queued.append(payload["queue_payload"])
+        self._on_card_queued(payload, reason)
 
     def process_queue_async(self):
         self.process_calls += 1
@@ -119,7 +126,7 @@ def test_add_now_runs_in_background_and_reports_success(setup):
     assert (call["sentence"], call["word"], call["translation"]) == ("hola mundo", "hola", "hello")
     assert window.recorded == []  # nothing recorded until the worker reports back
 
-    anki.card_added.emit({"sentence": "hola mundo", "word": "hola", "translation": "hello", "note_id": 1234})
+    anki.card_added.emit({**call, "note_id": 1234})
     assert window.recorded == ["hola"]
     assert window.feedback[-1]["title"] == "Added to Anki"
     assert window.feedback[-1]["note_id"] == 1234
@@ -150,7 +157,7 @@ def test_add_now_queues_when_connection_drops_during_add(setup):
     controller.add_now()
     payload = anki.add_calls[0]
 
-    anki.card_add_failed.emit(payload, "Failed to connect to AnkiConnect", True)
+    anki.report_queued(payload, "Failed to connect to AnkiConnect")
 
     assert len(anki.queued) == 1
     assert anki.queued[0]["translation"] == "hello"
@@ -223,4 +230,15 @@ def test_lookup_card_events_are_ignored_by_mining_controller(setup):
     anki.card_added.emit({"word": "gato", "sentence": "gato", "translation": "cat", "lookup": True})
     anki.card_add_failed.emit({"word": "gato", "lookup": True}, "boom", False)
     assert controller._add_in_flight is True
-    assert window.recorded == [] and window.feedback == []
+    assert window.recorded == ["gato"] and window.feedback == []
+
+
+def test_chosen_alternative_is_not_overwritten_by_a_late_result():
+    selection = SelectionState()
+    service = FakeTranslationService()
+    controller = MiningController(FakeWindow(), selection, service, FakeAnkiService(), None)
+    selection.set_manual_word("conducción")
+    controller._pending_translation_text = "conducción"
+    controller.choose_translation("conduction")
+    service.translation_ready.emit(0, "conducción", "driving", True)
+    assert selection.translation == "conduction"

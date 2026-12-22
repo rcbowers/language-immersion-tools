@@ -16,6 +16,33 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
+def _normalize_casing(text: str, src_lang: str) -> str:
+    """Lowercase headings (ALL CAPS or Title Case), which MarianMT translates badly.
+
+    "Conducción De Calor" comes out as "Heat Driving" but "conducción de calor" as
+    "heat conduction". Single capitalised words and short all-caps acronyms are kept.
+    """
+    words = [word for word in text.split() if any(char.isalpha() for char in word)]
+    if not words:
+        return text
+    if text.isupper():
+        return text.lower() if len(words) > 1 or len(words[0]) > 4 else text
+    # German capitalises every noun, so Title Case means nothing there.
+    if src_lang != "de" and len(words) > 1 and all(w[0].isupper() for w in words if len(w) > 3 or w == words[0]):
+        return text.lower()
+    return text
+
+
+def _restore_casing(original: str, normalized: str, translated: str) -> str:
+    """Re-capitalise the translation of a lowercased heading."""
+    if normalized == original or not translated:
+        return translated
+    # Nothing to translate (usually a proper name): keep it as written.
+    if translated.casefold() == normalized.casefold():
+        return original
+    return translated[0].upper() + translated[1:]
+
+
 # Thread-local storage so each thread pool worker gets its own Translator/httpx.Client.
 # httpx.Client is not safe for concurrent use from multiple threads.
 _online_tls = threading.local()
@@ -355,6 +382,11 @@ class OfflineTranslationBackend(TranslationBackend):
         return self._models_downloaded
 
 
+# Wider than the models' default of 4, which picked "heat driving" for "conducción del
+# calor" in a long sentence. About 40% slower on a sentence.
+_BEAM_SIZE = 8
+
+
 class _TorchMarianEngine:
     """MarianMT through transformers/torch: the slow path, used when CTranslate2 isn't available."""
 
@@ -369,7 +401,7 @@ class _TorchMarianEngine:
         encoded = self.tokenizer(texts, return_tensors="pt", padding=True, truncation=True, max_length=512)
         encoded = {k: v.to(self.device) for k, v in encoded.items()}
         with torch.no_grad():
-            translated_tokens = self.model.generate(**encoded)
+            translated_tokens = self.model.generate(**encoded, num_beams=_BEAM_SIZE)
         return self.tokenizer.batch_decode(translated_tokens, skip_special_tokens=True)
 
 
@@ -380,7 +412,7 @@ class _CT2MarianEngine:
     never imported once the model has been converted.
     """
 
-    BEAM_SIZE = 4  # same as the Helsinki-NLP models' default generation config
+    BEAM_SIZE = _BEAM_SIZE
     MAX_LENGTH = 512
 
     def __init__(self, model_dir: Path):
@@ -404,8 +436,36 @@ class _CT2MarianEngine:
         )
         return [self.target_sp.decode(result.hypotheses[0]) for result in results]
 
+    def alternatives(self, text: str) -> list[str]:
+        """Every hypothesis the beam search ends with for *text*, best first."""
+        result = self.translator.translate_batch(
+            [self.source_sp.encode(text, out_type=str) + ["</s>"]],
+            beam_size=self.BEAM_SIZE,
+            num_hypotheses=self.BEAM_SIZE,
+            max_input_length=self.MAX_LENGTH,
+            max_decoding_length=self.MAX_LENGTH,
+        )[0]
+        return [self.target_sp.decode(tokens) for tokens in result.hypotheses]
+
 
 _CT2_REQUIRED_FILES = ("model.bin", "source.spm", "target.spm")
+
+# The Helsinki-NLP repos ship only old-format PyTorch pickles, which current
+# torch/transformers refuse to load. These are the safetensors copies made by
+# Hugging Face's conversion bot (open pull requests), pinned to exact commits.
+_SAFETENSORS_REVISIONS = {
+    "Helsinki-NLP/opus-mt-es-en": "725b7965a8cac11ebe80ea671e72e0b7e8b28a9f",
+    "Helsinki-NLP/opus-mt-ja-en": "7e57f9dd9714983703666445b3f74c5639e0744a",
+    "Helsinki-NLP/opus-mt-fr-en": "25dae73a7f59379147b2da71deeab6462132e7b8",
+    "Helsinki-NLP/opus-mt-it-en": "d43c8316fd1645309b94b88ec52b13e505cc91d9",
+    "Helsinki-NLP/opus-mt-zh-en": "badebd2bdd4cdfde141a969df82a0f2c4e3b1dfe",
+}
+
+
+def _pinned(model_name: str) -> dict:
+    """``revision=`` keyword for models that need a specific commit."""
+    revision = _SAFETENSORS_REVISIONS.get(model_name)
+    return {"revision": revision} if revision else {}
 
 
 class MarianMTTranslationBackend(TranslationBackend):
@@ -454,6 +514,9 @@ class MarianMTTranslationBackend(TranslationBackend):
         # Special case: Japanese uses "jap" not "ja"
         src_code = "jap" if src_lang == "jap" else src_lang
         dest_code = "jap" if dest_lang == "jap" else dest_lang
+        # opus-mt-jap-en was trained on Bible text; ja-en handles everyday dialogue.
+        if (src_code, dest_code) == ("jap", "en"):
+            src_code = "ja"
 
         return f"Helsinki-NLP/opus-mt-{src_code}-{dest_code}"
 
@@ -480,20 +543,20 @@ class MarianMTTranslationBackend(TranslationBackend):
                 return self._models[pair_key]
 
             model_name = self._get_model_name(src_lang, dest_lang)
-            engine = self._load_ct2_engine(model_name, pair_key) or self._load_torch_engine(model_name)
+            engine = self._load_ct2_engine(model_name) or self._load_torch_engine(model_name)
             self._models[pair_key] = engine
             self._model_locks[pair_key] = threading.Lock()
             return engine
 
     # ---- CTranslate2 (fast path) -----------------------------------------
-    def _ct2_model_dir(self, pair_key: str) -> Path:
+    def _ct2_model_dir(self, model_name: str) -> Path:
         if self._ct2_cache_dir is None:
             from immersion_app.core.paths import CT2_MODEL_DIR
 
             self._ct2_cache_dir = CT2_MODEL_DIR
-        return Path(self._ct2_cache_dir) / f"opus-mt-{pair_key}-int8"
+        return Path(self._ct2_cache_dir) / f"{model_name.rsplit('/', 1)[-1]}-int8"
 
-    def _load_ct2_engine(self, model_name: str, pair_key: str):
+    def _load_ct2_engine(self, model_name: str):
         """The CTranslate2 engine for the pair, or None to fall back to torch."""
         try:
             import ctranslate2  # noqa: F401
@@ -501,7 +564,7 @@ class MarianMTTranslationBackend(TranslationBackend):
         except ImportError:
             logger.info("ctranslate2 not installed; using the slower transformers/torch MarianMT path")
             return None
-        model_dir = self._ct2_model_dir(pair_key)
+        model_dir = self._ct2_model_dir(model_name)
         try:
             if not all((model_dir / name).exists() for name in _CT2_REQUIRED_FILES):
                 self._convert_to_ct2(model_name, model_dir)
@@ -523,7 +586,7 @@ class MarianMTTranslationBackend(TranslationBackend):
         model_dir.parent.mkdir(parents=True, exist_ok=True)
         staging = model_dir.with_name(model_dir.name + ".partial")
         shutil.rmtree(staging, ignore_errors=True)
-        TransformersConverter(model_name, copy_files=["source.spm", "target.spm"]).convert(
+        TransformersConverter(model_name, copy_files=["source.spm", "target.spm"], **_pinned(model_name)).convert(
             str(staging), quantization="int8", force=True
         )
         shutil.rmtree(model_dir, ignore_errors=True)
@@ -544,8 +607,8 @@ class MarianMTTranslationBackend(TranslationBackend):
         try:
             # Download and load model (auto-downloads to ~/.cache/huggingface/hub/)
             logger.info(f"Loading MarianMT model: {model_name} (device: {self._device})")
-            tokenizer = MarianTokenizer.from_pretrained(model_name)
-            model = MarianMTModel.from_pretrained(model_name)
+            tokenizer = MarianTokenizer.from_pretrained(model_name, **_pinned(model_name))
+            model = MarianMTModel.from_pretrained(model_name, **_pinned(model_name))
             model = model.to(self._device)
             model.eval()  # Set to evaluation mode
             logger.info(f"MarianMT model loaded successfully: {model_name} on {self._device}")
@@ -565,7 +628,19 @@ class MarianMTTranslationBackend(TranslationBackend):
 
         engine = self._get_or_load_model(src_lang, dest_lang)
         with self._model_locks[f"{src_lang}-{dest_lang}"]:
-            return engine.translate(texts)
+            normalized = [_normalize_casing(text, src_lang) for text in texts]
+            translated = engine.translate(normalized)
+            return [_restore_casing(*item) for item in zip(texts, normalized, translated)]
+
+    def alternatives(self, text: str, src_lang: str, dest_lang: str) -> list[str]:
+        """Candidate translations of *text*, best first; empty on the torch fallback."""
+        engine = self._get_or_load_model(src_lang, dest_lang)
+        if not hasattr(engine, "alternatives"):
+            return []
+        normalized = _normalize_casing(text, src_lang)
+        with self._model_locks[f"{src_lang}-{dest_lang}"]:
+            candidates = engine.alternatives(normalized)
+        return [_restore_casing(text, normalized, candidate) for candidate in candidates]
 
     def translate(self, text: str, src_lang: str, dest_lang: str) -> str:
         """

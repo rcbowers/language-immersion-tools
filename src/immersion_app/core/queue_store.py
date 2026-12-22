@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
+from contextlib import contextmanager
+
+from PySide6.QtCore import QLockFile
 
 logger = logging.getLogger(__name__)
 
@@ -85,10 +88,26 @@ def save_queue_entries(entries):
     logger.debug("Queue saved successfully")
 
 
+@contextmanager
+def queue_lock(*, processing=False):
+    """Serialize short queue writes separately from long-running Anki batches."""
+    ensure_runtime_dirs()
+    suffix = ".processing.lock" if processing else ".lock"
+    lock = QLockFile(str(QUEUE_JSON_PATH.with_suffix(suffix)))
+    lock.setStaleLockTime(0 if processing else 30000)
+    if not lock.tryLock(0 if processing else 5000):
+        raise RuntimeError("Another process is " + ("processing the queue" if processing else "writing the queue"))
+    try:
+        yield
+    finally:
+        lock.unlock()
+
+
 def append_queue_entry(entry):
-    entries = load_queue_entries()
-    entries.append(entry)
-    save_queue_entries(entries)
+    with queue_lock():
+        entries = load_queue_entries()
+        entries.append(entry)
+        save_queue_entries(entries)
 
 
 def queue_count():

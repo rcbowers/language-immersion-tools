@@ -293,9 +293,27 @@ def create_deck(deck_name: str, connect_url: str | None = None):
     return anki_connect_invoke("createDeck", _url=connect_url, deck=deck_name)
 
 
-def highlight_word_in_sentence(sentence, target_word):
-    sentence_escaped = sentence.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    target_word_escaped = target_word.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+def _escape_html(text):
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def highlight_word_in_sentence(sentence, target_word, word_span=None):
+    """HTML for the card front with *target_word* in red ``[brackets]``.
+
+    ``word_span`` (start, end) marks just that occurrence; without it, or if it no
+    longer matches the sentence, every occurrence is marked. An empty word marks nothing.
+    """
+    sentence_escaped = _escape_html(sentence)
+    if not target_word:
+        return sentence_escaped
+    if word_span:
+        start, end = word_span
+        if 0 <= start < end <= len(sentence) and sentence[start:end].lower() == target_word.lower():
+            return (
+                f'{_escape_html(sentence[:start])}<span style="color: red;">[{_escape_html(sentence[start:end])}]</span>'
+                f'{_escape_html(sentence[end:])}'
+            )
+    target_word_escaped = _escape_html(target_word)
     pattern = re.escape(target_word_escaped)
     return re.sub(
         f"({pattern})",
@@ -342,7 +360,7 @@ def fetch_deck_words() -> set:
     return words
 
 
-def add_anki_card(sentence, target_word, translation, extra_tags=()):
+def add_anki_card(sentence, target_word, translation, extra_tags=(), word_span=None):
     logger.info(f"Adding Anki card: word='{target_word}', sentence_length={len(sentence)} chars")
     logger.debug(f"Card details: sentence='{sentence[:100]}...', translation='{translation}'")
     settings = _settings
@@ -350,7 +368,7 @@ def add_anki_card(sentence, target_word, translation, extra_tags=()):
         "deckName": settings.deck_name,
         "modelName": settings.note_type,
         "fields": {
-            settings.sentence_field: highlight_word_in_sentence(sentence, target_word),
+            settings.sentence_field: highlight_word_in_sentence(sentence, target_word, word_span),
             settings.translation_field: translation,
         },
         "tags": list(settings.tags) + [tag for tag in extra_tags if tag and tag not in settings.tags],

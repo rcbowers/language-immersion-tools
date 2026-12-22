@@ -26,6 +26,7 @@ def _make(user_data=None):
     video = SimpleNamespace(
         load_video=_Calls(),
         load_subtitles=_Calls(),
+        reset_playback_state=_Calls(),
         video_service=SimpleNamespace(clear_subtitles=_Calls(), set_offset=_Calls()),
         current_video_path="x.mp4",
         current_subtitle=object(),
@@ -235,7 +236,7 @@ def test_close_persists_session_before_mode_reset():
     window._persist_session = lambda: order.append("persist")
     window.mode_manager.set_mode = lambda *a, **k: order.append("mode")
     controller.close_current_file()
-    assert order == ["persist", "mode"]
+    assert order == ["persist", "mode", "persist"]
 
 
 def test_close_pdf_does_not_report_video_closed():

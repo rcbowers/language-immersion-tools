@@ -1,0 +1,8 @@
+# Screen Miner (main app launcher): floating OCR lookup window. Linux/X11.
+# Also needs the Tesseract program and one language pack per language you watch:
+#   sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-jpn
+-r requirements.txt
+Pillow>=10.0.0
+python-xlib>=0.33; platform_system == "Linux"
+fugashi>=1.3.0
+unidic-lite>=1.0.8

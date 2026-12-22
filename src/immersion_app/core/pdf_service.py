@@ -88,12 +88,44 @@ class PdfRenderTask(QRunnable):
         safe_emit(self.signals.finished, self.request_id, self.generation, self.tag, result)
 
 
+class _SearchTaskSignals(QObject):
+    # request_id, matches as ``[(page_index, (x0, y0, x1, y1)), ...]`` in reading order
+    finished = Signal(int, object)
+
+
+class PdfSearchTask(QRunnable):
+    """Search the whole document on a worker thread. Emits nothing once ``is_stale()`` is true."""
+
+    def __init__(self, service: "PDFService", query: str, request_id: int, is_stale: Callable[[], bool]):
+        super().__init__()
+        self.service = service
+        self.query = query
+        self.request_id = request_id
+        self.is_stale = is_stale
+        self.signals = _SearchTaskSignals()
+
+    def run(self):
+        matches = []
+        # The lock is taken per page so page renders can interleave with a long search.
+        for page_index in range(self.service.page_count()):
+            if self.is_stale():
+                return
+            try:
+                rects = self.service.search_page(page_index, self.query)
+            except Exception:
+                continue  # one unreadable page must not lose the rest of the results
+            matches.extend((page_index, rect) for rect in rects)
+        safe_emit(self.signals.finished, self.request_id, matches)
+
+
 class PDFService(QObject):
     document_loaded = Signal(str, int)
     document_closed = Signal()
     # request_id, generation, tag, result (None = skipped as stale)
     page_rendered = Signal(int, int, object, object)
     page_render_failed = Signal(int, int, object, str)
+    # request_id, matches
+    search_finished = Signal(int, object)
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
@@ -198,6 +230,23 @@ class PDFService(QObject):
 
     def wait_for_renders(self, timeout_ms: int = 5000) -> bool:
         return self._render_pool.waitForDone(timeout_ms)
+
+    def search_page(self, page_index: int, query: str) -> list[tuple[float, float, float, float]]:
+        """Bounding boxes (page points) of ``query`` on one page, case-insensitive."""
+        with self._doc_lock:
+            if self.doc is None or not (0 <= page_index < self.doc.page_count):
+                return []
+            return [tuple(rect) for rect in self.doc.load_page(page_index).search_for(query)]
+
+    def search_async(self, query: str, request_id: int, is_stale: Callable[[], bool]) -> PdfSearchTask:
+        """Search every page; results arrive on the UI thread via ``search_finished``."""
+        task = PdfSearchTask(self, query, request_id, is_stale)
+        task.signals.finished.connect(self._on_search_finished)
+        QThreadPool.globalInstance().start(task)
+        return task
+
+    def _on_search_finished(self, request_id, matches):
+        self.search_finished.emit(request_id, matches)
 
     def page_count(self) -> int:
         return 0 if self.doc is None else self.doc.page_count

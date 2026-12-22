@@ -58,7 +58,7 @@ def test_check_reports_status(state, monkeypatch, capsys):
 
 def test_wizard_picks_from_anki_by_number_and_keeps_blank(state):
     options = lambda url: (["Default", "2025 Spanish Immersion"], {"Basic": ["Front", "Back"], "Cloze": ["Text", "Extra"]})
-    # url, deck, note-type, sentence, translation, tags, learning, native, mode, prefetch, theme
+    # url, deck, note-type, sentence, translation, tags, learning, native, prefetch, theme
     answers = iter(["", "2", "2", "1", "2", "", "", "", "", "", ""])
     out = []
     saved = immersion_settings.run_wizard(lambda prompt: next(answers), out.append, load_options=options)
@@ -72,7 +72,7 @@ def test_wizard_reprompts_on_invalid_value(state):
     def offline(url):
         raise ConnectionError("closed")
 
-    answers = iter(["", "D", "", "", "", "", "xx", "", "", "", "", "fr"])
+    answers = iter(["", "D", "", "", "", "", "xx", "", "", "", "fr"])
     out = []
     saved = immersion_settings.run_wizard(lambda prompt: next(answers), out.append, load_options=offline)
     assert saved["preferences"]["learning_language"] == "fr" and saved["anki"]["deck_name"] == "D"

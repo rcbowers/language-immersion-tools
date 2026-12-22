@@ -32,6 +32,8 @@ class Theme:
             "HL_SEEN": "rgba(91,108,255,0.10)",
             "HL_NEW": "rgba(91,108,255,0.0)",
             "HL_SELECTED": "rgba(91,108,255,0.35)",
+            "HL_FIND": "rgba(255,196,0,0.30)",
+            "HL_FIND_CURRENT": "rgba(255,120,0,0.55)",
             "SUCCESS": "#16a34a",
             "WARNING": "#b45309",
             "DANGER": "#dc2626",
@@ -57,6 +59,8 @@ class Theme:
             "HL_SEEN": "rgba(124,140,255,0.18)",
             "HL_NEW": "rgba(124,140,255,0.03)",
             "HL_SELECTED": "rgba(124,140,255,0.38)",
+            "HL_FIND": "rgba(255,196,0,0.30)",
+            "HL_FIND_CURRENT": "rgba(255,120,0,0.55)",
             "SUCCESS": "#4ade80",
             "WARNING": "#fbbf24",
             "DANGER": "#f87171",
@@ -82,6 +86,8 @@ class Theme:
             "HL_SEEN": "rgba(154,91,46,0.1)",
             "HL_NEW": "rgba(154,91,46,0.0)",
             "HL_SELECTED": "rgba(154,91,46,0.35)",
+            "HL_FIND": "rgba(255,196,0,0.30)",
+            "HL_FIND_CURRENT": "rgba(255,120,0,0.55)",
             "SUCCESS": "#3f7d3a",
             "WARNING": "#a16207",
             "DANGER": "#b91c1c",
@@ -107,6 +113,8 @@ class Theme:
             "HL_SEEN": "rgba(47,125,91,0.1)",
             "HL_NEW": "rgba(47,125,91,0.0)",
             "HL_SELECTED": "rgba(47,125,91,0.35)",
+            "HL_FIND": "rgba(255,196,0,0.30)",
+            "HL_FIND_CURRENT": "rgba(255,120,0,0.55)",
             "SUCCESS": "#0d9488",
             "WARNING": "#b45309",
             "DANGER": "#dc2626",
@@ -132,6 +140,8 @@ class Theme:
             "HL_SEEN": "rgba(136,192,208,0.18)",
             "HL_NEW": "rgba(136,192,208,0.03)",
             "HL_SELECTED": "rgba(136,192,208,0.38)",
+            "HL_FIND": "rgba(255,196,0,0.30)",
+            "HL_FIND_CURRENT": "rgba(255,120,0,0.55)",
             "SUCCESS": "#a3be8c",
             "WARNING": "#ebcb8b",
             "DANGER": "#d9737d",
@@ -157,6 +167,8 @@ class Theme:
             "HL_SEEN": "rgba(74,163,227,0.18)",
             "HL_NEW": "rgba(74,163,227,0.03)",
             "HL_SELECTED": "rgba(74,163,227,0.38)",
+            "HL_FIND": "rgba(255,196,0,0.30)",
+            "HL_FIND_CURRENT": "rgba(255,120,0,0.55)",
             "SUCCESS": "#9aae00",
             "WARNING": "#d4a017",
             "DANGER": "#f0544f",
@@ -182,6 +194,8 @@ class Theme:
             "HL_SEEN": "rgba(255,122,89,0.18)",
             "HL_NEW": "rgba(255,122,89,0.03)",
             "HL_SELECTED": "rgba(255,122,89,0.38)",
+            "HL_FIND": "rgba(255,196,0,0.30)",
+            "HL_FIND_CURRENT": "rgba(255,120,0,0.55)",
             "SUCCESS": "#4ade80",
             "WARNING": "#fbbf24",
             "DANGER": "#f87171",
@@ -217,6 +231,8 @@ class Theme:
     HL_SEEN = ""
     HL_NEW = ""
     HL_SELECTED = ""
+    HL_FIND = ""
+    HL_FIND_CURRENT = ""
 
     # Status Colors
     SUCCESS = ""
@@ -227,6 +243,8 @@ class Theme:
     DIALOG_MARGIN = 20
     DIALOG_SPACING = 12
     SETTINGS_DIALOG_WIDTH = 560
+    LAUNCHER_BUTTON_WIDTH = 230
+    LOOKUP_REFERENCE_HEIGHT = 140
 
     # Typography
     FONT_FAMILY = "Inter"
@@ -253,6 +271,18 @@ class Theme:
     STATUS_BAR_HEIGHT = 28
     CHAPTER_RAIL_WIDTH = 48
     POPOVER_WIDTH = 320
+
+    # Screen Miner floating window
+    SCREEN_MINER_WIDTH = 520
+    SCREEN_MINER_MIN_WIDTH = 460
+    SCREEN_MINER_LINE_FONT_PX = 17
+    SCREEN_MINER_GLOSS_FONT_PX = 14
+    SCREEN_MINER_EDITOR_HEIGHT = 80
+    SCREEN_MINER_FOCUS_BORDER = "#b79ced"  # lavender, the same in every theme
+    SCREEN_MINER_BORDER_WIDTH = 3
+    SNIP_DIM_ALPHA = 110
+    SNIP_BORDER_WIDTH = 2
+    SNIP_MIN_SIZE = 8  # smaller drags count as a stray click
 
     # Shortcut Panel
     SHORTCUT_PANEL_WIDTH_PERCENT = 0.10  # 10% of window width

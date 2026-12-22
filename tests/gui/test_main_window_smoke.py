@@ -89,22 +89,14 @@ def test_close_event_flushes_user_data(qtbot, window):
     assert not window._state_path.with_suffix(".tmp").exists()
 
 
-def test_translation_mode_toggle_checks_availability_then_falls_back(qtbot, window):
+def test_translation_policy_is_automatic(qtbot, window):
     _wait_for_startup(qtbot, window)
-    window.translation_mode = "online"
-    window.translation_service.set_mode("online")
-    # Offline is reported unavailable: switching must not happen and the user is told.
-    window._toggle_translation_mode()
-    assert window.translation_mode == "online"
-    # Offline becomes available: the re-check lets the switch go through.
-    _FakeAvailabilityTranslationService.probe_result = {"online": True, "offline": True}
-    window._toggle_translation_mode()
-    assert window.translation_mode == "offline"
-    assert window.translation_service.translation_mode == "offline"
+    assert window.translation_service.translation_mode == "auto"
+    assert window.user_data["preferences"]["translation_mode"] == "auto"
 
 
 def test_unavailable_saved_mode_falls_back_at_startup(qtbot, tmp_path, monkeypatch):
-    """A saved 'offline' mode with offline unavailable must fall back to online, not stay broken."""
+    """Old preferences adopt automatic translation."""
     state_path = tmp_path / "state" / "user.json"
     state_path.parent.mkdir(parents=True)
     state_path.write_text(json.dumps({"preferences": {"translation_mode": "offline"}}), encoding="utf-8")
@@ -117,7 +109,7 @@ def test_unavailable_saved_mode_falls_back_at_startup(qtbot, tmp_path, monkeypat
     win = mw.UnifiedSentenceMinerWindow()
     qtbot.addWidget(win)
     try:
-        assert win.translation_mode == "online"
+        assert win.translation_mode == "auto"
     finally:
         win._block_detector.stop()
 
@@ -139,3 +131,62 @@ def test_add_now_shortcut_routes_to_lookup_panel_in_lookup_mode(qtbot, window):
     window.mode_manager.set_mode(WorkspaceMode.LOOKUP)
     with qtbot.waitSignal(window.lookup_page.add_requested):
         window._add_now()
+
+
+def test_launcher_routes_local_modes(qtbot, window, monkeypatch):
+    window.show()
+    _wait_for_startup(qtbot, window)
+    choices = []
+    monkeypatch.setattr(window.workspace_controller, "open_content_dialog", choices.append)
+    window.launcher.video_button.click()
+    window.launcher.document_button.click()
+    assert choices == ["video", "document"]
+
+
+def test_screen_miner_shares_services_and_returns_to_launcher(qtbot, window, monkeypatch):
+    window.show()
+    _wait_for_startup(qtbot, window)
+    screen = window.screen_workspace_controller
+    hotkeys = []
+    monkeypatch.setattr(screen.hotkey, "start", lambda key: hotkeys.append(key) or "")
+    monkeypatch.setattr(screen.hotkey, "stop", lambda: hotkeys.append("stopped"))
+    monkeypatch.setattr(type(screen.settings), "save", lambda self: None)
+    window.launcher.screen_button.click()
+    assert window.mode_manager.current_mode == WorkspaceMode.SCREEN
+    assert screen.window.isVisible() and not window.isVisible()
+    assert screen.controller.anki_service is window.anki_service
+    assert screen.controller.translator is window.translation_service
+    screen.window.back_button.click()
+    assert window.mode_manager.current_mode == WorkspaceMode.WELCOME
+    assert window.isVisible() and not screen.window.isVisible()
+    assert hotkeys == [screen.settings.hotkey, "stopped"]
+    window.launcher.screen_button.click()
+    screen.window.close()
+    assert window.isVisible() and not screen.window.isVisible()
+
+
+def test_saved_document_is_offered_on_launcher_without_opening(qtbot, tmp_path, monkeypatch):
+    book = tmp_path / "book.epub"
+    book.touch()
+    state_path = tmp_path / "user.json"
+    state_path.write_text(json.dumps({"last_session": {
+        "content_type": "pdf", "pdf_path": str(book), "page_index": 4,
+        "chapter": 2, "chapter_page": 1,
+    }}))
+    monkeypatch.setattr(user_data, "USER_STATE_PATH", state_path)
+    monkeypatch.setattr(user_data, "LEGACY_USER_STATE_PATH", tmp_path / "legacy.json")
+    monkeypatch.setattr(mw, "AnkiService", _OfflineAnkiService)
+    monkeypatch.setattr(mw, "TranslationService", _FakeAvailabilityTranslationService)
+    monkeypatch.setattr(mw, "load_snapshot", lambda: set())
+    window = mw.UnifiedSentenceMinerWindow()
+    qtbot.addWidget(window)
+    try:
+        window.show()
+        _wait_for_startup(qtbot, window)
+        assert window.mode_manager.current_mode == WorkspaceMode.WELCOME
+        assert window.pdf_service.doc is None
+        entry = window.user_data["recent_files"][0]
+        assert entry["path"] == str(book)
+        assert (entry["page_index"], entry["chapter"], entry["chapter_page"]) == (4, 2, 1)
+    finally:
+        window._block_detector.stop()

@@ -129,7 +129,7 @@ def test_apply_saves_anki_settings_and_refreshes_connection(qapp):
     assert anki.get_anki_settings().deck_name == "Spanish::Mining"
     assert user_data["anki"]["deck_name"] == "Spanish::Mining"
     assert ("learning", "fr") in window.calls
-    assert ("toggle",) in window.calls
+    assert ("toggle",) not in window.calls
     assert ("prefetch", False) in window.calls
     assert service.refreshes == 1
     save.assert_called_once_with(user_data)

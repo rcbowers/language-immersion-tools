@@ -1,0 +1,48 @@
+"""The app's Settings dialog plus Screen Miner's hotkey."""
+
+from __future__ import annotations
+
+from PySide6.QtWidgets import QFormLayout, QGroupBox, QLineEdit, QScrollArea, QVBoxLayout, QWidget
+
+from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.settings_dialog import SettingsDialog
+
+
+class ScreenMinerSettingsDialog(SettingsDialog):
+    def __init__(self, parent: QWidget | None = None, *, languages, data_folder: str):
+        super().__init__(parent, languages=languages, data_folder=data_folder)
+        self.setWindowTitle("Screen Miner settings")
+        self.prefetch_checkbox.hide()  # only the main app pre-translates pages
+
+        group = QGroupBox("Screen Miner")
+        form = QFormLayout(group)
+        self.hotkey_edit = QLineEdit()
+        self.hotkey_edit.setStyleSheet(Theme.get_input_style())
+        form.addRow("Lasso hotkey", self.hotkey_edit)
+
+        # The combined dialog is tall: scroll the groups, keep Save/Cancel visible.
+        outer: QVBoxLayout = self.layout()
+        body = QWidget()
+        inner = QVBoxLayout(body)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.addWidget(group)
+        while outer.count() > 1:
+            inner.addWidget(outer.takeAt(0).widget())
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setWidget(body)
+        # Both would otherwise paint the platform's light background over dark themes.
+        body.setAutoFillBackground(False)
+        scroll.viewport().setAutoFillBackground(False)
+        scroll.setStyleSheet("QScrollArea { background: transparent; }" + Theme.get_scrollbar_style())
+        outer.insertWidget(0, scroll, 1)
+        if self.screen() is not None:
+            self.resize(self.width(), int(self.screen().availableGeometry().height() * 0.85))
+
+    def set_values(self, values: dict) -> None:
+        super().set_values(values)
+        self.hotkey_edit.setText(values.get("hotkey", ""))
+
+    def values(self) -> dict:
+        return {**super().values(), "hotkey": self.hotkey_edit.text().strip()}

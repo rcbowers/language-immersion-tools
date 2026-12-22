@@ -38,6 +38,11 @@ class LookupPanel(QWidget):
     step_requested = Signal(int)
     window_adjust_requested = Signal(str)
     back_requested = Signal()
+    cancel_requested = Signal()
+    clear_source_requested = Signal()
+    context_translation_requested = Signal()
+    page_translation_requested = Signal()
+    browse_context_requested = Signal(int)
 
     def __init__(self, state: LookupState, parent=None):
         super().__init__(parent)
@@ -65,7 +70,7 @@ class LookupPanel(QWidget):
         header.addWidget(self.back_button)
         layout.addLayout(header)
 
-        self.hint_label = QLabel("Read on paper, type unknown words here. Context is found in the source file.")
+        self.hint_label = QLabel("Type unfamiliar words from your reading. Load a digital source for context if available.")
         layout.addWidget(self.hint_label)
 
         # Source row
@@ -80,6 +85,9 @@ class LookupPanel(QWidget):
         self.load_button = QPushButton("Load")
         self.load_button.clicked.connect(self._submit_source)
         source_row.addWidget(self.load_button)
+        self.clear_source_button = QPushButton("Clear source")
+        self.clear_source_button.clicked.connect(self._clear_source)
+        source_row.addWidget(self.clear_source_button)
         layout.addLayout(source_row)
 
         self.recent_combo = QComboBox()
@@ -97,6 +105,9 @@ class LookupPanel(QWidget):
 
         self.status_label = QLabel("")
         layout.addWidget(self.status_label)
+        self.suggestions_combo = QComboBox()
+        self.suggestions_combo.activated.connect(self._suggestion_selected)
+        layout.addWidget(self.suggestions_combo)
         self.duplicate_label = QLabel("")
         layout.addWidget(self.duplicate_label)
 
@@ -139,15 +150,37 @@ class LookupPanel(QWidget):
             nav.addWidget(button)
         layout.addLayout(nav)
 
+        reference_row = QHBoxLayout()
+        self.context_translate_button = QPushButton("Translate context")
+        self.page_translate_button = QPushButton("Translate page")
+        self.previous_sentence_button = QPushButton("Previous sentence")
+        self.next_sentence_button = QPushButton("Next sentence")
+        self.context_translate_button.clicked.connect(self.context_translation_requested.emit)
+        self.page_translate_button.clicked.connect(self.page_translation_requested.emit)
+        self.previous_sentence_button.clicked.connect(lambda: self.browse_context_requested.emit(-1))
+        self.next_sentence_button.clicked.connect(lambda: self.browse_context_requested.emit(1))
+        for button in (self.context_translate_button, self.page_translate_button,
+                       self.previous_sentence_button, self.next_sentence_button):
+            reference_row.addWidget(button)
+        layout.addLayout(reference_row)
+        self.reference_edit = QPlainTextEdit()
+        self.reference_edit.setReadOnly(True)
+        self.reference_edit.setMaximumHeight(Theme.LOOKUP_REFERENCE_HEIGHT)
+        self.reference_edit.setPlaceholderText("Context translation for reference")
+        layout.addWidget(self.reference_edit)
+
         self.sentence_caption = QLabel("Card sentence (override)")
         layout.addWidget(self.sentence_caption)
         self.sentence_edit = QPlainTextEdit()
-        self.sentence_edit.setFixedHeight(72)
+        self.sentence_edit.setFixedHeight(Theme.SCREEN_MINER_EDITOR_HEIGHT)
         self.sentence_edit.textChanged.connect(self._on_sentence_text_changed)
         layout.addWidget(self.sentence_edit)
 
         add_row = QHBoxLayout()
         add_row.addStretch(1)
+        self.skip_button = QPushButton("Skip / Cancel")
+        self.skip_button.clicked.connect(self.cancel_requested.emit)
+        add_row.addWidget(self.skip_button)
         self.add_button = QPushButton("Add to Anki  (Ctrl+Enter)")
         self.add_button.clicked.connect(self.request_add)
         add_row.addWidget(self.add_button)
@@ -187,8 +220,12 @@ class LookupPanel(QWidget):
             f" font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK}; font-size: 13px; }}"
         )
         self.recent_combo.setStyleSheet(Theme.get_combo_style())
+        self.suggestions_combo.setStyleSheet(Theme.get_combo_style())
+        self.reference_edit.setStyleSheet(Theme.get_input_style())
         self.add_button.setStyleSheet(Theme.get_button_style("primary"))
-        for button in (self.browse_button, self.load_button, self.back_button, self.prev_button, self.next_button):
+        for button in (self.browse_button, self.load_button, self.back_button, self.prev_button, self.next_button,
+                       self.clear_source_button, self.skip_button, self.context_translate_button, self.page_translate_button,
+                       self.previous_sentence_button, self.next_sentence_button):
             button.setStyleSheet(Theme.get_button_style("secondary"))
         for button in self.window_buttons.values():
             button.setStyleSheet(Theme.get_button_style("ghost"))
@@ -221,6 +258,10 @@ class LookupPanel(QWidget):
         self.focus_word()
 
     # ---- user actions -----------------------------------------------------
+    def _clear_source(self):
+        self.source_edit.clear()
+        self.clear_source_requested.emit()
+
     def _submit_source(self):
         self.source_submitted.emit(self.source_edit.text())
 
@@ -240,8 +281,15 @@ class LookupPanel(QWidget):
         self.source_edit.setText(path)
         self.source_submitted.emit(path)
 
+    def _suggestion_selected(self, index):
+        if index > 0:
+            word = self.suggestions_combo.itemText(index)
+            self.word_edit.setText(word)
+            self.word_submitted.emit(word)
+
     def _on_translation_edited(self, _text: str):
         self._translation_edited = True
+        self.refresh()
 
     def _on_sentence_text_changed(self):
         if not self._sentence_programmatic:
@@ -261,6 +309,19 @@ class LookupPanel(QWidget):
             self.source_status_label.setText(state.message)
         else:
             self.source_status_label.setText("No source loaded. Words will be added without context.")
+
+        self.suggestions_combo.blockSignals(True)
+        self.suggestions_combo.clear()
+        self.suggestions_combo.addItem("Did you mean…")
+        self.suggestions_combo.addItems(list(state.suggestions))
+        self.suggestions_combo.setVisible(bool(state.suggestions))
+        self.suggestions_combo.blockSignals(False)
+        if self.reference_edit.toPlainText() != state.reference:
+            self.reference_edit.setPlainText(state.reference)
+        self.reference_edit.setVisible(bool(state.reference))
+        self.clear_source_button.setEnabled(source is not None)
+        self.previous_sentence_button.setEnabled(source is not None and state.status != LookupStatus.LOADING_SOURCE)
+        self.next_sentence_button.setEnabled(self.previous_sentence_button.isEnabled())
 
         # A new lookup (different word/result) resets the manual-edit flags.
         key = (state.word, state.candidates)
@@ -291,6 +352,8 @@ class LookupPanel(QWidget):
             self._sentence_programmatic = False
 
         has_matches = candidate is not None
+        self.context_translate_button.setEnabled(has_matches or state.reference_index is not None)
+        self.page_translate_button.setEnabled(bool(source and source.source_type in ("pdf", "epub") and (has_matches or state.reference_index is not None)))
         many = len(state.candidates) > 1
         self.prev_button.setEnabled(many)
         self.next_button.setEnabled(many)
@@ -298,9 +361,10 @@ class LookupPanel(QWidget):
             button.setEnabled(has_matches)
 
         self._refresh_status(state, busy)
-        can_add = state.status == LookupStatus.READY and state.has_word and bool(self.translation_edit.text().strip())
+        can_add = state.status in (LookupStatus.READY, LookupStatus.ERROR, LookupStatus.TRANSLATING) and state.has_result and state.has_word and bool(self.translation_edit.text().strip())
         self.add_button.setEnabled(can_add)
         self.load_button.setEnabled(state.status != LookupStatus.LOADING_SOURCE)
+        self.word_edit.setEnabled(state.status != LookupStatus.LOADING_SOURCE)
 
     def _refresh_status(self, state: LookupState, busy: bool):
         if state.status == LookupStatus.ERROR:

@@ -142,10 +142,10 @@ class SettingsDialog(QDialog):
         form = QFormLayout(group)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
 
-        self.translation_combo = self._combo()
-        self.translation_combo.addItem("Online (Google Translate, needs internet)", "online")
-        self.translation_combo.addItem("Offline (MarianMT, optional install)", "offline")
-        form.addRow("Translation", self.translation_combo)
+        translation_label = QLabel("Automatic · MarianMT first, Google Translate fallback")
+        translation_label.setWordWrap(True)
+        translation_label.setStyleSheet(Theme.get_label_style("body"))
+        form.addRow("Translation", translation_label)
 
         self.prefetch_checkbox = QCheckBox("Pre-translate words on each page in the background")
         form.addRow("", self.prefetch_checkbox)
@@ -183,7 +183,6 @@ class SettingsDialog(QDialog):
         self.tags_edit.setText(" ".join(anki.get("tags", [])))
         self._select_data(self.learning_combo, values.get("learning_language"))
         self._select_data(self.native_combo, values.get("native_language"))
-        self._select_data(self.translation_combo, values.get("translation_mode"))
         self.prefetch_checkbox.setChecked(bool(values.get("prefetch_enabled", True)))
         self._select_data(self.theme_combo, values.get("theme_mode"))
 
@@ -219,7 +218,6 @@ class SettingsDialog(QDialog):
             },
             "learning_language": self.learning_combo.currentData(),
             "native_language": self.native_combo.currentData(),
-            "translation_mode": self.translation_combo.currentData(),
             "prefetch_enabled": self.prefetch_checkbox.isChecked(),
             "theme_mode": self.theme_combo.currentData(),
         }

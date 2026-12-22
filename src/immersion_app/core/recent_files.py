@@ -48,6 +48,9 @@ def add_recent_file(user_data: dict, file_path: str, file_type: str, position: d
                 new_entry[key] = position[key]
     else:  # video
         new_entry["video_position_ms"] = position.get("video_position_ms", 0)
+        for key in ("srt_path", "subtitle_offset_ms"):
+            if key in position:
+                new_entry[key] = position[key]
 
     # Add new entry at the top
     recent_files.insert(0, new_entry)

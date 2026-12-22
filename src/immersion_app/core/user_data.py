@@ -75,7 +75,7 @@ def default_user_data():
         "preferences": {
             "learning_language": DEFAULT_LEARNING_LANGUAGE,
             "native_language": DEFAULT_NATIVE_LANGUAGE,
-            "translation_mode": "online",
+            "translation_mode": "auto",
             "video_playback_speed": 1.0,
             "theme_mode": "light",
             "prefetch_enabled": True,
@@ -83,6 +83,7 @@ def default_user_data():
         "anki": AnkiSettings().to_dict(),
         "onboarding": {
             "dismissed": False,
+            "started_immersion": False,
         },
         "last_session": {
             "content_type": "",
@@ -101,7 +102,7 @@ def default_user_data():
             "vocabulary_seen": [],
         },
         "recent_files": [],
-        "lookup": {"recent_sources": []},
+        "lookup": {"recent_sources": [], "positions": {}},
         "progress": {
             "completed_pages": {},
             "completed_videos": {},
@@ -146,14 +147,17 @@ def load_user_data():
         "native_language": normalize_language_code(
             preferences.get("native_language"), DEFAULT_NATIVE_LANGUAGE
         ),
-        "translation_mode": str(preferences.get("translation_mode") or "online"),
+        "translation_mode": "auto",
         "video_playback_speed": float(preferences.get("video_playback_speed") or 1.0),
         "theme_mode": AppearanceManager.normalize_mode(preferences.get("theme_mode")).value,
         "prefetch_enabled": bool(preferences.get("prefetch_enabled", True)),
     }
     payload["anki"] = AnkiSettings.from_dict(payload.get("anki")).to_dict()
     onboarding = payload.get("onboarding") if isinstance(payload.get("onboarding"), dict) else {}
-    payload["onboarding"] = {"dismissed": bool(onboarding.get("dismissed", False))}
+    payload["onboarding"] = {
+        "dismissed": bool(onboarding.get("dismissed", False)),
+        "started_immersion": bool(onboarding.get("started_immersion", False)),
+    }
     payload["analytics"] = payload.get("analytics") or {
         "cards_added_total": 0,
         "cards_added_by_day": {},
@@ -170,7 +174,8 @@ def load_user_data():
     lookup = payload.get("lookup") if isinstance(payload.get("lookup"), dict) else {}
     recent_sources = lookup.get("recent_sources")
     payload["lookup"] = {
-        "recent_sources": [str(path) for path in recent_sources if path] if isinstance(recent_sources, list) else []
+        "recent_sources": [str(path) for path in recent_sources if path] if isinstance(recent_sources, list) else [],
+        "positions": lookup.get("positions") if isinstance(lookup.get("positions"), dict) else {}
     }
 
     # Ensure progress section exists

@@ -19,6 +19,7 @@ class ClickablePdfLabel(QLabel):
         self._word_highlights: list[tuple[QRect, QColor]] = []
         self._selection_rects: list[QRect] = []
         self._selection_color = QColor(255, 220, 0, 110)
+        self._find_items: list[tuple[QRect, QColor]] = []
 
     def set_word_highlights(self, items: list[tuple[QRect, QColor]]) -> None:
         """Seen/new word backgrounds, as ``(rect, color)`` in label pixel coordinates."""
@@ -38,13 +39,26 @@ class ClickablePdfLabel(QLabel):
         self._selection_rects = new_rects
         self.update(dirty)
 
+    def set_find_rects(self, rects: list[QRect], current: QRect | None,
+                       color: QColor | None = None, current_color: QColor | None = None) -> None:
+        """Find-in-document matches; ``current`` is painted in the stronger colour."""
+        items = [(rect, color) for rect in rects]
+        if current is not None:
+            items.append((current, current_color))
+        if items != self._find_items:
+            self._find_items = items
+            self.update()
+
     def paintEvent(self, event):
         super().paintEvent(event)  # cached page pixmap
-        if not self._word_highlights and not self._selection_rects:
+        if not self._word_highlights and not self._selection_rects and not self._find_items:
             return
         clip = event.rect()
         painter = QPainter(self)
         for rect, color in self._word_highlights:
+            if rect.intersects(clip):
+                painter.fillRect(rect, color)
+        for rect, color in self._find_items:
             if rect.intersects(clip):
                 painter.fillRect(rect, color)
         for rect in self._selection_rects:

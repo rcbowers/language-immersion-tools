@@ -61,15 +61,16 @@ class SettingsController(QObject):
 
     settings_applied = Signal()
 
-    def __init__(self, window, user_data: dict, anki_service, thread_pool: QThreadPool | None = None, parent=None):
+    def __init__(self, window, user_data: dict, anki_service, thread_pool: QThreadPool | None = None, parent=None, *, watch_external=True):
         super().__init__(parent)
         self.window = window
         self.user_data = user_data
         self.anki_service = anki_service
         self._thread_pool = thread_pool or QThreadPool.globalInstance()
         self._dialog: SettingsDialog | None = None
+        self._option_tasks: set[AnkiOptionsTask] = set()
         app = QGuiApplication.instance()
-        if app is not None:
+        if app is not None and watch_external:
             app.applicationStateChanged.connect(self._on_application_state_changed)
 
     # ---- sync with the settings CLI -------------------------------------
@@ -85,8 +86,8 @@ class SettingsController(QObject):
         flush_user_data(timeout_ms=1000)
         disk = read_settings()
         prefs = self.user_data.get("preferences", {})
-        names = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "theme_mode")
-        defaults = {"translation_mode": "online", "prefetch_enabled": True, "theme_mode": "light"}
+        names = ("learning_language", "native_language", "prefetch_enabled", "theme_mode")
+        defaults = {"prefetch_enabled": True, "theme_mode": "light"}
         same_prefs = all(disk["preferences"][name] == prefs.get(name, defaults.get(name)) for name in names)
         if same_prefs and disk["anki"] == get_anki_settings().to_dict():
             return False
@@ -119,7 +120,6 @@ class SettingsController(QObject):
             "anki": get_anki_settings().to_dict(),
             "learning_language": prefs.get("learning_language"),
             "native_language": prefs.get("native_language"),
-            "translation_mode": prefs.get("translation_mode", "online"),
             "prefetch_enabled": prefs.get("prefetch_enabled", True),
             "theme_mode": prefs.get("theme_mode", "light"),
         }
@@ -130,8 +130,21 @@ class SettingsController(QObject):
         dialog.set_anki_busy(True)
         dialog.set_anki_status("Creating deck…" if create_deck_name else "Contacting Anki…", "muted")
         task = AnkiOptionsTask(candidate, create_deck_name=create_deck_name)
-        task.signals.finished.connect(lambda decks, fields, status: self._on_options_loaded(dialog, decks, fields, status))
-        task.signals.failed.connect(lambda message: self._on_options_failed(dialog, message))
+        # The signals connect to lambdas, so the task must outlive the queued delivery:
+        # destroying it first loses the result or crashes. Released once handled.
+        task.setAutoDelete(False)
+        self._option_tasks.add(task)
+
+        def finished(decks, fields, status):
+            self._option_tasks.discard(task)
+            self._on_options_loaded(dialog, decks, fields, status)
+
+        def failed(message):
+            self._option_tasks.discard(task)
+            self._on_options_failed(dialog, message)
+
+        task.signals.finished.connect(finished)
+        task.signals.failed.connect(failed)
         self._thread_pool.start(task)
 
     def _on_options_loaded(self, dialog, decks, fields_by_note_type, status) -> None:
@@ -168,8 +181,6 @@ class SettingsController(QObject):
             self.window._set_learning_language(values["learning_language"])
         if values.get("native_language") and values["native_language"] != prefs.get("native_language"):
             self.window._set_native_language(values["native_language"])
-        if values.get("translation_mode") in ("online", "offline") and values["translation_mode"] != self.window.translation_mode:
-            self.window._toggle_translation_mode()
         if bool(values.get("prefetch_enabled", True)) != bool(prefs.get("prefetch_enabled", True)):
             self.window._on_prefetch_toggled(bool(values.get("prefetch_enabled", True)))
         if values.get("theme_mode") in {theme_id for theme_id, _ in available_themes()}:

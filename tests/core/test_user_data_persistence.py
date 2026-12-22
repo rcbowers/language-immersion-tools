@@ -39,4 +39,4 @@ def test_load_normalises_anki_and_keeps_prefetch_preference(tmp_path, monkeypatc
     loaded = user_data.load_user_data()
     assert loaded["preferences"]["prefetch_enabled"] is False
     assert loaded["anki"]["deck_name"] == DEFAULT_DECK_NAME
-    assert loaded["onboarding"] == {"dismissed": False}
+    assert loaded["onboarding"] == {"dismissed": False, "started_immersion": False}

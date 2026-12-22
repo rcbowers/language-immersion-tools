@@ -3,16 +3,26 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from immersion_app.core.anki import AnkiSetupStatus, add_anki_card, check_anki_setup, fetch_deck_words
+from immersion_app.core.mining_card import MiningCard, SentenceCounter
 from immersion_app.core.paths import PROCESSED_LOG_PATH
 from immersion_app.core.signals import safe_emit
-from immersion_app.core.queue_store import append_processed_log, append_queue_entry, load_queue_entries, save_queue_entries
+from immersion_app.core.queue_store import append_processed_log, append_queue_entry, load_queue_entries, save_queue_entries, queue_lock
 
 logger = logging.getLogger(__name__)
+
+
+def _card_options(entry: dict) -> dict:
+    """Optional ``add_anki_card`` arguments carried by a card payload or queue entry."""
+    options = {}
+    if entry.get("tags"):
+        options["extra_tags"] = entry["tags"]
+    if entry.get("word_span"):
+        options["word_span"] = entry["word_span"]
+    return options
 
 
 class AnkiStatusTaskSignals(QObject):
@@ -42,24 +52,41 @@ class AnkiStatusTask(QRunnable):
 class AnkiAddTaskSignals(QObject):
     finished = Signal(object)
     failed = Signal(object, str, bool)  # (payload, error message, is_connection_error)
+    queued = Signal(object, str)
 
 
 class AnkiAddTask(QRunnable):
-    def __init__(self, payload: dict):
+    def __init__(self, payload: dict, *, queue_only: bool = False, queue_reason: str = ""):
         super().__init__()
         self.payload = payload
+        self.queue_only = queue_only
+        self.queue_reason = queue_reason
         self.signals = AnkiAddTaskSignals()
 
-    def run(self):
+    def _queue(self, reason: str):
         try:
-            tags = self.payload.get("tags")
-            if tags:
-                note_id = add_anki_card(
-                    self.payload["sentence"], self.payload["word"], self.payload["translation"], extra_tags=tags
-                )
-            else:
-                note_id = add_anki_card(self.payload["sentence"], self.payload["word"], self.payload["translation"])
+            append_queue_entry(self.payload["queue_payload"])
         except Exception as exc:
+            safe_emit(self.signals.failed, self.payload, f"Queue write failed: {exc}", False)
+            return
+        safe_emit(self.signals.queued, self.payload, reason)
+
+    def run(self):
+        if self.queue_only:
+            self._queue(self.queue_reason)
+            return
+        try:
+            note_id = add_anki_card(
+                self.payload["sentence"],
+                self.payload["word"],
+                self.payload["translation"],
+                **_card_options(self.payload),
+            )
+        except Exception as exc:
+            if isinstance(exc, ConnectionError) and self.payload.get("submission"):
+                self.payload["connection_lost"] = True
+                self._queue(str(exc))
+                return
             # AnkiConnect errors (e.g. duplicate note) are RuntimeErrors and must reach the UI.
             safe_emit(self.signals.failed, dict(self.payload), str(exc), isinstance(exc, ConnectionError))
             return
@@ -68,39 +95,62 @@ class AnkiAddTask(QRunnable):
         safe_emit(self.signals.finished, result)
 
 
+def process_entries(entries, sentence_counter=None):
+    successful, failed = [], []
+    counter = sentence_counter or SentenceCounter()
+    for entry in entries:
+        sentence = counter(entry["sentence"])
+        try:
+            add_anki_card(sentence, entry["word"], entry["translation"], **_card_options(entry))
+            successful.append(entry)
+        except Exception as exc:
+            logger.warning("Queued card failed for %r: %s", entry.get("word"), exc)
+            failed.append(entry)
+    return successful, failed
+
+
+def process_saved_queue(sentence_counter=None):
+    """Process one snapshot and remove only successes, preserving concurrent additions."""
+    with queue_lock(processing=True):
+        with queue_lock():
+            entries = load_queue_entries()
+            if entries:
+                # Materialize legacy records so their generated timestamps stay stable.
+                save_queue_entries(entries)
+        successful, failed = process_entries(entries, sentence_counter)
+        with queue_lock():
+            remaining = load_queue_entries()
+            for entry in successful:
+                if entry in remaining:
+                    remaining.remove(entry)
+            if successful:
+                save_queue_entries(remaining)
+                append_processed_log(successful)
+        return successful, failed
+
+
 class QueueProcessTaskSignals(QObject):
     finished = Signal(list, list)
     failed = Signal(str)
 
 
 class QueueProcessTask(QRunnable):
-    def __init__(self, entries: list[dict]):
+    def __init__(self, entries: list[dict] | None = None, sentence_counter=None):
         super().__init__()
         self.entries = entries
+        self.sentence_counter = sentence_counter
         self.signals = QueueProcessTaskSignals()
 
     def run(self):
-        successful_entries = []
-        failed_entries = []
-        sentence_counts: dict[str, int] = {}
         try:
-            for entry in self.entries:
-                sentence = entry["sentence"]
-                sentence_counts[sentence] = sentence_counts.get(sentence, 0) + 1
-                sentence_for_note = sentence if sentence_counts[sentence] == 1 else f"{sentence} ({sentence_counts[sentence]})"
-                try:
-                    if entry.get("tags"):
-                        add_anki_card(sentence_for_note, entry["word"], entry["translation"], extra_tags=entry["tags"])
-                    else:
-                        add_anki_card(sentence_for_note, entry["word"], entry["translation"])
-                    successful_entries.append(entry)
-                except Exception as exc:
-                    logger.warning("Queued card failed for %r: %s", entry.get("word"), exc)
-                    failed_entries.append(entry)
+            if self.entries is None:
+                successful, failed = process_saved_queue(self.sentence_counter)
+            else:
+                successful, failed = process_entries(self.entries, self.sentence_counter)
         except Exception as exc:
             safe_emit(self.signals.failed, str(exc))
             return
-        safe_emit(self.signals.finished, successful_entries, failed_entries)
+        safe_emit(self.signals.finished, successful, failed)
 
 
 class AnkiService(QObject):
@@ -109,9 +159,12 @@ class AnkiService(QObject):
     setup_status_changed = Signal(object)  # AnkiSetupStatus: why Anki is (not) ready
     vocabulary_loaded = Signal(object)
     card_added = Signal(object)
+    card_queued = Signal(object, str)
     card_failed = Signal(str)
     card_add_failed = Signal(object, str, bool)  # (payload, error message, is_connection_error)
     queue_entry_added = Signal(object)
+    idle = Signal()
+    queue_processing_failed = Signal(str)
     queue_processed = Signal(int, int, str)
     queue_entries_processed = Signal(list, list)  # (successful_entries, failed_entries)
 
@@ -121,6 +174,18 @@ class AnkiService(QObject):
         self._request_id = 0
         self._is_connected = False
         self.setup_status: AnkiSetupStatus | None = None
+        self._sentence_counter = SentenceCounter()
+        self._processing_queue = False
+        self._pending_adds = 0
+
+    @property
+    def busy(self):
+        return self._processing_queue or self._pending_adds > 0
+
+    def _finish_add(self):
+        self._pending_adds = max(0, self._pending_adds - 1)
+        if not self.busy:
+            self.idle.emit()
 
     @property
     def is_connected(self) -> bool:
@@ -149,34 +214,68 @@ class AnkiService(QObject):
         source_type: str,
         location: str,
         tags: list[str] | None = None,
+        word_span: tuple[int, int] | None = None,
     ):
+        return MiningCard(word, sentence, translation, source_name, source_type, location,
+                          tags or [], word_span).queue_payload()
+
+    def submit_card_async(self, card: MiningCard, *, origin: str, queue_only: bool = False):
+        """Validate and submit an immutable snapshot, saving offline on connection failure."""
+        if not card.usable:
+            return False
+        queue_payload = card.queue_payload()
+        connected = self.is_connected
+        queue_reason = "" if queue_only else "AnkiConnect is not available"
         payload = {
-            "sentence": sentence or word,
-            "word": word,
-            "translation": translation,
-            "source_name": source_name,
-            "source_type": source_type,
-            "location": location,
-            "created_at": datetime.now().isoformat(timespec="seconds"),
-            "status": "queued",
+            **queue_payload,
+            "sentence": queue_payload["sentence"] if queue_only or not connected else self._sentence_counter(queue_payload["sentence"]),
+            "origin": origin,
+            "submission": True,
+            "queue_payload": queue_payload,
         }
-        if tags:
-            payload["tags"] = list(tags)
-        return payload
+        task = AnkiAddTask(payload, queue_only=queue_only or not connected, queue_reason=queue_reason)
+        self._start_add_task(task)
+        return True
 
     def add_card_async(self, sentence: str, word: str, translation: str, **extra):
         """Add a card on a worker thread; emits ``card_added`` or ``card_add_failed``/``card_failed``."""
         payload = {"sentence": sentence, "word": word, "translation": translation, **extra}
-        task = AnkiAddTask(payload)
-        task.signals.finished.connect(self.card_added.emit)
+        self._start_add_task(AnkiAddTask(payload))
+
+    def _start_add_task(self, task):
+        # Connect to methods of this QObject, not ``card_added.emit``: a bare emit is
+        # dropped if the finished task is destroyed before the UI thread gets to it.
+        task.signals.finished.connect(self._on_add_finished)
         task.signals.failed.connect(self._on_add_failed)
+        task.signals.queued.connect(self._on_card_queued)
+        self._pending_adds += 1
         self._thread_pool.start(task)
 
-    def _on_add_failed(self, payload: dict, message: str, is_connection_error: bool):
-        if is_connection_error:
+    def _on_card_queued(self, payload: dict, reason: str):
+        if payload.get("connection_lost"):
             self._is_connected = False
+            self.connection_changed.emit(False)
+        self.queue_entry_added.emit(payload["queue_payload"])
+        self.card_queued.emit(payload, reason)
+        self._finish_add()
+
+    def _on_add_finished(self, result: dict):
+        self.card_added.emit(result)
+        self._finish_add()
+
+    def _on_add_failed(self, payload: dict, message: str, is_connection_error: bool):
+        if is_connection_error or payload.get("connection_lost"):
+            self._is_connected = False
+            self.connection_changed.emit(False)
         self.card_add_failed.emit(payload, message, is_connection_error)
         self.card_failed.emit(message)
+        self._finish_add()
+
+    def _on_queue_failed(self, message: str):
+        self._processing_queue = False
+        self.queue_processing_failed.emit(message)
+        if not self.busy:
+            self.idle.emit()
 
     def add_card_now(self, sentence: str, word: str, translation: str):
         note_id = add_anki_card(sentence, word, translation)
@@ -185,38 +284,18 @@ class AnkiService(QObject):
         return note_id
 
     def process_queue_async(self):
-        entries = load_queue_entries()
-        task = QueueProcessTask(entries)
+        if self._processing_queue:
+            return
+        self._processing_queue = True
+        task = QueueProcessTask(sentence_counter=self._sentence_counter)
         task.signals.finished.connect(self._on_queue_processed)
-        task.signals.failed.connect(self.card_failed.emit)
+        task.signals.failed.connect(self._on_queue_failed)
         self._thread_pool.start(task)
 
     def process_queue_now(self):
-        entries = load_queue_entries()
-        successful_entries = []
-        failed_entries = []
-        sentence_counts: dict[str, int] = {}
-        for entry in entries:
-            sentence = entry["sentence"]
-            sentence_counts[sentence] = sentence_counts.get(sentence, 0) + 1
-            sentence_for_note = sentence if sentence_counts[sentence] == 1 else f"{sentence} ({sentence_counts[sentence]})"
-            try:
-                if entry.get("tags"):
-                    add_anki_card(sentence_for_note, entry["word"], entry["translation"], extra_tags=entry["tags"])
-                else:
-                    add_anki_card(sentence_for_note, entry["word"], entry["translation"])
-                successful_entries.append(entry)
-            except Exception:
-                failed_entries.append(entry)
-        self._finalize_queue_processing(successful_entries, failed_entries)
-        return successful_entries, failed_entries
-
-    def _finalize_queue_processing(self, successful_entries: list[dict], failed_entries: list[dict]):
-        if successful_entries:
-            append_processed_log(successful_entries)
-        save_queue_entries(failed_entries)
-        self.queue_entries_processed.emit(successful_entries, failed_entries)
-        self.queue_processed.emit(len(successful_entries), len(failed_entries), str(PROCESSED_LOG_PATH))
+        successful, failed = process_saved_queue(self._sentence_counter)
+        self._on_queue_processed(successful, failed)
+        return successful, failed
 
     def _on_status_finished(self, request_id: int, connected: bool, words: object, status: object = None) -> None:
         if request_id != self._request_id:
@@ -240,4 +319,8 @@ class AnkiService(QObject):
         self.connection_changed.emit(False)
 
     def _on_queue_processed(self, successful_entries: list[dict], failed_entries: list[dict]):
-        self._finalize_queue_processing(successful_entries, failed_entries)
+        self._processing_queue = False
+        self.queue_entries_processed.emit(successful_entries, failed_entries)
+        self.queue_processed.emit(len(successful_entries), len(failed_entries), str(PROCESSED_LOG_PATH))
+        if not self.busy:
+            self.idle.emit()

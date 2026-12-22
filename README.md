@@ -23,7 +23,8 @@ LIT also tracks analytics about your activity and progress if you're into that k
 - PDF/EPUB reader (EPUB page numbers depend on the reader's fixed page layout). Click a word to translate it, Shift+click to translate phrase, or hold Ctrl and hover for a quick lookup. 
 - Video player with clickable subtitles. Load an `.srt` file. Subtitles can be clicked and mined into Anki cards just like documents.
 - Automated Anki card generation. Following the Refold method (refold.la/roadmap/library/sentence-mining), you can click "add to Anki" after translating a word or phrase to automatically generate an Anki card. The front of the card contains the sentence the word came from (dynamically detected by the app) with the target word highlighted, and the back shows the target word's translation.
-- Online or offline translation. Uses Google Translate by default, or MarianMT models running locally if you install the offline extras.
+- Automatic offline-first translation. Uses local MarianMT when available, with Google Translate fallback.
+- Screen Miner for mining subtitles from another application and Lookup Mode for words from paper or other external text. All four modes share translation, Anki settings and the card queue.
 - (Coming soon) Model Context Protocol support for LLM integration. Features TBD; will be fully optional.
 
 Currently supports Spanish, French, Italian, Japanese, Chinese and English, in any combination.
@@ -74,7 +75,7 @@ python -m immersion_app.app
 
 ## First run
 
-The welcome screen has a **Getting started** checklist that walks you through setup:
+The app always opens to a launcher. Choose **Watch a local video**, **Watch in another application**, **Read a PDF or EPUB**, or **Read outside the app**. Recent files and the library resume saved positions. The **Getting started** checklist walks you through setup:
 
 ![Welcome screen](docs/screenshots/welcome.png)
 
@@ -94,13 +95,14 @@ The welcome screen has a **Getting started** checklist that walks you through se
 | Queue it for later | Ctrl+Shift+Enter |
 | Open a PDF or video | Ctrl+O |
 | Load subtitles for the video | Ctrl+L |
+| Find in the document (PDF/EPUB) | Ctrl+F, then Enter / Shift+Enter for next / previous |
 | Previous / next page (PDF) | ← / → |
 | Play / pause, seek 5 s (video) | Space, ← / → |
 | Shift subtitles ±0.5 s | Ctrl+← / Ctrl+→ |
 | Zoom in / out / fit width (PDF) | Ctrl+= / Ctrl+- / Ctrl+0 |
 | Subtitle size (video) | Ctrl+= / Ctrl+- |
 | Fullscreen | F11 or F |
-| Close the translation popover | Esc |
+| Close the translation popover, then the find bar | Esc |
 | Settings | Ctrl+, |
 
 If Anki isn't running when you add a card, it goes into a queue so you don't lose it. Once Anki is open, go to **View Queue → Process Queue** to send everything.
@@ -109,11 +111,35 @@ The dot in the status bar fills in (●) when study time is being counted. It co
 
 ![Dark mode](docs/screenshots/reader_dark.png)
 
-## Online vs offline translation
-- **Online** is the default. It uses Google Translate through [`googletrans`](https://pypi.org/project/googletrans/), which is an unofficial library. It needs internet and sends the words you look up to Google, and since it's unofficial it sometimes breaks or gets rate limited. If that happens, turn off *Pre-translate words on each page* in Settings or switch to offline.
-- **Offline** uses [MarianMT](https://huggingface.co/Helsinki-NLP) models through Hugging Face Transformers. Install `requirements-offline.txt` first. The first time you use a language pair it downloads that model (a few hundred MB). After that everything stays on your computer. With `ctranslate2` installed (included in `requirements-offline.txt`) the model is also converted once to a faster int8 format, which makes offline translation about 4x faster and its startup about a second.
+## Screen Miner (mine from TV subtitles)
 
-You can switch in Settings or by clicking the *Translation* badge in the status bar.
+Choose **Watch in another application** on the launcher to open the floating Screen Miner. Lasso a subtitle, read the translated line, click a word, and make a card. Global hotkeys and screen capture are supported on Linux/X11. Clipboard input also works without screen capture.
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-jpn   # one pack per language you watch
+pip install -r requirements-screen.txt
+python -m immersion_app
+```
+
+| Key | Action |
+|---|---|
+| Ctrl+Shift+Space (works from the video player) | Lasso: the screen freezes, drag over the subtitle |
+| Ctrl+V (or *Paste*) | Use copied text instead of a capture |
+| Delete (or *Clear*) | Clear the line |
+| Esc | Clear the word selection, or the line if no word is selected |
+| Click or Left/Right | Select a word; its translation appears above it |
+| Shift+click or Shift+Left/Right | Extend to a phrase |
+| Ctrl+Enter | Add the card (no word selected: the whole line) |
+| E, then Enter | Fix a misread line and retranslate |
+| Ctrl+, / F1 / Ctrl+Q | Settings / shortcuts / return to launcher |
+
+Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the hotkey is set in Screen Miner's Settings. Players with DRM protection may capture as a black image.
+
+## Automatic translation
+
+All four immersion modes prefer local [MarianMT](https://huggingface.co/Helsinki-NLP) translation. Install `requirements-offline.txt` to enable it. The first use of a language pair downloads its model (a few hundred MB). CTranslate2, included in the offline extras, converts models to a faster int8 format once and reuses the converted model.
+
+If local translation fails or the offline dependencies are unavailable, the application automatically uses Google Translate through [googletrans](https://pypi.org/project/googletrans/). Online fallback needs internet access and sends the text being translated to Google. The translation indicator displays the backend in use. You can turn off background pre-translation in Settings.
 
 ## Data storage
 
@@ -142,14 +168,9 @@ python auto_miner.py [INPUT_FILE] [--deck "My Deck"] [--source-lang es] [--targe
 ```
 By default it reads `automine_inputs.md` from the data folder. You can point it at a different file with `IMMERSION_AUTOMINE_FILE`.
 
-**Lookup Mode** is for immersing on paper: pick a source on the welcome screen (*Lookup Mode*), type a word, and the app translates it, finds the sentence in your digital copy of the source and adds the Anki card. The same thing is available in a terminal:
+## Lookup Mode (read outside the app)
 
-```bash
-python lookup_miner.py [SOURCE] [--deck "My Deck"] [--source-lang es] [--target-lang en]
-```
-`SOURCE` is a PDF, EPUB or SRT path or a web URL. Without it you're asked for one (Enter reuses the last source). Languages default to the ones set in the app.
-
-There's also a full-screen, colour version with the same options (`pip install -r requirements-tui.txt` first): `python lookup_miner_tui.py [SOURCE]`. Enter adds the card, Esc skips, `E` edits the translation, Left/Right switch matches, `, . < >` adjust the context, Ctrl+X picks a different source, Ctrl+Q quits. Words match without accents (`cancion` finds `canción`). After translating a sentence (Shift+Enter or `T`), Shift+Up/Down step to the previous/next sentence in the source and translate it for reference (the target word is dropped); Esc goes back to typing a word. Translation runs in the background: the card and its matches (or the next sentence) appear straight away, so you can switch matches or keep stepping while it translates.
+Choose **Read outside the app** to enter unfamiliar words from a paper book or another application. Optionally load a digital copy (PDF, EPUB, SRT or web page URL) for matching example sentences. The app shows nearby spelling suggestions and starts at the match nearest your most recent reading position. Use the context controls to review the match, adjust the card sentence, or translate a sentence or page for reference. You can edit the word translation and sentence before adding the card with Ctrl+Enter.
 
 **Settings from the terminal.** `immersion_settings.py` is the command-line version of the Settings dialog and uses the same saved settings, so the app and every CLI stay in sync (the app picks up CLI changes when you switch back to its window):
 
@@ -163,7 +184,7 @@ python immersion_settings.py keys               # every setting you can set
 
 ## Troubleshooting
 - **Anki says "Not connected."** Make sure Anki is open and AnkiConnect is installed, then click the badge to check again. 
-- **Translations fail or say "rate limited" (HTTP 429).** This app uses the unofficial Google Translate API, which can sometimes be throttled/rate-limited. Turn off pre-translation in Settings and wait a while, or switch to offline translation.
+- **Translations fail or say "rate limited" (HTTP 429).** This app uses the unofficial Google Translate API, which can sometimes be throttled/rate-limited. This only affects the online fallback: install the offline dependencies so translation runs locally, or turn off pre-translation in Settings and wait a while.
 - **A video won't play.** Language Immersion Tools uses Qt's FFmpeg backend, and some AV1 and HEVC files won't play with it. Convert them to H.264 first (`scripts/convert_to_h264.ps1` does this on Windows).
 
 ## License

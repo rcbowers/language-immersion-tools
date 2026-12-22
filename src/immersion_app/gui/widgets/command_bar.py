@@ -140,6 +140,7 @@ class CommandBar(QWidget):
 
         # Close button (hidden until a file is loaded)
         self.close_button = QPushButton("×")
+        self.close_button.setToolTip("Return to launcher")
         self.close_button.setFixedSize(24, 24)
         self.close_button.setStyleSheet(Theme.get_button_style("ghost"))
         self.close_button.setVisible(False)
@@ -193,6 +194,10 @@ class CommandBar(QWidget):
         layout.addWidget(self.page_next_button)
         layout.addSpacing(8)
 
+        self.translation_label = QLabel("Translation: Automatic")
+        self.translation_label.setToolTip("Local MarianMT first, Google Translate fallback")
+        layout.addWidget(self.translation_label)
+
         # Stats chip
         self.stats_chip = StatsChip()
         layout.addWidget(self.stats_chip)
@@ -217,6 +222,7 @@ class CommandBar(QWidget):
         Theme.apply_command_bar_style(self)
         self.title_widget.refresh_theme()
         self.stats_chip.refresh_theme()
+        self.translation_label.setStyleSheet(Theme.get_label_style("caption"))
         self.recent_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.open_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.analytics_button.setStyleSheet(Theme.get_button_style("secondary"))
@@ -245,6 +251,9 @@ class CommandBar(QWidget):
         """Update the document title."""
         self.title_widget.set_title(title, subtitle)
 
+    def set_translation_backend(self, label: str):
+        self.translation_label.setText(f"Translation: {label}")
+
     def set_stats(self, today_count: int, total_count: int):
         """Update the stats chip."""
         self.stats_chip.update_stats(today_count, total_count)
@@ -262,6 +271,7 @@ class CommandBar(QWidget):
     def set_page_info(self, current: int, total: int):
         """Show/update PDF page controls. Pass total=0 to hide."""
         visible = total > 0
+        self.translation_label.setVisible(not visible)
         self.page_prev_button.setVisible(visible)
         self.page_current_input.setVisible(visible)
         self.page_total_label.setVisible(visible)

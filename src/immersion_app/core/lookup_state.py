@@ -37,6 +37,11 @@ class LookupState(QObject):
         self._candidates: tuple[MiningCandidate, ...] = ()
         self._selected = 0
         self._bounds: dict[int, Bounds] = {}
+        self.has_result = False
+        self.suggestions: tuple[str, ...] = ()
+        self.reference = ""
+        self.reference_pending = False
+        self.reference_index: int | None = None
 
     # ---- read -------------------------------------------------------------
     @property
@@ -110,21 +115,29 @@ class LookupState(QObject):
         self._set_status(LookupStatus.TRANSLATING, "Translating…")
         self.changed.emit()
 
-    def set_result(self, result: LookupResult, bounds_for) -> None:
+    def set_result(self, result: LookupResult, bounds_for, *, pending=False) -> None:
         """Apply a finished lookup. *bounds_for(candidate)* gives the initial window."""
+        self.has_result = True
         self._word = result.word
         self._translation = result.translation
         self._duplicate = result.duplicate
         self._candidates = result.candidates
-        self._selected = 0
+        self._selected = result.start
+        self.suggestions = result.suggestions
         self._bounds = {index: bounds_for(candidate) for index, candidate in enumerate(result.candidates)}
-        self._set_status(LookupStatus.READY, "")
+        self._set_status(LookupStatus.TRANSLATING if pending else LookupStatus.READY, "Translating…" if pending else "")
         self.changed.emit()
 
     def set_translation(self, translation: str) -> None:
-        if translation != self._translation:
-            self._translation = translation
-            self.changed.emit()
+        self._translation = translation
+        self._set_status(LookupStatus.READY, "")
+        self.changed.emit()
+
+    def set_reference(self, text: str, index: int | None = None, *, pending=False):
+        self.reference = text
+        self.reference_pending = pending
+        self.reference_index = index
+        self.changed.emit()
 
     def select_candidate(self, index: int) -> None:
         if not self._candidates:
@@ -147,6 +160,11 @@ class LookupState(QObject):
         self._candidates = ()
         self._selected = 0
         self._bounds = {}
+        self.has_result = False
+        self.suggestions = ()
+        self.reference = ""
+        self.reference_pending = False
+        self.reference_index = None
         if self._status in (LookupStatus.READY, LookupStatus.TRANSLATING, LookupStatus.ERROR):
             self._set_status(LookupStatus.IDLE, "")
         if emit:

@@ -39,11 +39,12 @@ class VideoController:
         video_path = Path(path)
         if not video_path.exists():
             QMessageBox.critical(self.window, "File Not Found", f"Video file does not exist:\n{path}")
-            return
+            return False
         if video_path.stat().st_size < 1024:
             QMessageBox.warning(self.window, "Invalid File", f"Video file appears to be empty or corrupted:\n{video_path.name}")
-            return
+            return False
         self.current_video_path = path
+        self.window.current_srt_path = ""
         self.window.current_video_path = path
         self.window.current_source_name = video_path.name
         self.window.current_source_location = "00:00"
@@ -55,10 +56,13 @@ class VideoController:
             self._restore_connected = False
         self._pending_restore_ms = restore_position_ms
         self.window._ensure_media_player()
-        self.window.media_player.setSource(QUrl.fromLocalFile(path))
+        # Setting the source a player already holds is a no-op, so no "loaded" status
+        # would arrive to restore the position when the same video is reopened.
+        self.window.media_player.setSource(QUrl())
         if restore_position_ms > 0:
             self.window.media_player.mediaStatusChanged.connect(self._on_restore_status_changed)
             self._restore_connected = True
+        self.window.media_player.setSource(QUrl.fromLocalFile(path))
         auto_srt = find_best_srt_for_video(path)
         if auto_srt:
             self.load_subtitles(auto_srt)
@@ -73,8 +77,8 @@ class VideoController:
         self.window._update_command_bar_stats()
         self.window.mode_manager.set_video_loaded(True)
         self.window.mode_manager.set_mode(WorkspaceMode.VIDEO, force=True)
-        current_position = self.window.media_player.position() if self.window.media_player else 0
-        add_recent_file(self.window.user_data, str(path), "video", {"video_position_ms": current_position})
+        position = self.position_snapshot()
+        add_recent_file(self.window.user_data, str(path), "video", position)
 
         # Add to content browser
         if self.content_browser_manager:
@@ -83,11 +87,19 @@ class VideoController:
                 file_path=str(path),
                 content_type="video",
                 duration_ms=duration_ms if duration_ms > 0 else None,
-                last_position={"video_position_ms": current_position}
+                last_position=position
             )
 
         save_user_data(self.window.user_data)
         self._position_save_timer.start()
+        return True
+
+    def reset_playback_state(self):
+        self._position_save_timer.stop()
+        if self._restore_connected and self.window.media_player:
+            self.window.media_player.mediaStatusChanged.disconnect(self._on_restore_status_changed)
+        self._restore_connected = False
+        self._pending_restore_ms = 0
 
     def load_subtitles(self, srt_path: str):
         try:
@@ -225,6 +237,14 @@ class VideoController:
             self.window.media_player.mediaStatusChanged.disconnect(self._on_restore_status_changed)
             self._restore_connected = False
 
+    def position_snapshot(self):
+        player = self.window.media_player
+        return {
+            "video_position_ms": self._pending_restore_ms or (player.position() if player else 0),
+            "srt_path": self.window.current_srt_path,
+            "subtitle_offset_ms": self.video_service.subtitle_offset_ms,
+        }
+
     def _save_position_periodically(self):
         if not self.current_video_path:
             return
@@ -234,11 +254,7 @@ class VideoController:
         update_ms = 0.0
         if self.content_browser_manager:
             t1 = _time.perf_counter()
-            position = self.window.media_player.position() if self.window.media_player else 0
-            self.content_browser_manager.update_last_position(
-                self.current_video_path,
-                {"video_position_ms": position}
-            )
+            self.content_browser_manager.update_last_position(self.current_video_path, self.position_snapshot())
             update_ms = (_time.perf_counter() - t1) * 1000
         total_ms = persist_ms + update_ms
         if total_ms >= 20:

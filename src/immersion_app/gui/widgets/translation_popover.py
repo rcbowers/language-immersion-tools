@@ -1,7 +1,7 @@
 """Inline translation overlay widget."""
 
 from PySide6.QtCore import Qt, Signal, QRect
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel, QPushButton
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton
 
 from immersion_app.gui.theme import Theme
 
@@ -12,6 +12,7 @@ class TranslationPopover(QWidget):
     add_requested = Signal()
     edit_requested = Signal()
     closed = Signal()
+    alternative_chosen = Signal(str)
 
     def __init__(self, parent=None):
         # Make this a frameless tool window that floats above native widgets
@@ -26,9 +27,12 @@ class TranslationPopover(QWidget):
         self._build_ui()
 
     def _build_ui(self):
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(10, 8, 10, 8)
+        outer.setSpacing(6)
+        layout = QHBoxLayout()
         layout.setSpacing(8)
+        outer.addLayout(layout)
 
         self.translation_label = QLabel("")
         self.translation_label.setWordWrap(True)
@@ -45,7 +49,29 @@ class TranslationPopover(QWidget):
         self.edit_button.setFixedHeight(26)
         self.edit_button.clicked.connect(self.edit_requested.emit)
         layout.addWidget(self.edit_button)
+
+        self.alternative_buttons: list[QPushButton] = []
+        self.alternatives_layout = QVBoxLayout()
+        self.alternatives_layout.setSpacing(4)
+        outer.addLayout(self.alternatives_layout)
         self.refresh_theme()
+
+    def set_alternatives(self, alternatives: list[str]):
+        """Show one button per alternative translation (none hides the section)."""
+        if alternatives == [button.property("translation") for button in self.alternative_buttons]:
+            return
+        for button in self.alternative_buttons:
+            self.alternatives_layout.removeWidget(button)
+            button.hide()
+            button.deleteLater()
+        self.alternative_buttons = []
+        for text in alternatives:
+            button = QPushButton(text.replace("&", "&&"))  # a lone & would become a mnemonic
+            button.setProperty("translation", text)
+            button.setStyleSheet(Theme.get_button_style("secondary"))
+            button.clicked.connect(lambda _checked=False, value=text: self.alternative_chosen.emit(value))
+            self.alternatives_layout.addWidget(button)
+            self.alternative_buttons.append(button)
 
     def refresh_theme(self):
         self.setStyleSheet(f"""
@@ -66,6 +92,8 @@ class TranslationPopover(QWidget):
         """)
         self.add_button.setStyleSheet(Theme.get_button_style("compact_accent"))
         self.edit_button.setStyleSheet(Theme.get_button_style("secondary"))
+        for button in getattr(self, "alternative_buttons", []):
+            button.setStyleSheet(Theme.get_button_style("secondary"))
 
     def set_content(
         self,
@@ -74,10 +102,13 @@ class TranslationPopover(QWidget):
         sentence: str = "",
         sentence_translation: str = "",
         metadata: str = "",
+        alternatives: list[str] | None = None,
     ):
         """Update the inline overlay text."""
         self.translation_label.setText(meaning)
         self.translation_label.setToolTip(word)
+        self.set_alternatives(alternatives or [])
+        self.layout().activate()
         self.adjustSize()
 
     def set_anchor_rect(self, rect: QRect):

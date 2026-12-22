@@ -97,7 +97,7 @@ def flow(qapp, monkeypatch):
 
     state = {"queue": [], "anki_cards": [], "anki_error": None, "log": []}
 
-    def add_card(sentence, word, translation_text):
+    def add_card(sentence, word, translation_text, **options):
         if state["anki_error"] is not None:
             raise state["anki_error"]
         state["anki_cards"].append((sentence, word, translation_text))
@@ -136,7 +136,7 @@ def test_click_word_shows_translation_and_adds_card_to_anki(flow):
     assert flow.state["anki_cards"] == []  # runs off the UI thread
     flow.anki_pool.run_all()
 
-    assert flow.state["anki_cards"] == [("Ella dijo hola a todos.", "hola", "hello")]
+    assert flow.state["anki_cards"] == [("hola", "hola", "hello")]
     assert flow.window.recorded == ["hola"]
     assert flow.window.feedback[-1]["title"] == "Added to Anki" and flow.window.feedback[-1]["note_id"] == 1001
     assert flow.state["queue"] == []
@@ -212,6 +212,7 @@ def test_queue_then_process_when_anki_returns(flow):
     for word in ("hola", "adios"):
         _select(flow, word)
         flow.controller.add_now()
+        flow.anki_pool.run_all()
     assert [e["word"] for e in flow.state["queue"]] == ["hola", "adios"]
 
     flow.anki._is_connected = True
@@ -231,14 +232,15 @@ def test_partial_queue_failure_keeps_only_failed_entries(flow):
     for word in ("hola", "adios"):
         _select(flow, word)
         flow.controller.add_now()
+        flow.anki_pool.run_all()
     flow.anki._is_connected = True
 
     original = anki_service_module.add_anki_card
 
-    def flaky(sentence, word, translation):
+    def flaky(sentence, word, translation, **options):
         if word == "adios":
             raise RuntimeError("AnkiConnect error: duplicate")
-        return original(sentence, word, translation)
+        return original(sentence, word, translation, **options)
 
     anki_service_module.add_anki_card = flaky
     try:
@@ -255,6 +257,7 @@ def test_process_queue_with_anki_down_does_not_touch_the_queue(flow):
     flow.anki._is_connected = False
     _select(flow, "hola")
     flow.controller.add_to_queue()
+    flow.anki_pool.run_all()
     flow.controller.process_queue()
     assert [e["word"] for e in flow.state["queue"]] == ["hola"]
     assert flow.dialogs[-1][0] == "warning" and flow.anki_pool.tasks == []

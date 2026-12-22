@@ -99,7 +99,7 @@ Media ────────┘
 ### State Managers
 
 Current state managers:
-- **`ModeManager`** (`src/immersion_app/core/mode.py`) - Owns workspace mode (WELCOME/PDF/VIDEO/LOOKUP; LOOKUP needs no loaded content)
+- **`ModeManager`** (`src/immersion_app/core/mode.py`) - Owns workspace mode (WELCOME/PDF/VIDEO/LOOKUP/SCREEN; LOOKUP and SCREEN need no loaded content)
 - **`SelectionState`** (`src/immersion_app/core/selection_state.py`) - Owns current word/sentence/translation and emits change signals
 - **`ShortcutManager`** - Owns keyboard shortcut state
 
@@ -377,7 +377,7 @@ QThreadPool.globalInstance().start(task)
 
 **Responsibilities:**
 - Own translation cache (dict of source → translation)
-- Manage backend selection (online/offline toggle)
+- Manage automatic offline-first backend selection and online fallback
 - Execute async translations via QRunnable workers
 - Emit signals when translations complete
 
@@ -397,7 +397,7 @@ class TranslationService(QObject):
         """Warm the translation cache for background words."""
 
     def set_mode(self, mode: str) -> None:
-        """Switch between online/offline backends."""
+        """Select the backend policy; the app always uses "auto" (offline first)."""
 
     def set_languages(self, learning_language: str, native_language: str) -> None:
         """Reset cache and switch language pair."""
@@ -976,12 +976,14 @@ The time for "quick hacks" is over. Every new feature is an opportunity to impro
 
 ---
 
-## Lookup Mode (added after the main-window extraction work)
+## Unified immersion modes
 
-A paper-immersion mode: the user types a word, the app translates it, finds its sentence in an optional source file (PDF/EPUB/SRT/URL) using `core/auto_mining.find_candidates`, and adds the card.
+The launch page offers local video, external video capture, PDF/EPUB reading and external text lookup. `WorkspaceController` routes local files and recent positions. `ScreenWorkspaceController` owns the floating window and hotkey lifecycle, restoring the launcher when the window closes.
 
-- `core/lookup_service.py`: no Qt. Loads a source, looks up a word (candidates + translation + duplicate flag), builds the card payload.
-- `core/lookup_state.py`: the single source of truth for the screen. `gui/widgets/lookup_panel.py` only renders it and emits signals.
-- `gui/controllers/lookup_controller.py`: runs source loading and lookups on `QRunnable`s (`core/lookup_tasks.py`), and owns the add/queue flow. Its `AnkiService.add_card_async` calls carry `lookup=True`, which `MiningController` ignores.
-- The panel keeps only transient edit flags (has the user typed over the translation/sentence); the values themselves come from `LookupState`.
-- `lookup_miner.py` is the terminal version over the same `LookupService`.
+All modes share one `TranslationService` with an offline-first backend, a language-pair cache and asynchronous requests. The service exposes a blocking translator snapshot for lookup and OCR workers. Local translation uses MarianMT, with Google Translate fallback when the local backend fails.
+
+`core/mining_card.py` defines the shared card model. Mode-specific services only select context and card metadata. `AnkiService.submit_card_async()` validates the draft, adds the card or persists it to the queue, and emits origin-tagged results. `MiningController` records successful additions and refreshes the shared queue. Queue processing uses the same implementation for the GUI and queue CLI, and preserves new entries appended while a batch is running.
+
+Lookup mode keeps source context, matching, suggestions and reading position in `LookupService` and `LookupState`. `LookupController` uses QRunnable workers for source loading, matching, word translation and reference translations. `LookupPanel` renders state and emits user actions. Reference translations are displayed separately from the card.
+
+Screen Miner shares the main app's services and preferences. Its source-specific card context and token offsets live in `screen_miner_service.py`, while UI state lives in `ScreenMinerState`. Hotkey and floating-window geometry are persisted separately.

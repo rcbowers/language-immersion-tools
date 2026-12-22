@@ -252,6 +252,8 @@ class PDFController:
             words = list(self.window._iter_unique_clean_words(word[4] for word in self.page_word_order))
             self.mining_controller.prefetch_translations(words)
             self.refresh_highlights()
+            if getattr(self.window, "find_controller", None) is not None:
+                self.window.find_controller.refresh_highlights()
         self._prefetch_neighbors()
 
     @perf_timed("pdf_controller.click_at")
@@ -292,6 +294,11 @@ class PDFController:
         self.window.current_source_location = f"Page {self.current_page_index + 1}"
         self.refresh_highlights()
         self.mining_controller.request_translation(translation_text)
+
+    def click_outside_page(self):
+        """A click on the blank area around the page drops the selection, like a blank spot on the page."""
+        self.mining_controller.clear_selection()
+        self.refresh_highlights()
 
     def hover_at(self, point, modifiers):
         if not (modifiers & Qt.KeyboardModifier.ControlModifier):

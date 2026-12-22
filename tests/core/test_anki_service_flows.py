@@ -203,27 +203,21 @@ def test_queue_task_unexpected_error_emits_failed(monkeypatch):
 # --- queue finalisation --------------------------------------------------
 
 
-def test_finalize_keeps_only_failed_entries_and_logs_successes(service, queue_io):
-    ok, bad = [_entry("ok")], [_entry("bad")]
-    processed, entries_signal = _Recorder(service.queue_processed), _Recorder(service.queue_entries_processed)
-    service._finalize_queue_processing(ok, bad)
-    assert queue_io["queue"] == bad
-    assert queue_io["log"] == [ok]
-    assert entries_signal.calls == [(ok, bad)]
-    count_ok, count_bad, path = processed.calls[0]
-    assert (count_ok, count_bad) == (1, 1)
-    assert path.endswith("processed_cards.log")
+def test_processing_preserves_cards_appended_during_batch(service, queue_io, monkeypatch):
+    ok, bad, later = _entry("ok"), _entry("bad"), _entry("later")
+    queue_io["queue"] = [ok, bad]
 
+    def add(sentence, word, translation):
+        if word == "bad":
+            raise RuntimeError("duplicate")
+        queue_io["queue"].append(later)
 
-def test_finalize_with_no_successes_does_not_write_log(service, queue_io):
-    service._finalize_queue_processing([], [_entry("bad")])
-    assert queue_io["log"] == []
-    assert queue_io["queue"] == [_entry("bad")]
-
-
-def test_finalize_all_success_empties_queue(service, queue_io):
-    service._finalize_queue_processing([_entry("a")], [])
-    assert queue_io["queue"] == []
+    monkeypatch.setattr(svc, "add_anki_card", add)
+    processed = _Recorder(service.queue_processed)
+    assert service.process_queue_now() == ([ok], [bad])
+    assert queue_io["queue"] == [bad, later]
+    assert queue_io["log"] == [[ok]]
+    assert processed.calls[0][:2] == (1, 1)
 
 
 def test_process_queue_async_end_to_end(service, pool, queue_io, monkeypatch):
@@ -358,3 +352,43 @@ def test_refresh_connection_bumps_request_id_and_starts_task(service, pool):
     service.refresh_connection()
     assert started.calls == [(1,), (2,)]
     assert len(pool.tasks) == 2
+
+
+@pytest.mark.parametrize("origin", ["viewer", "lookup", "screen"])
+def test_shared_submission_queues_metadata_for_any_origin(service, pool, queue_io, origin):
+    from immersion_app.core.mining_card import MiningCard
+
+    received = _Recorder(service.card_queued)
+    service.submit_card_async(
+        MiningCard("a", "a a", "translation", "book", "pdf", "Page 2",
+                   ["source:book"], (2, 3)),
+        origin=origin,
+    )
+    assert service.busy and not queue_io["queue"]
+    pool.run_all()
+    assert not service.busy
+    payload = queue_io["queue"][0]
+    assert payload["source_name"] == "book"
+    assert payload["word_span"] == [2, 3] and payload["tags"] == ["source:book"]
+    assert received.calls[0][0]["origin"] == origin
+
+
+def test_shared_submission_counts_repeated_sentences_across_modes(service, pool, monkeypatch):
+    from immersion_app.core.mining_card import MiningCard
+
+    sent = []
+    monkeypatch.setattr(svc, "add_anki_card", lambda sentence, word, translation, **options: sent.append(sentence))
+    service._is_connected = True
+    for origin in ("viewer", "lookup", "screen"):
+        service.submit_card_async(MiningCard("a", "Same.", "t"), origin=origin)
+    pool.run_all()
+    assert sent == ["Same.", "Same. (2)", "Same. (3)"]
+
+
+def test_whole_sentence_is_valid_but_failed_translation_is_not(service, pool, queue_io):
+    from immersion_app.core.mining_card import MiningCard
+
+    assert not service.submit_card_async(MiningCard("a", "a", "Translation error: failed"), origin="viewer")
+    assert service.submit_card_async(MiningCard("", "Una frase.", "A sentence."), origin="screen")
+    pool.run_all()
+    assert queue_io["queue"][0]["word"] == ""

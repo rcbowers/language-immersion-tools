@@ -151,12 +151,14 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 
 **Reference:** `architecture_design_readme.md` lines 367-477
 
-### Lookup Mode (paper immersion)
+### Unified immersion workspace
 
-- `WorkspaceMode.LOOKUP` needs no loaded content (reachable from the welcome page).
-- Core: `lookup_service.py` (find context, translate, build the card payload; no Qt), `lookup_state.py` (state manager the panel reads), `lookup_recent.py` (recent sources in `user_data["lookup"]`), `lookup_tasks.py` (QRunnable worker), `fallback_translator.py` (shared with the CLIs), `word_suggestions.py` (typo suggestions from the source's vocabulary). `LookupService.note_position()` records the reading position so `find()` returns `start`, the nearest match; only the TUI calls it so far.
-- GUI: `gui/controllers/lookup_controller.py` (orchestration; handles its own add/queue results, tagged `lookup=True` so `MiningController` ignores them) and `gui/widgets/lookup_panel.py` (presentation only).
-- CLI: `lookup_miner.py` (root), a thin loop over `LookupService` that reuses the terminal helpers from `auto_miner.py`.
+- The main app always opens to the launcher. `WorkspaceMode.SCREEN` and `WorkspaceMode.LOOKUP` need no loaded media. Recent files and the library resume saved positions.
+- `TranslationService` owns automatic MarianMT-first translation with online fallback, backend instances and the cache. Workers capture the language pair when starting a translation.
+- `MiningCard` in `core/mining_card.py` is the shared card model. `AnkiService.submit_card_async()` implements add, queue fallback and explicit queueing with origin-tagged outcomes. `MiningController` records successful additions across all modes.
+- Lookup uses `lookup_service.py`, `lookup_state.py`, `lookup_recent.py`, `lookup_tasks.py`, `word_suggestions.py`, `LookupController` and `LookupPanel`. Reference translations are separate from card drafts, and reading position determines the nearest match.
+- Screen Miner uses `ScreenWorkspaceController` for the floating window and hotkey lifecycle, `ScreenMinerController` for capture/mining, `screen_miner_service.py` for context and card building, `screen_miner_state.py`, `screen_miner_settings.py`, `tokenizer.py` and `integrations/ocr_backends.py`. Only hotkey and geometry have their own settings file.
+- Worker signals connect to methods of long-lived QObjects. The offline queue has short write locks and a separate batch processing lock, so cards appended during processing are preserved.
 
 ### Settings CLI
 

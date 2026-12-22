@@ -47,9 +47,7 @@ from immersion_app.core.usage_time_tracker import UsageTimeTracker
 from immersion_app.core.language_config import (
     DEFAULT_LEARNING_LANGUAGE,
     DEFAULT_NATIVE_LANGUAGE,
-    get_google_language_code,
     get_language_label,
-    get_marian_language_code,
     normalize_language_code,
 )
 from immersion_app.core.lookup_state import LookupState
@@ -72,15 +70,19 @@ from immersion_app.gui.controllers import (
     WorkspaceController,
 )
 from immersion_app.gui.controllers.settings_controller import SettingsController
+from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
 from immersion_app.gui.widgets.card_feedback_toast import CardFeedbackToast
 from immersion_app.gui.widgets.getting_started_panel import GettingStartedPanel
 from immersion_app.gui.widgets.lookup_panel import LookupPanel
+from immersion_app.gui.widgets.immersion_launcher import ImmersionLauncher
 from immersion_app.gui.widgets.pdf_clickable_label import ClickablePdfLabel as PdfClickableLabelWidget
 from immersion_app.gui.widgets.queue_dialog import QueueDialog as QueueDialogWidget
 from immersion_app.gui.widgets.subtitle_widget import ClickableSubtitleLabel
 from immersion_app.gui.widgets.command_bar import CommandBar
 from immersion_app.gui.widgets.translation_popover import TranslationPopover
+from immersion_app.gui.widgets.find_bar import FindBar
+from immersion_app.gui.controllers.find_controller import FindController
 from immersion_app.gui.widgets.pdf_status_bar import PDFStatusBar
 from immersion_app.gui.widgets.shortcut_panel import ShortcutPanel
 from immersion_app.gui.widgets.transport_bar import TransportBar
@@ -206,10 +208,12 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.lookup_state = LookupState(self)
         self.shortcut_manager = ShortcutManager()
         self.anki_service = AnkiService(thread_pool=self.thread_pool, parent=self)
+        self._close_when_anki_idle = False
+        self.anki_service.idle.connect(self._on_anki_idle)
         self.translation_service = TranslationService(
             learning_language=self.user_data["preferences"].get("learning_language", DEFAULT_LEARNING_LANGUAGE),
             native_language=self.user_data["preferences"].get("native_language", DEFAULT_NATIVE_LANGUAGE),
-            mode=self.user_data["preferences"].get("translation_mode", "offline"),
+            mode="auto",
             thread_pool=self.thread_pool,
             parent=self,
         )
@@ -250,10 +254,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.current_source_name = ""
         self.current_source_location = ""
         self.is_anki_connected = False
-        self.translation_mode = self.user_data["preferences"].get("translation_mode", "offline")
+        self.translation_mode = "auto"
         self.learning_language = self.user_data["preferences"].get("learning_language", DEFAULT_LEARNING_LANGUAGE)
         self.native_language = self.user_data["preferences"].get("native_language", DEFAULT_NATIVE_LANGUAGE)
-        self.sentence_counts = {}
         self.anki_process = None
 
         self.current_pdf_path = ""
@@ -287,12 +290,14 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             parent=self,
         )
         self.pdf_controller = PDFController(self, self.pdf_service, self.selection, self.mining_controller, self.content_browser_manager)
+        self.find_controller = FindController(self, self.pdf_service, self.pdf_controller, self.find_bar)
         self.video_controller = VideoController(self, self.video_service, self.mining_controller, self.content_browser_manager)
         self.workspace_controller = WorkspaceController(self, self.pdf_controller, self.video_controller)
         self._wire_lookup_mode()
         self.analytics_controller = AnalyticsController(self, self.activity_analytics)
         self.settings_controller = SettingsController(self, self.user_data, self.anki_service, thread_pool=self.thread_pool, parent=self)
         self.appearance_manager.appearance_changed.connect(self._on_appearance_changed)
+        self.screen_workspace_controller = ScreenWorkspaceController(self)
         self._bind_anki_service()
         self.anki_analytics.stats_changed.connect(self._on_anki_analytics_changed)
         self.anki_analytics.stats_changed.connect(self.activity_analytics.refresh)
@@ -305,7 +310,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     @perf_timed("main_window.deferred_startup")
     def _deferred_startup(self):
-        self.workspace_controller.restore_last_session()
+        self.workspace_controller.remember_last_session()
         self.command_bar.set_welcome_mode(self.mode_manager.current_mode == WorkspaceMode.WELCOME)
         self._update_getting_started()
         self._refresh_queue_summary()
@@ -382,6 +387,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.translation_popover.add_requested.connect(self._add_now)
         self.translation_popover.edit_requested.connect(self._on_popover_edit_requested)
         self.translation_popover.closed.connect(self._on_popover_closed)
+        self.translation_popover.alternative_chosen.connect(self._on_alternative_chosen)
         self.card_feedback_toast = CardFeedbackToast(self)
 
         # Create shortcut panel
@@ -445,6 +451,10 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.command_bar.refresh_theme()
         if hasattr(self, "translation_popover"):
             self.translation_popover.refresh_theme()
+        if hasattr(self, "find_bar"):
+            self.find_bar.refresh_theme()
+        if getattr(self, "find_controller", None) is not None:
+            self.find_controller.refresh_highlights()
         if hasattr(self, "card_feedback_toast"):
             self.card_feedback_toast.refresh_theme()
         if hasattr(self, "shortcut_panel"):
@@ -510,9 +520,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             }}
         """)
         self.content_browser_grid.refresh_theme()
-        self.welcome_open_button.setStyleSheet(Theme.get_button_style("primary"))
-        self.welcome_queue_button.setStyleSheet(Theme.get_button_style("secondary"))
-        self.welcome_lookup_button.setStyleSheet(Theme.get_button_style("secondary"))
+        self.launcher.refresh_theme()
         self.welcome_shortcuts_label.setStyleSheet(f"""
             QLabel {{
                 color: {Theme.TEXT_MUTED};
@@ -625,7 +633,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         # GLOBAL: Close popover
         escape_action = QAction("Close Popover", self)
         escape_action.setShortcut(QKeySequence(Qt.Key.Key_Escape))
-        escape_action.triggered.connect(self._close_popover)
+        escape_action.triggered.connect(self._on_escape)
         self.addAction(escape_action)
         self.shortcut_manager.add_shortcut('global', escape_action)
 
@@ -707,6 +715,13 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.addAction(self._sc_fit_width)
         self.shortcut_manager.add_shortcut('pdf', self._sc_fit_width)
 
+        # PDF: Find in document
+        self._sc_find = QAction("Find", self)
+        self._sc_find.setShortcut(QKeySequence("Ctrl+F"))
+        self._sc_find.triggered.connect(lambda: self.find_controller.open())
+        self.addAction(self._sc_find)
+        self.shortcut_manager.add_shortcut('pdf', self._sc_find)
+
         # GLOBAL: Fullscreen toggle
         self._sc_fullscreen = QAction("Toggle Fullscreen", self)
         self._sc_fullscreen.setShortcut(QKeySequence(Qt.Key.Key_F11))
@@ -724,24 +739,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.workspace_controller.on_recent_file_selected(file_path, file_type)
 
     def _on_browser_content_selected(self, file_path: str):
-        """Handle content selection from browser grid."""
-        # Get content metadata to determine type and last position
-        content_item = self.content_browser_manager.get_content_by_path(file_path)
-        if not content_item:
-            return
-
-        content_type = content_item.get("type", "")
-        last_position = content_item.get("last_position", {})
-
-        if content_type in ("pdf", "epub"):
-            initial_page = last_position.get("page_index", 0)
-            location = None
-            if last_position.get("chapter") is not None and last_position.get("chapter_page") is not None:
-                location = (int(last_position["chapter"]), int(last_position["chapter_page"]))
-            self.pdf_controller.load_pdf(file_path, initial_page_index=initial_page, initial_location=location)
-        elif content_type == "video":
-            restore_position = last_position.get("video_position_ms", 0)
-            self.video_controller.load_video(file_path, restore_position_ms=restore_position)
+        self.workspace_controller.open_library_item(file_path)
 
     def _wire_lookup_mode(self):
         """Connect the Lookup panel's signals to its controller (no logic lives here)."""
@@ -755,6 +753,11 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         panel.step_requested.connect(self.lookup_controller.step_candidate)
         panel.window_adjust_requested.connect(self.lookup_controller.adjust_window)
         panel.back_requested.connect(self.lookup_controller.leave)
+        panel.cancel_requested.connect(self.lookup_controller.cancel)
+        panel.clear_source_requested.connect(self.lookup_controller.clear_source)
+        panel.context_translation_requested.connect(self.lookup_controller.translate_context)
+        panel.page_translation_requested.connect(self.lookup_controller.translate_page)
+        panel.browse_context_requested.connect(self.lookup_controller.browse_context)
         self.lookup_controller.card_added.connect(panel.reset_for_next_word)
         self.lookup_controller.sources_changed.connect(
             lambda: panel.set_recent_sources(self.lookup_controller.recent_sources())
@@ -768,10 +771,18 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         Internal mode change handler - SINGLE PLACE for mode changes.
         """
         logger.info(f"Mode changed to {mode}")
+        if mode != WorkspaceMode.WELCOME:
+            self.user_data.setdefault("onboarding", {})["started_immersion"] = True
+            save_user_data(self.user_data)
+        if mode != WorkspaceMode.PDF and getattr(self, "find_controller", None) is not None:
+            self.find_controller.close()
         # Update workspace stack
         self.command_bar.set_welcome_mode(mode == WorkspaceMode.WELCOME)
         if mode == WorkspaceMode.WELCOME:
             self.workspace_stack.setCurrentWidget(self.welcome_page)
+            self.welcome_recent_files_list.refresh()
+            self.command_bar.set_title("No document loaded")
+            self.command_bar.set_file_loaded(False)
             self._update_getting_started()
         elif mode == WorkspaceMode.PDF:
             self.workspace_stack.setCurrentWidget(self.pdf_page)
@@ -816,7 +827,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         current_mode = self.mode_manager.current_mode
 
         menu.addAction("Settings…", self._open_settings)
-        menu.addAction("Toggle online/offline translation", self._toggle_translation_mode)
         menu.addAction("Open data folder", self._open_data_folder)
         menu.addSeparator()
         menu.addAction(self._sc_open)
@@ -869,7 +879,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             f"Learning {get_language_label(self.learning_language)}, translating into {get_language_label(self.native_language)}."
         )
         has_recent = bool(self.user_data.get("recent_files"))
-        panel.set_has_opened_content(has_recent)
+        panel.set_has_opened_content(has_recent or bool(self.user_data.get("onboarding", {}).get("started_immersion")))
         self.welcome_recent_container.setVisible(has_recent)
         dismissed = bool(self.user_data.get("onboarding", {}).get("dismissed"))
         panel.setVisible(not dismissed and not panel.is_complete())
@@ -884,44 +894,24 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         layout.setSpacing(8)
 
         # Title
-        self.welcome_title_label = QLabel("Open a PDF, EPUB or video to start")
+        self.welcome_title_label = QLabel("How do you want to immerse?")
         self.welcome_title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.welcome_title_label)
 
         # Subtitle
-        self.welcome_subtitle_label = QLabel("Click any word to see translations and build your vocabulary")
+        self.welcome_subtitle_label = QLabel("Choose your content and start mining vocabulary")
         self.welcome_subtitle_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.welcome_subtitle_label)
 
         layout.addSpacing(8)
-        # Buttons
-        button_row = QHBoxLayout()
-        button_row.setSpacing(12)
-
-        self.welcome_open_button = QPushButton("Open PDF, EPUB or video…")
-        self.welcome_open_button.setFixedHeight(40)
-        self.welcome_open_button.setMinimumWidth(140)
-        self.welcome_open_button.clicked.connect(self._open_content_dialog)
-        button_row.addWidget(self.welcome_open_button)
-
-        self.welcome_lookup_button = QPushButton("Lookup Mode")
-        self.welcome_lookup_button.setFixedHeight(40)
-        self.welcome_lookup_button.setMinimumWidth(140)
-        self.welcome_lookup_button.setToolTip("Immerse on paper; use the app to translate and make Anki cards")
-        self.welcome_lookup_button.clicked.connect(self._open_lookup_mode)
-        button_row.addWidget(self.welcome_lookup_button)
-
-        self.welcome_queue_button = QPushButton("View Queue")
-        self.welcome_queue_button.setFixedHeight(40)
-        self.welcome_queue_button.setMinimumWidth(140)
-        self.welcome_queue_button.clicked.connect(self._show_queue_dialog)
-        button_row.addWidget(self.welcome_queue_button)
-
-        wrapper = QWidget()
-        wrapper.setLayout(button_row)
-        layout.addWidget(wrapper, alignment=Qt.AlignmentFlag.AlignCenter)
-
-        layout.addSpacing(12)
+        self.launcher = ImmersionLauncher()
+        self.launcher.video_requested.connect(lambda: self.workspace_controller.open_content_dialog("video"))
+        self.launcher.document_requested.connect(lambda: self.workspace_controller.open_content_dialog("document"))
+        self.launcher.screen_requested.connect(lambda: self.screen_workspace_controller.enter())
+        self.launcher.lookup_requested.connect(self._open_lookup_mode)
+        self.launcher.queue_requested.connect(self._show_queue_dialog)
+        self.welcome_lookup_button = self.launcher.lookup_button
+        layout.addWidget(self.launcher, alignment=Qt.AlignmentFlag.AlignHCenter)
 
         # Keyboard shortcuts hint
         self.welcome_shortcuts_label = QLabel("Ctrl+O to open · Ctrl+, for Settings")
@@ -1072,7 +1062,13 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             }}
             {Theme.get_scrollbar_style()}
         """)
+        self.find_bar = FindBar()
+        column_layout.addWidget(self.find_bar)
         column_layout.addWidget(self.scroll_area, stretch=1)
+        # Clicks on the blank space around the page dismiss the translation popup.
+        self.reading_column = reading_column
+        reading_column.installEventFilter(self)
+        self.scroll_area.viewport().installEventFilter(self)
 
         main_layout.addWidget(reading_column, stretch=1)
         page_layout.addLayout(main_layout, stretch=1)
@@ -1084,7 +1080,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.pdf_status_bar.fit_width_clicked.connect(self._fit_width)
         self.pdf_status_bar.reset_zoom_clicked.connect(self._reset_zoom)
         self.pdf_status_bar.anki_status_clicked.connect(self._refresh_anki_status)
-        self.pdf_status_bar.translation_mode_clicked.connect(self._toggle_translation_mode)
         page_layout.addWidget(self.pdf_status_bar)
 
         return page
@@ -1249,88 +1244,31 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         )
 
     def _determine_translation_mode(self):
-        """Use the saved mode right away; verify availability in the background (never blocks the UI)."""
-        if self.translation_mode not in ("online", "offline"):
-            self.translation_mode = "online"
-        self._pending_translation_mode = None
-        self.translation_service.set_mode(self.translation_mode)
-        self._update_translation_status_label()
+        self._update_translation_status_label("auto")
+        self.translation_service.backend_changed.connect(self._update_translation_status_label)
         self.translation_service.availability_changed.connect(self._on_translation_availability_changed)
         self.translation_service.check_availability_async()
 
     def _on_translation_availability_changed(self, availability: dict):
-        pending = getattr(self, "_pending_translation_mode", None)
-        self._pending_translation_mode = None
-        if pending is not None:
-            if availability.get(pending):
-                self._switch_translation_mode(pending)
-            else:
-                self._set_status(self._translation_unavailable_message(pending))
-            return
-        current = self.translation_mode
-        if availability.get(current):
-            return
-        fallback = "offline" if current == "online" else "online"
-        if availability.get(fallback):
-            logger.warning("Translation mode %s unavailable; falling back to %s", current, fallback)
-            self._switch_translation_mode(fallback, persist=False)
-            self._set_status(f"{self._translation_unavailable_message(current)} Using {fallback} translation.")
-        else:
+        if not any(availability.values()):
             self._set_status("No translation backend is available. Check your internet connection or install offline translation.")
 
-    @staticmethod
-    def _translation_unavailable_message(mode: str) -> str:
-        if mode == "online":
-            return "Online translation is unavailable (no internet connection?)."
-        return "Offline translation is not installed (pip install transformers torch sentencepiece)."
-
-    def _switch_translation_mode(self, mode: str, persist: bool = True):
-        self.translation_mode = mode
-        self.translation_service.set_mode(mode)
-        self._update_translation_status_label(persist=persist)
-        self._set_status(f"Translation: {mode.capitalize()}")
-
-    def _update_translation_status_label(self, persist: bool = True):
-        if self.translation_mode == "offline":
-            self.translation_status_label.setText("Translation: Offline")
-            self.mode_indicator_label.setText("Translation mode: OFFLINE")
-        else:
-            self.translation_status_label.setText("Translation: Online")
-            self.mode_indicator_label.setText("Translation mode: ONLINE")
-
-        self.pdf_status_bar.set_translation_mode(self.translation_mode)
-
-        if persist:
-            self.user_data["preferences"]["translation_mode"] = self.translation_mode
-            save_user_data(self.user_data)
-
-    def _toggle_translation_mode(self):
-        """Switch online/offline. Availability is checked in the background, never on the UI thread."""
-        target = "offline" if self.translation_mode == "online" else "online"
-        if self.translation_service.availability.get(target):
-            self._switch_translation_mode(target)
-            return
-        # Unknown or previously unavailable (e.g. network came back): re-check, then switch.
-        self._pending_translation_mode = target
-        self._set_status(f"Checking {target} translation…")
-        self.translation_service.check_availability_async()
+    def _update_translation_status_label(self, backend="auto"):
+        label = {"auto": "Automatic", "offline": "Offline (MarianMT)", "online": "Online fallback"}[backend]
+        self.translation_status_label.setText(f"Translation: {label}")
+        self.mode_indicator_label.setText(f"Translation: {label}")
+        self.pdf_status_bar.set_translation_mode(backend)
+        self.command_bar.set_translation_backend(label)
+        self.health_label.setText(f"Anki: {'ready' if self.is_anki_connected else 'not connected'}\nTranslation: {label}")
 
     def _set_appearance_mode(self, mode: str):
         self.appearance_manager.set_mode(mode)
 
-    def _get_translation_language_codes(self):
-        if self.translation_mode == "offline":
-            return (
-                get_marian_language_code(self.learning_language),
-                get_marian_language_code(self.native_language),
-            )
-        return (
-            get_google_language_code(self.learning_language),
-            get_google_language_code(self.native_language),
-        )
-
     def _set_learning_language(self, code):
         self.learning_language = normalize_language_code(code, DEFAULT_LEARNING_LANGUAGE)
+        self.lookup_controller.invalidate_translations()
+        self.mining_controller.clear_selection()
+        self.screen_workspace_controller.controller.clear_line()
         self.mining_controller.set_languages(self.learning_language, self.native_language)
         self.user_data["preferences"]["learning_language"] = self.learning_language
         save_user_data(self.user_data)
@@ -1339,6 +1277,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _set_native_language(self, code):
         self.native_language = normalize_language_code(code, DEFAULT_NATIVE_LANGUAGE)
+        self.lookup_controller.invalidate_translations()
+        self.mining_controller.clear_selection()
+        self.screen_workspace_controller.controller.clear_line()
         self.mining_controller.set_languages(self.learning_language, self.native_language)
         self.user_data["preferences"]["native_language"] = self.native_language
         save_user_data(self.user_data)
@@ -1417,7 +1358,22 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def eventFilter(self, obj, event):
         if hasattr(self, "video_widget") and obj is self.video_widget and event.type() == QEvent.Type.MouseButtonPress:
             self._clear_selection_state()
+        elif event.type() == QEvent.Type.MouseButtonPress and self._is_blank_pdf_area(obj, event):
+            self.pdf_controller.click_outside_page()
         return super().eventFilter(obj, event)
+
+    def _is_blank_pdf_area(self, obj, event) -> bool:
+        """True for a press on the margins around the page (presses on the page propagate here too)."""
+        if not hasattr(self, "scroll_area"):
+            return False
+        if obj is self.scroll_area.viewport():
+            return not self.pdf_label.geometry().contains(event.position().toPoint())
+        if obj is self.reading_column:
+            position = event.position().toPoint()
+            # A hidden widget keeps a stale geometry, so only a shown find bar counts.
+            on_find_bar = not self.find_bar.isHidden() and self.find_bar.geometry().contains(position)
+            return not (on_find_bar or self.scroll_area.geometry().contains(position))
+        return False
 
     def _show_translation_popover(self):
         """Show the inline translation overlay above the selected span."""
@@ -1430,6 +1386,10 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             sentence=self.selection.sentence,
             sentence_translation="",
             metadata="",
+            alternatives=[
+                text for text in self.selection.alternatives
+                if text.casefold() != self.selection.translation.strip().rstrip(".,;:").casefold()
+            ],
         )
 
         anchor_rect = self._current_selection_anchor_rect()
@@ -1447,6 +1407,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.translation_popover.position_near_word(anchor_rect_global)
         self.translation_popover.show_animated()
 
+    def _on_alternative_chosen(self, translation: str):
+        self.mining_controller.choose_translation(translation)
+
     def _on_popover_edit_requested(self):
         """Handle edit request from popover."""
         # TODO: Implement edit flow - expand popover or show edit dialog
@@ -1455,6 +1418,15 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def _on_popover_closed(self):
         """Handle popover close event."""
         pass
+
+    def _on_escape(self):
+        """Close the popover first, then the find bar."""
+        if self.translation_popover.isVisible():
+            self._close_popover()
+        elif not self.find_bar.isHidden():
+            self.find_controller.close()
+        elif self.mode_manager.current_mode == WorkspaceMode.LOOKUP:
+            self.lookup_controller.cancel()
 
     def _close_popover(self):
         """Close the translation popover if visible."""
@@ -1547,7 +1519,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.is_anki_connected = connected
         self.anki_status_label.setText("Anki: connected" if connected else "Anki: not connected")
         self.health_label.setText(
-            f"Anki: {'ready' if connected else 'not connected'}\nTranslation backend: {self.translation_mode}"
+            f"Anki: {'ready' if connected else 'not connected'}\nTranslation backend: {self.translation_service.active_backend or 'automatic'}"
         )
         if hasattr(self, "pdf_status_bar"):
             self.pdf_status_bar.set_anki_status(connected=connected, checking=False)
@@ -1586,14 +1558,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             return
         self._set_status("Anki started. Checking connection...")
         QTimer.singleShot(3500, self._refresh_anki_status)
-
-    def _build_note_sentence(self):
-        sentence = self.selection.sentence or self.selection.word
-        if sentence in self.sentence_counts:
-            self.sentence_counts[sentence] += 1
-            return f"{sentence} ({self.sentence_counts[sentence]})"
-        self.sentence_counts[sentence] = 1
-        return sentence
 
     def _record_successful_card_add(self, word_text):
         self.anki_analytics.record_successful_card_add(word_text)
@@ -1657,6 +1621,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         )
 
     def _on_pdf_click(self, point, modifiers):
+        self.scroll_area.setFocus()  # take the keyboard back from the find box
         self.pdf_controller.click_at(point, modifiers)
 
     def _on_pdf_hover(self, point, modifiers):
@@ -1890,56 +1855,23 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         )
 
     def _persist_session(self):
-        session = self.user_data["last_session"]
-        mode_string = self.mode_manager.mode_string()
-        video_pos = int(self.media_player.position() if self.media_player else 0)
-
-        session.update(
-            {
-                "content_type": mode_string,
-                "pdf_path": self.current_pdf_path,
-                "page_index": int(self.current_page_index),
-                "chapter": None,
-                "chapter_page": None,
-                "video_path": self.current_video_path,
-                "video_position_ms": video_pos,
-                "srt_path": self.current_srt_path,
-                "subtitle_offset_ms": int(self.video_service.subtitle_offset_ms),
-            }
-        )
-
-        logger.debug(f"Persisting session: mode={mode_string}, pdf={self.current_pdf_path or 'none'}, page={self.current_page_index}, video={self.current_video_path or 'none'}, position={video_pos}ms")
-
-        # Update workspace view based on mode
-        mode = self.mode_manager.current_mode
-        if mode == WorkspaceMode.VIDEO:
-            self.user_data["workspace"]["current_view"] = "video"
-        elif mode == WorkspaceMode.PDF:
-            self.user_data["workspace"]["current_view"] = "pdf"
-        else:
-            self.user_data["workspace"]["current_view"] = "welcome"
-
-        # Update recent files with latest position
-        from immersion_app.core.recent_files import add_recent_file
-        if mode == WorkspaceMode.PDF and self.current_pdf_path:
-            position = self.pdf_controller.position_snapshot()
-            session["chapter"] = position.get("chapter")
-            session["chapter_page"] = position.get("chapter_page")
-            add_recent_file(self.user_data, str(self.current_pdf_path), self.pdf_service.doc_kind, position)
-        elif mode == WorkspaceMode.VIDEO and self.current_video_path:
-            add_recent_file(
-                self.user_data,
-                str(self.current_video_path),
-                "video",
-                {"video_position_ms": self.media_player.position() if self.media_player else 0}
-            )
-
-        save_user_data(self.user_data)
+        self.workspace_controller.persist_session()
 
     def _restore_last_session(self):
         self.workspace_controller.restore_last_session()
 
+    def _on_anki_idle(self):
+        if self._close_when_anki_idle:
+            QTimer.singleShot(0, self.close)
+
     def closeEvent(self, event):
+        if self.mode_manager.current_mode == WorkspaceMode.SCREEN:
+            self.screen_workspace_controller.window.close()
+        if self.anki_service.busy:
+            self._close_when_anki_idle = True
+            self._set_status("Finishing Anki and queue operations before closing…")
+            event.ignore()
+            return
         # Finalize usage time session before closing
         self.usage_tracker.finalize_current_session()
         self._persist_session()

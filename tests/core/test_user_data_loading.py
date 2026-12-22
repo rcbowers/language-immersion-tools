@@ -29,7 +29,7 @@ def test_no_files_gives_defaults(state):
 def test_corrupt_primary_file_does_not_crash_and_gives_defaults(state):
     state.primary.write_text("{truncated", encoding="utf-8")
     data = user_data.load_user_data()
-    assert data["preferences"]["translation_mode"] == "online"
+    assert data["preferences"]["translation_mode"] == "auto"
     assert data["last_session"]["pdf_path"] == ""
 
 
@@ -75,7 +75,7 @@ def test_bad_values_are_normalised(state):
     assert data["preferences"] == {
         "learning_language": "es",  # unsupported code falls back
         "native_language": "en",
-        "translation_mode": "online",
+        "translation_mode": "auto",
         "video_playback_speed": 1.0,
         "theme_mode": "dark",
         "prefetch_enabled": False,
@@ -83,7 +83,7 @@ def test_bad_values_are_normalised(state):
     assert data["analytics"] == {"cards_added_total": 7, "cards_added_by_day": {}, "vocabulary_seen": []}
     assert data["progress"] == {"completed_pages": {}, "completed_videos": {"a.mp4": True}}
     assert data["usage_time"] == {"sessions": [], "total_seconds": 0, "last_activity_timestamp": ""}
-    assert data["onboarding"] == {"dismissed": False}
+    assert data["onboarding"] == {"dismissed": False, "started_immersion": False}
     assert data["recent_files"] == []
 
 

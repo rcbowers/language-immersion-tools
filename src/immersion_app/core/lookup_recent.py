@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import ntpath
 
 MAX_RECENT_SOURCES = 5
 
@@ -14,6 +15,8 @@ def _section(user_data: dict) -> dict:
         user_data["lookup"] = section
     if not isinstance(section.get("recent_sources"), list):
         section["recent_sources"] = []
+    if not isinstance(section.get("positions"), dict):
+        section["positions"] = {}
     return section
 
 
@@ -21,6 +24,8 @@ def _same(a: str, b: str) -> bool:
     """Compare two sources, ignoring case/separators for local paths but not URLs."""
     if a.lower().startswith(("http://", "https://")) or b.lower().startswith(("http://", "https://")):
         return a == b
+    if ntpath.splitdrive(a)[0] and ntpath.splitdrive(b)[0]:
+        return ntpath.normcase(ntpath.normpath(a)) == ntpath.normcase(ntpath.normpath(b))
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
@@ -42,23 +47,34 @@ def add_recent_source(user_data: dict, source: str) -> None:
     section = _section(user_data)
     remaining = [path for path in get_recent_sources(user_data) if not _same(path, source)]
     section["recent_sources"] = [source, *remaining][:MAX_RECENT_SOURCES]
+    _prune_positions(section)
 
 
 def remove_recent_source(user_data: dict, source: str) -> None:
     section = _section(user_data)
     section["recent_sources"] = [path for path in get_recent_sources(user_data) if not _same(path, source)]
+    _prune_positions(section)
 
 
-def resolve_source_choice(answer: str, recent: list[str]) -> str:
-    """Map a typed answer to a source: blank = newest, ``1``..``N`` = that recent entry, else as typed."""
-    answer = answer.strip().strip('"')
-    if not answer:
-        return recent[0] if recent else ""
-    if answer.isdigit() and 1 <= int(answer) <= len(recent):
-        return recent[int(answer) - 1]
-    return answer
+def _prune_positions(section):
+    section["positions"] = {
+        path: index for path, index in section["positions"].items()
+        if any(_same(path, recent) for recent in section["recent_sources"])
+    }
 
 
-def format_recent_sources(recent: list[str]) -> str:
-    """Numbered list for a prompt, newest first (empty string when there is no history)."""
-    return "\n".join(f"  {number}. {path}" for number, path in enumerate(recent, 1))
+def reading_position(user_data, source):
+    for path, index in _section(user_data)["positions"].items():
+        if _same(path, source) and isinstance(index, int) and index >= 0:
+            return index
+    return None
+
+
+def remember_position(user_data, source, index):
+    if index is None:
+        return
+    positions = _section(user_data)["positions"]
+    for path in list(positions):
+        if _same(path, source):
+            del positions[path]
+    positions[source] = index

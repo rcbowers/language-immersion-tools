@@ -47,16 +47,13 @@ from immersion_app.core.auto_mining import (
     render_context_neighbor_words,
     render_context_window,
 )
-from immersion_app.core.fallback_translator import FallbackTranslator  # noqa: F401  (re-exported)
+from immersion_app.core.fallback_translator import AutomaticBackend
 from immersion_app.core.language_config import (
     SUPPORTED_LANGUAGES,
-    get_google_language_code,
-    get_marian_language_code,
 )
 from immersion_app.integrations.translation_backends import (
     MarianMTTranslationBackend,
     OnlineTranslationBackend,
-    TranslationBackend,
 )
 from immersion_app.media.source_context import load_source_contexts
 from immersion_app.core.paths import AUTOMINE_RECENT_SOURCES_PATH, DATA_ROOT
@@ -586,6 +583,19 @@ def review_candidates(
             selected = (selected + 1) % len(candidates)
 
 
+def _fallback_notifier(print_fn=print):
+    """Say once that translations are going to Google Translate."""
+    told = False
+
+    def notify(backend: str) -> None:
+        nonlocal told
+        if backend == "online" and not told:
+            told = True
+            print_fn("Local MarianMT translation is unavailable; using Google Translate.")
+
+    return notify
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     configure_anki_from_user_settings(args.deck)
@@ -617,13 +627,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 1
 
-    translator = FallbackTranslator(
-        OnlineTranslationBackend(),
+    translator = AutomaticBackend(
         MarianMTTranslationBackend(),
-        online_source_code=get_google_language_code(args.source_lang),
-        online_target_code=get_google_language_code(args.target_lang),
-        offline_source_code=get_marian_language_code(args.source_lang),
-        offline_target_code=get_marian_language_code(args.target_lang),
+        OnlineTranslationBackend(),
+        args.source_lang,
+        args.target_lang,
+        _fallback_notifier(),
+        {},
     )
 
     approved = skipped = unmatched = 0

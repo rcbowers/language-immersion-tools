@@ -76,7 +76,6 @@ SETTING_SPECS: dict[str, tuple[str, str, object, str]] = {
     "tags": ("anki", "tags", _tags, "Space-separated tags added to every card"),
     "learning-language": ("preferences", "learning_language", _language, "Language you are learning"),
     "native-language": ("preferences", "native_language", _language, "Language translations are shown in"),
-    "translation-mode": ("preferences", "translation_mode", _choice("online", "offline"), "online or offline"),
     "prefetch": ("preferences", "prefetch_enabled", _bool, "Pre-translate pages in the background (on/off)"),
     "theme": ("preferences", "theme_mode", _theme, "Appearance theme id"),
 }
@@ -112,7 +111,7 @@ def read_settings(path: Path | None = None) -> dict:
     raw = _read_raw(path)
     defaults = default_user_data()
     prefs = {**defaults["preferences"], **(raw.get("preferences") if isinstance(raw.get("preferences"), dict) else {})}
-    keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "theme_mode")
+    keep = ("learning_language", "native_language", "prefetch_enabled", "theme_mode")
     return {
         "anki": AnkiSettings.from_dict(raw.get("anki")).to_dict(),
         "preferences": {name: prefs[name] for name in keep},
@@ -131,7 +130,7 @@ def update_settings(changes: dict[str, dict], path: Path | None = None) -> dict:
         payload["anki"] = AnkiSettings.from_dict(merged).to_dict()
     if isinstance(changes.get("preferences"), dict):
         prefs = payload.get("preferences") if isinstance(payload.get("preferences"), dict) else {}
-        payload["preferences"] = {**prefs, **changes["preferences"]}
+        payload["preferences"] = {**prefs, **changes["preferences"], "translation_mode": "auto"}
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_suffix(".tmp")
     temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")

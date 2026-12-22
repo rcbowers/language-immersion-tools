@@ -103,7 +103,7 @@ def test_apply_persists_every_section_and_calls_window_setters(env):
     assert anki.get_anki_settings().deck_name == "Mine"  # configure_anki called
     assert window._set_learning_language == [(("fr",), {})]
     assert window._set_native_language == [(("it",), {})]
-    assert len(window._toggle_translation_mode) == 1
+    assert window._toggle_translation_mode == []
     assert window._on_prefetch_toggled == [((False,), {})]
     assert window._set_appearance_mode == [(("dark",), {})]
     assert len(env.saved) == 1
@@ -177,7 +177,7 @@ def test_current_values_reflect_preferences_and_anki(env):
     values = controller.current_values()
     assert values["anki"]["deck_name"] == "D"
     assert values["learning_language"] == "ja"
-    assert values["translation_mode"] == "online" and values["prefetch_enabled"] is True and values["theme_mode"] == "light"
+    assert "translation_mode" not in values and values["prefetch_enabled"] is True and values["theme_mode"] == "light"
 
 
 # --- options loading -----------------------------------------------------

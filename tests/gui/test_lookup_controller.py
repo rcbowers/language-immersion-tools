@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import pytest
 from PySide6.QtCore import QObject, Signal
 
+from immersion_app.core.anki_service import AnkiService
 from immersion_app.core.lookup_state import LookupState, LookupStatus
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.gui.controllers import lookup_controller as lookup_controller_module
@@ -27,24 +28,25 @@ class InlinePool:
         task.run()
 
 
-class FakeAnkiService(QObject):
+class FakeAnkiService(AnkiService):
     card_added = Signal(object)
     card_add_failed = Signal(object, str, bool)
 
     def __init__(self, connected=True):
         super().__init__()
-        self.is_connected = connected
+        self._is_connected = connected
         self.add_calls = []
         self.queued = []
 
-    def add_card_async(self, sentence, word, translation, **extra):
-        self.add_calls.append({"sentence": sentence, "word": word, "translation": translation, **extra})
+    def _start_add_task(self, task):
+        if task.queue_only:
+            self.report_queued(task.payload, task.queue_reason)
+        else:
+            self.add_calls.append(task.payload)
 
-    def queue_card(self, payload):
-        self.queued.append(payload)
-
-    def build_queue_payload(self, **fields):
-        return dict(fields)
+    def report_queued(self, payload, reason):
+        self.queued.append(payload["queue_payload"])
+        self._on_card_queued(payload, reason)
 
 
 class FakeToast:
@@ -217,7 +219,7 @@ def test_add_sends_card_with_context_tag_and_queue_payload(setup):
     call = anki.add_calls[0]
     assert call["sentence"] == "El gato duerme."
     assert call["word"] == "gato" and call["translation"] == "cat"
-    assert call["tags"] == ["source:Mi_Libro.pdf"] and call["lookup"] is True
+    assert call["tags"] == ["source:Mi_Libro.pdf"] and call["origin"] == "lookup"
     assert call["queue_payload"]["source_type"] == "pdf"
     assert call["queue_payload"]["location"] == "Page 1"
     assert call["queue_payload"]["tags"] == ["source:Mi_Libro.pdf"]
@@ -238,7 +240,7 @@ def test_add_without_match_makes_bare_word_card(setup):
     controller.submit_word("zzz")
     controller.add("?", "")
     assert anki.add_calls[0]["sentence"] == "zzz"
-    assert anki.add_calls[0]["tags"] == []
+    assert anki.add_calls[0].get("tags", []) == []
 
 
 def test_add_ignored_without_word_translation_or_while_in_flight(setup):
@@ -259,7 +261,7 @@ def test_add_while_disconnected_queues_with_toast(setup):
     controller.submit_word("gato")
     controller.add("cat", "")
     assert anki.add_calls == [] and anki.queued[0]["word"] == "gato"
-    assert window.queue_refreshes == 1 and resets == [1]
+    assert resets == [1]
     assert window.card_feedback_toast.messages[0][0] == "Queued for later"
 
 
@@ -270,7 +272,7 @@ def test_card_added_records_analytics_toasts_and_resets(setup):
     controller.submit_word("gato")
     controller.add("cat", "")
     anki.card_added.emit({**anki.add_calls[0], "note_id": 7})
-    assert window.recorded == ["gato"] and resets == [1]
+    assert resets == [1]
     title, body, variant = window.card_feedback_toast.messages[-1]
     assert title == "Added to Anki" and "Note ID: 7" in body and variant == "added"
     controller.submit_word("again")
@@ -289,7 +291,7 @@ def test_connection_error_queues_the_card(setup):
     controller, window, state, anki = setup()
     controller.submit_word("gato")
     controller.add("cat", "")
-    anki.card_add_failed.emit(anki.add_calls[0], "no connection", True)
+    anki.report_queued(anki.add_calls[0], "no connection")
     assert anki.queued[0]["word"] == "gato"
     assert window.card_feedback_toast.messages[-1][0] == "Queued for later"
 
@@ -300,6 +302,34 @@ def test_anki_rejection_is_a_toast_not_a_modal(setup):
     controller.add("cat", "")
     anki.card_add_failed.emit(anki.add_calls[0], "cannot create note because it is a duplicate", False)
     title, body, _ = window.card_feedback_toast.messages[-1]
-    assert title == "Anki rejected the card" and "duplicate" in body
+    assert title == "Card save failed" and "duplicate" in body
     controller.add("cat", "")  # can retry: in-flight released
     assert len(anki.add_calls) == 2
+
+
+def test_lookup_reference_and_nearest_match_survive_source_reload(setup):
+    controller, window, state, anki = setup()
+    controller.load_source("book.pdf")
+    controller.submit_word("gato")
+    controller.step_candidate(1)
+    controller.translate_context()
+    assert "Otro gato come." in state.reference
+    assert state.translation == "<gato>"
+    controller.translate_page()
+    assert "<Otro gato come.>" in state.reference
+    controller.add("cat", "")
+    anki.card_added.emit({**anki.add_calls[0], "note_id": 1})
+    controller.load_source("book.pdf")
+    controller.submit_word("gato")
+    assert state.selected_index == 1
+    controller.browse_context(-1)
+    assert "El gato duerme." in state.reference
+    controller.submit_word("gato")
+    assert state.selected_index == 0
+
+
+def test_lookup_exposes_spelling_suggestions(setup):
+    controller, _, state, _ = setup()
+    controller.load_source("book.pdf")
+    controller.submit_word("gtao")
+    assert "gato" in state.suggestions

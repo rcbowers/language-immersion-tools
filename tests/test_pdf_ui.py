@@ -118,7 +118,8 @@ class WindowAnkiBindingTests(unittest.TestCase):
         window.is_anki_connected = False
         window.anki_status_label = SimpleNamespace(text=None, setText=lambda value: setattr(window.anki_status_label, "text", value))
         window.health_label = SimpleNamespace(text=None, setText=lambda value: setattr(window.health_label, "text", value))
-        window.translation_mode = "online"
+        window.translation_mode = "auto"
+        window.translation_service = SimpleNamespace(active_backend="online")
         window.pdf_status_bar = PDFStatusBar()
 
         UnifiedSentenceMinerWindow._on_anki_connection_changed(window, True)

@@ -195,7 +195,7 @@ class _FakeTensor:
 
 class _FakeTokenizer:
     @classmethod
-    def from_pretrained(cls, name):
+    def from_pretrained(cls, name, revision=None):
         if name in _FakeMarian.missing:
             raise OSError(f"{name} is not a valid model identifier")
         _FakeMarian.loaded.append(name)
@@ -211,7 +211,7 @@ class _FakeTokenizer:
 
 class _FakeModel:
     @classmethod
-    def from_pretrained(cls, name):
+    def from_pretrained(cls, name, revision=None):
         return cls()
 
     def to(self, device):
@@ -274,7 +274,7 @@ def test_marian_device_is_cpu_without_torch(monkeypatch):
 
 def test_marian_model_name(marian):
     assert marian._get_model_name("es", "en") == "Helsinki-NLP/opus-mt-es-en"
-    assert marian._get_model_name("jap", "en") == "Helsinki-NLP/opus-mt-jap-en"
+    assert marian._get_model_name("jap", "en") == "Helsinki-NLP/opus-mt-ja-en"
 
 
 def test_marian_translate_and_batch(marian):
@@ -351,11 +351,11 @@ def _install_fake_ct2(monkeypatch):
             self.device = device
 
         def translate_batch(self, batch, **kwargs):
-            assert kwargs["beam_size"] == 4
+            assert kwargs["beam_size"] == 8
             return [SimpleNamespace(hypotheses=[[tok.upper() for tok in toks if tok != "</s>"]]) for toks in batch]
 
     class TransformersConverter:
-        def __init__(self, model_name, copy_files):
+        def __init__(self, model_name, copy_files, revision=None):
             self.model_name = model_name
 
         def convert(self, output_dir, quantization, force):

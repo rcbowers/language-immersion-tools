@@ -14,7 +14,7 @@ def test_parse_setting_validates_and_normalizes():
     assert store.parse_setting("tags", "a, b  c") == ("anki", "tags", ["a", "b", "c"])
     assert store.parse_setting("learning-language", "FR") == ("preferences", "learning_language", "fr")
     assert store.parse_setting("prefetch", "off") == ("preferences", "prefetch_enabled", False)
-    assert store.parse_setting("translation-mode", "Offline")[2] == "offline"
+    assert "translation-mode" not in store.SETTING_SPECS
 
 
 @pytest.mark.parametrize(

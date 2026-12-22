@@ -6,6 +6,7 @@ import pytest
 
 from immersion_app.cli import analyze
 from immersion_app.cli import queue as queue_cli
+from immersion_app.core import anki_service
 
 
 # --- cli/queue.py --------------------------------------------------------
@@ -17,16 +18,16 @@ def cli(monkeypatch):
     monkeypatch.setattr(queue_cli, "setup_cli_logging", lambda: None)
     monkeypatch.setattr(queue_cli, "load_user_data", lambda: {"anki": {"deck_name": "CliDeck"}})
     monkeypatch.setattr(queue_cli, "test_anki_connection", lambda: state["connected"])
-    monkeypatch.setattr(queue_cli, "load_queue_entries", lambda: list(state["queue"]))
-    monkeypatch.setattr(queue_cli, "save_queue_entries", lambda entries: state.__setitem__("queue", list(entries)))
-    monkeypatch.setattr(queue_cli, "append_processed_log", lambda entries: state["log"].extend(entries))
+    monkeypatch.setattr(anki_service, "load_queue_entries", lambda: list(state["queue"]))
+    monkeypatch.setattr(anki_service, "save_queue_entries", lambda entries: state.__setitem__("queue", list(entries)))
+    monkeypatch.setattr(anki_service, "append_processed_log", lambda entries: state["log"].extend(entries))
 
     def add(sentence, word, translation):
         if word in state["fail_words"]:
             raise RuntimeError("AnkiConnect error: duplicate")
         state["added"].append((sentence, word, translation))
 
-    monkeypatch.setattr(queue_cli, "add_anki_card", add)
+    monkeypatch.setattr(anki_service, "add_anki_card", add)
     original = queue_cli.get_anki_settings()
     yield state
     queue_cli.configure_anki(original)

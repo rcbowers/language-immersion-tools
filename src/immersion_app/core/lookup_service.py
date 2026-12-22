@@ -6,11 +6,11 @@ run on a worker thread by the GUI controller or called directly by the CLI.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
-import re
 from typing import Callable, Iterable
 
+from immersion_app.core.mining_card import MiningCard, source_tag
 from immersion_app.core.auto_mining import (
     MiningCandidate,
     adjust_context_window,
@@ -53,17 +53,7 @@ class LookupResult:
         return bool(self.candidates)
 
 
-@dataclass
-class LookupCard:
-    """The payload for one card, ready for AnkiService."""
-
-    word: str
-    sentence: str
-    translation: str
-    source_name: str
-    source_type: str
-    location: str
-    tags: list[str] = field(default_factory=list)
+LookupCard = MiningCard
 
 
 def source_type_for(path: str) -> str:
@@ -80,12 +70,6 @@ def source_label_for(path: str) -> str:
     if is_url(text):
         return text
     return Path(text).name or text
-
-
-def source_tag(label: str) -> str:
-    """An Anki-safe ``source:<name>`` tag (tags cannot contain spaces)."""
-    cleaned = re.sub(r"\s+", "_", label.strip())
-    return f"source:{cleaned}" if cleaned else ""
 
 
 def normalize_word(word: str) -> str:
@@ -110,6 +94,12 @@ class LookupService:
         self._vocabulary: dict[str, VocabularyEntry] | None = None  # built on first typo check
         self._anchor: int | None = None  # context index the reader was last at
         self.source: SourceInfo | None = None
+
+    def for_source(self, path: str) -> LookupService:
+        """Load a fresh source independently of the current lookup."""
+        service = LookupService(self._translate, self._known_words, context_loader=self._context_loader)
+        service.load_source(path)
+        return service
 
     # ---- source -----------------------------------------------------------
     def load_source(self, path: str) -> SourceInfo:

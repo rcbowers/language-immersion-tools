@@ -62,6 +62,7 @@ class SelectionState(QObject):
         self.word = word
         self.sentence = sentence
         self.translation = translation
+        self.alternatives: list[str] = []
         self.pdf = pdf or PdfSelectionState()
         self.video = video or VideoSelectionState()
 
@@ -69,6 +70,7 @@ class SelectionState(QObject):
         self.word = word
         self.sentence = ""
         self.translation = ""
+        self.alternatives = []
         self.pdf.clear()
         self.video.clear()
         self.selection_changed.emit()
@@ -78,6 +80,7 @@ class SelectionState(QObject):
         self.word = word
         self.sentence = sentence
         self.translation = ""
+        self.alternatives = []
         self.pdf.selected_words = list(selected_words)
         self.pdf.highlight_bboxes = list(highlight_bboxes)
         self.video.clear()
@@ -88,6 +91,7 @@ class SelectionState(QObject):
         self.word = word
         self.sentence = sentence
         self.translation = ""
+        self.alternatives = []
         self.video.selected_indices = list(selected_indices)
         self.video.anchor = anchor
         self.pdf.clear()
@@ -104,6 +108,10 @@ class SelectionState(QObject):
         self.translation_changed.emit(translation)
         self.selection_changed.emit()
 
+    def set_alternatives(self, alternatives: list[str]):
+        self.alternatives = list(alternatives)
+        self.selection_changed.emit()
+
     def set_translation_error(self, error_message: str):
         self.set_translation(f"Translation error: {error_message}")
 
@@ -111,6 +119,7 @@ class SelectionState(QObject):
         self.word = ""
         self.sentence = ""
         self.translation = ""
+        self.alternatives = []
         self.pdf.clear()
         self.video.clear()
         self.cleared.emit()
