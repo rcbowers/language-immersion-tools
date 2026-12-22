@@ -373,4 +373,4 @@ def test_reopening_a_video_clears_the_source_so_the_position_is_restored(qtbot, 
     with pytest.raises(Stop):
         controller.load_video(str(video), restore_position_ms=5000)
 
-    assert window.media_player.sources == ["", str(video)]
+    assert window.media_player.sources == ["", video.as_posix()]
