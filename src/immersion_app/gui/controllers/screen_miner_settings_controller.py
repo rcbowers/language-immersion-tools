@@ -39,6 +39,7 @@ class ScreenMinerSettingsController(SettingsController):
         )
         dialog.start_anki_requested.connect(self.start_anki)
         dialog.accepted.connect(lambda: self.apply(dialog.values()))
+        dialog.apply_requested.connect(lambda: self._apply_open_dialog(dialog))
         dialog.finished.connect(lambda _result: self._forget(dialog))
         self._dialog = dialog
         self._load_options(dialog, dialog.connect_url())

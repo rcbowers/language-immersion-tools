@@ -7,6 +7,7 @@ from ...core.content_browser_manager import ContentBrowserManager
 from ...core.preview_generator import PreviewGenerator
 from .content_browser_item import ContentBrowserItem
 from ..theme import Theme
+from .touch_gestures import enable_touch_scrolling
 
 
 class FlowLayout(QLayout):
@@ -150,6 +151,7 @@ class ContentBrowserGrid(QWidget):
 
         # Create scroll area for grid
         self.scroll_area = QScrollArea()
+        enable_touch_scrolling(self.scroll_area)
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)

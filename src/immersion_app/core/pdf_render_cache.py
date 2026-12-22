@@ -12,7 +12,7 @@ DEFAULT_MAX_BYTES = 96 * 1024 * 1024
 
 
 class PdfRenderCache:
-    """LRU cache keyed by (path, page, zoom, dark), bounded by entry count and total bytes."""
+    """LRU cache keyed by (path, page, zoom, dark, paper colour), bounded by entry count and total bytes."""
 
     def __init__(self, max_entries: int = DEFAULT_MAX_ENTRIES, max_bytes: int = DEFAULT_MAX_BYTES):
         self.max_entries = max_entries
@@ -21,8 +21,8 @@ class PdfRenderCache:
         self._total_bytes = 0
 
     @staticmethod
-    def make_key(path: str, page_index: int, zoom_factor: float, dark: bool) -> tuple:
-        return (path, int(page_index), round(float(zoom_factor), 3), bool(dark))
+    def make_key(path: str, page_index: int, zoom_factor: float, dark: bool, paper: int | None = None) -> tuple:
+        return (path, int(page_index), round(float(zoom_factor), 3), bool(dark), paper)
 
     def __len__(self) -> int:
         return len(self._items)

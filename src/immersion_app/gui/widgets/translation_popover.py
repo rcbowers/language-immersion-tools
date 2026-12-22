@@ -1,13 +1,15 @@
 """Inline translation overlay widget."""
 
-from PySide6.QtCore import Qt, Signal, QRect
+from PySide6.QtCore import QPoint, QRect, Qt, Signal
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton
 
 from immersion_app.gui.theme import Theme
 
 
 class TranslationPopover(QWidget):
-    """Compact inline overlay anchored above a selected word or phrase."""
+    """Compact overlay beside the page (reading) or above the selected word (video)."""
+
+    GAP = 10  # space between the overlay and the word or page
 
     add_requested = Signal()
     edit_requested = Signal()
@@ -40,12 +42,14 @@ class TranslationPopover(QWidget):
         layout.addWidget(self.translation_label)
 
         self.add_button = QPushButton("+")
+        self.add_button.setToolTip("Add card to Anki (Ctrl+Enter)\nSave to queue instead: Ctrl+Shift+Enter")
         self.add_button.setFixedSize(26, 26)
         self.add_button.setStyleSheet(Theme.get_button_style("compact_accent"))
         self.add_button.clicked.connect(self.add_requested.emit)
         layout.addWidget(self.add_button)
 
         self.edit_button = QPushButton("Edit")
+        self.edit_button.setToolTip("Editing is not available yet")
         self.edit_button.setFixedHeight(26)
         self.edit_button.clicked.connect(self.edit_requested.emit)
         layout.addWidget(self.edit_button)
@@ -111,19 +115,36 @@ class TranslationPopover(QWidget):
         self.layout().activate()
         self.adjustSize()
 
-    def set_anchor_rect(self, rect: QRect):
-        """Store the anchor rect for later repositioning."""
-        self._anchor_rect = rect
+    def position_beside_page(self, word_rect: QRect, page_rect: QRect, bounds: QRect,
+                             avoid: QRect | None = None):
+        """Place the overlay in the margin on the word's side of the page, level with the word.
 
-    def reposition_from_stored_anchor(self):
-        """Reposition using stored anchor rect (for window resize)."""
-        if hasattr(self, '_anchor_rect') and not self._anchor_rect.isNull():
-            self.position_near_word(self._anchor_rect)
+        All rects are global. With too little margin it sits at the edge of ``bounds``, over the
+        page; if it would hide the word there, the other side and then above/below are used.
+        ``avoid`` is a floating panel on the right that must stay uncovered.
+        """
+        size = self.sizeHint()
+        page = page_rect.intersected(bounds)
+        last_x = bounds.x() + bounds.width() - size.width()
+        left_x = max(bounds.x(), page.x() - self.GAP - size.width())
+        right_x = min(last_x, page.x() + page.width() + self.GAP)
+        center = word_rect.center()
+        left_is_closer = center.x() - page.left() <= page.right() - center.x()
+        last_y = bounds.y() + bounds.height() - size.height()
+        y = max(bounds.y(), min(center.y() - size.height() // 2, last_y))
+        for x in (left_x, right_x) if left_is_closer else (right_x, left_x):
+            rect = QRect(QPoint(x, y), size)
+            if avoid is not None and rect.intersects(avoid):
+                rect.moveLeft(avoid.x() - self.GAP - size.width())
+            if not rect.intersects(word_rect):
+                self.setGeometry(rect)
+                return
+        self.position_near_word(word_rect)
 
     def position_near_word(self, word_rect_global: QRect):
         """Place the overlay above the given anchor rect in global screen coordinates."""
         overlay_size = self.sizeHint()
-        gap = 10
+        gap = self.GAP
 
         # Try to position above the word
         x = word_rect_global.left()

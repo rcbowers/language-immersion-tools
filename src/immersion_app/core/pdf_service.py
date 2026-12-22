@@ -64,12 +64,13 @@ class PdfRenderTask(QRunnable):
     """
 
     def __init__(self, service: "PDFService", page_index: int, zoom_factor: float, dark: bool,
-                 request_id: int, generation: int, tag, is_stale: Callable[[], bool]):
+                 request_id: int, generation: int, tag, is_stale: Callable[[], bool], paper: int | None = None):
         super().__init__()
         self.service = service
         self.page_index = page_index
         self.zoom_factor = zoom_factor
         self.dark = dark
+        self.paper = paper
         self.request_id = request_id
         self.generation = generation
         self.tag = tag
@@ -81,7 +82,7 @@ class PdfRenderTask(QRunnable):
             if self.is_stale():
                 safe_emit(self.signals.finished, self.request_id, self.generation, self.tag, None)
                 return
-            result = self.service.render_page(self.page_index, self.zoom_factor, self.dark)
+            result = self.service.render_page(self.page_index, self.zoom_factor, self.dark, self.paper)
         except Exception as exc:
             safe_emit(self.signals.failed, self.request_id, self.generation, self.tag, str(exc))
             return
@@ -213,9 +214,9 @@ class PDFService(QObject):
         return size
 
     def render_async(self, page_index: int, zoom_factor: float, dark: bool, request_id: int, generation: int,
-                     tag, is_stale: Callable[[], bool], priority: int = 0) -> PdfRenderTask:
+                     tag, is_stale: Callable[[], bool], priority: int = 0, paper: int | None = None) -> PdfRenderTask:
         """Queue a render; results arrive on the UI thread via ``page_rendered`` / ``page_render_failed``."""
-        task = PdfRenderTask(self, page_index, zoom_factor, dark, request_id, generation, tag, is_stale)
+        task = PdfRenderTask(self, page_index, zoom_factor, dark, request_id, generation, tag, is_stale, paper)
         # Connecting to QObject methods makes Qt queue the delivery onto the UI thread.
         task.signals.finished.connect(self._on_render_finished)
         task.signals.failed.connect(self._on_render_failed)
@@ -252,10 +253,12 @@ class PDFService(QObject):
         return 0 if self.doc is None else self.doc.page_count
 
     @perf_timed("pdf_service.render_page")
-    def render_page(self, page_index: int, zoom_factor: float, dark: bool = False) -> PdfRenderResult | None:
+    def render_page(self, page_index: int, zoom_factor: float, dark: bool = False,
+                    paper: int | None = None) -> PdfRenderResult | None:
         """Rasterize a page plus its word boxes. Pure page content: no selection/vocabulary highlights.
 
         Safe to call from a worker thread. ``dark`` inverts the page colours.
+        ``paper`` (0xRRGGBB) replaces the page's white (black once inverted); the text keeps its colour.
         """
         with self._doc_lock:
             if self.doc is None:
@@ -265,6 +268,8 @@ class PDFService(QObject):
             pix = page.get_pixmap(matrix=matrix, alpha=False)
             if dark:
                 pix.invert_irect()
+            if paper is not None:
+                pix.tint_with(paper if dark else 0x000000, 0xFFFFFF if dark else paper)
             words = page.get_text("words")
             page_count = self.doc.page_count
             rect = page.rect
@@ -311,6 +316,20 @@ class PDFService(QObject):
             if word[0] <= x_pdf <= word[2] and word[1] <= y_pdf <= word[3]:
                 return word
         return None
+
+    @staticmethod
+    def nearest_word(word_order: list[tuple], x_pdf: float, y_pdf: float, max_distance: float | None = None):
+        """The word closest to a point, preferring its line; None if farther than ``max_distance``."""
+        best, best_score = None, None
+        for word in word_order:
+            dx = max(word[0] - x_pdf, 0.0, x_pdf - word[2])
+            dy = max(word[1] - y_pdf, 0.0, y_pdf - word[3])
+            if max_distance is not None and max(dx, dy) > max_distance:
+                continue
+            score = dx + 3 * dy
+            if best_score is None or score < best_score:
+                best, best_score = word, score
+        return best
 
     def resolve_selected_words(self, hit_word: tuple, shift_pressed: bool, anchor_key: tuple | None, page_word_order: list[tuple], page_word_index: dict[tuple, int]):
         hit_key = self.word_key(hit_word)

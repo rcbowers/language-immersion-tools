@@ -57,6 +57,7 @@ class ShortcutPanel(QWidget):
         header_layout.addStretch()
 
         self.minimize_button = QPushButton("−")
+        self.minimize_button.setToolTip("Collapse or expand this panel")
         self.minimize_button.setFixedSize(24, 24)
         self.minimize_button.clicked.connect(self.toggle_minimized)
         header_layout.addWidget(self.minimize_button)
@@ -65,6 +66,7 @@ class ShortcutPanel(QWidget):
 
         # Completion checkbox
         self.completion_checkbox = QCheckBox("Mark page complete")
+        self.completion_checkbox.setToolTip("Marks this page and all earlier pages as complete")
         self.completion_checkbox.stateChanged.connect(self._on_checkbox_toggled)
         self.layout.addWidget(self.completion_checkbox)
 
@@ -76,18 +78,22 @@ class ShortcutPanel(QWidget):
 
         # Action buttons (vertical stack)
         self.quick_add_button = QPushButton("+ Quick add")
+        self.quick_add_button.setToolTip("Add the selected word to Anki (Ctrl+Enter or Ctrl+Space)")
         self.quick_add_button.clicked.connect(self.quick_add_requested.emit)
         self.layout.addWidget(self.quick_add_button)
 
         self.queue_button = QPushButton("≡ View queue")
+        self.queue_button.setToolTip("Cards saved for later\nSave the selected word to it: Ctrl+Shift+Enter")
         self.queue_button.clicked.connect(self.queue_requested.emit)
         self.layout.addWidget(self.queue_button)
 
         self.theme_button = QPushButton("◐ Toggle theme")
+        self.theme_button.setToolTip("Switch between light and dark")
         self.theme_button.clicked.connect(self.theme_toggle_requested.emit)
         self.layout.addWidget(self.theme_button)
 
         self.prefetch_button = QPushButton("⚡ Auto-translate: On")
+        self.prefetch_button.setToolTip("Pre-translate the words on each page in the background")
         self.prefetch_button.setCheckable(True)
         self.prefetch_button.setChecked(True)
         self.prefetch_button.clicked.connect(self._on_prefetch_toggled)

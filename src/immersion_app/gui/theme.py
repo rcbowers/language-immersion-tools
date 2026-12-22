@@ -268,7 +268,8 @@ class Theme:
     # Spacing
     COMMAND_BAR_HEIGHT = 44
     TRANSPORT_BAR_HEIGHT = 38
-    STATUS_BAR_HEIGHT = 28
+    STATUS_BAR_HEIGHT = 48
+    TOUCH_TARGET = 40  # smallest comfortable size for a finger
     CHAPTER_RAIL_WIDTH = 48
     POPOVER_WIDTH = 320
 
@@ -311,6 +312,12 @@ class Theme:
     @classmethod
     def is_dark(cls) -> bool:
         return AppearanceManager.normalize_mode(cls._mode).is_dark
+
+    @classmethod
+    def paper_rgb(cls, mode) -> int:
+        """Document page colour of a theme (0xRRGGBB): SURFACE, slightly lighter than the BG around it."""
+        theme = AppearanceManager.normalize_mode(mode)
+        return int(cls._PALETTES[theme.value]["SURFACE"].lstrip("#"), 16)
 
     @staticmethod
     def to_qcolor(color_string: str) -> QColor:

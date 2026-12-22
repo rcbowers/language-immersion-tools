@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.touch_gestures import enable_touch_scrolling
 
 
 def _format_duration(seconds: int) -> str:
@@ -165,6 +166,8 @@ class ActivityAnalyticsDialog(QDialog):
         root_layout.setSpacing(0)
 
         self.scroll_area = QScrollArea()
+
+        enable_touch_scrolling(self.scroll_area)
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         root_layout.addWidget(self.scroll_area)

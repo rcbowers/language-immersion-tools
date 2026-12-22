@@ -6,6 +6,7 @@ from PySide6.QtGui import QCursor, QPixmap, QContextMenuEvent
 from PySide6.QtWidgets import QMenu
 
 from ..theme import Theme
+from .touch_gestures import is_click
 
 
 class ContentBrowserItem(QWidget):
@@ -21,6 +22,7 @@ class ContentBrowserItem(QWidget):
 
     def __init__(self, content_data: dict):
         super().__init__()
+        self._press_pos = None
         self.content_data = content_data
         self.file_path = content_data.get("path", "")
         self.content_type = content_data.get("type", "")
@@ -136,8 +138,12 @@ class ContentBrowserItem(QWidget):
         """)
 
     def mousePressEvent(self, event):
-        """Handle mouse press."""
-        if event.button() == Qt.LeftButton:
+        """Remember the press; the item opens on release so a finger can scroll the list."""
+        self._press_pos = event.position() if event.button() == Qt.LeftButton else None
+
+    def mouseReleaseEvent(self, event):
+        press_pos, self._press_pos = self._press_pos, None
+        if is_click(self, press_pos, event):
             self.clicked.emit(self.file_path)
 
     def contextMenuEvent(self, event: QContextMenuEvent):

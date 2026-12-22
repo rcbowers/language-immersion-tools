@@ -7,7 +7,10 @@ need Anki (refresh lists, create deck), and returns the edited values from
 
 from __future__ import annotations
 
+from typing import Callable
+
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -26,6 +29,7 @@ from PySide6.QtWidgets import (
 from immersion_app import __version__
 from immersion_app.core.appearance_manager import available_themes
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.no_scroll_combo import NoScrollComboBox
 
 
 class SettingsDialog(QDialog):
@@ -33,13 +37,16 @@ class SettingsDialog(QDialog):
     create_deck_requested = Signal(str, str)  # (connect_url, deck_name)
     open_data_folder_requested = Signal()
     start_anki_requested = Signal()
+    apply_requested = Signal()  # save the values but keep the dialog open
 
     def __init__(self, parent: QWidget | None = None, *, languages: list[tuple[str, str]], data_folder: str):
         """``languages``: list of (code, label) pairs."""
         super().__init__(parent)
         self.setWindowTitle("Settings")
         self.setMinimumWidth(Theme.SETTINGS_DIALOG_WIDTH)
-        self.setStyleSheet(Theme.get_dialog_style())
+        self._styled: list[tuple[QWidget, Callable[[], str]]] = []
+        self._anki_status_state = "muted"
+        self._style(self, Theme.get_dialog_style)
         self._fields_by_note_type: dict[str, list[str]] = {}
         self._languages = languages
 
@@ -51,18 +58,32 @@ class SettingsDialog(QDialog):
         layout.addWidget(self._build_language_group())
         layout.addWidget(self._build_general_group(data_folder))
 
-        self.button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        self.button_box.button(QDialogButtonBox.StandardButton.Save).setStyleSheet(Theme.get_button_style("primary"))
-        self.button_box.button(QDialogButtonBox.StandardButton.Cancel).setStyleSheet(Theme.get_button_style("secondary"))
+        buttons = QDialogButtonBox.StandardButton
+        self.button_box = QDialogButtonBox(buttons.Save | buttons.Apply | buttons.Cancel)
+        for button in self.button_box.buttons():
+            button.setIcon(QIcon())  # some desktops add an icon to standard buttons
+        self._style(self.button_box.button(buttons.Save), lambda: Theme.get_button_style("primary"))
+        for kind in (buttons.Apply, buttons.Cancel):
+            self._style(self.button_box.button(kind), lambda: Theme.get_button_style("secondary"))
+        self.button_box.button(buttons.Apply).clicked.connect(self.apply_requested.emit)
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
         layout.addWidget(self.button_box)
 
     # ---- construction -------------------------------------------------
+    def _style(self, widget: QWidget, get_style: Callable[[], str]) -> None:
+        """Style a widget now and again on every :meth:`refresh_theme`."""
+        self._styled.append((widget, get_style))
+        widget.setStyleSheet(get_style())
+
+    def refresh_theme(self) -> None:
+        for widget, get_style in self._styled:
+            widget.setStyleSheet(get_style())
+
     def _combo(self, editable: bool = False) -> QComboBox:
-        combo = QComboBox()
+        combo = NoScrollComboBox()
         combo.setEditable(editable)
-        combo.setStyleSheet(Theme.get_combo_style())
+        self._style(combo, Theme.get_combo_style)
         combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         return combo
 
@@ -76,17 +97,17 @@ class SettingsDialog(QDialog):
             "Keep Anki open while you mine."
         )
         intro.setWordWrap(True)
-        intro.setStyleSheet(Theme.get_label_style("caption"))
+        self._style(intro, lambda: Theme.get_label_style("caption"))
         form.addRow(intro)
 
         url_row = QHBoxLayout()
         self.url_edit = QLineEdit()
-        self.url_edit.setStyleSheet(Theme.get_input_style())
+        self._style(self.url_edit, Theme.get_input_style)
         self.refresh_button = QPushButton("Load from Anki")
-        self.refresh_button.setStyleSheet(Theme.get_button_style("secondary"))
+        self._style(self.refresh_button, lambda: Theme.get_button_style("secondary"))
         self.refresh_button.clicked.connect(lambda: self.refresh_anki_requested.emit(self.connect_url()))
         self.start_anki_button = QPushButton("Start Anki")
-        self.start_anki_button.setStyleSheet(Theme.get_button_style("ghost"))
+        self._style(self.start_anki_button, lambda: Theme.get_button_style("ghost"))
         self.start_anki_button.clicked.connect(self.start_anki_requested.emit)
         url_row.addWidget(self.url_edit, 1)
         url_row.addWidget(self.refresh_button)
@@ -96,7 +117,7 @@ class SettingsDialog(QDialog):
         deck_row = QHBoxLayout()
         self.deck_combo = self._combo(editable=True)
         self.create_deck_button = QPushButton("Create deck")
-        self.create_deck_button.setStyleSheet(Theme.get_button_style("secondary"))
+        self._style(self.create_deck_button, lambda: Theme.get_button_style("secondary"))
         self.create_deck_button.clicked.connect(
             lambda: self.create_deck_requested.emit(self.connect_url(), self.deck_combo.currentText().strip())
         )
@@ -114,13 +135,13 @@ class SettingsDialog(QDialog):
         form.addRow("Translation field", self.translation_field_combo)
 
         self.tags_edit = QLineEdit()
-        self.tags_edit.setStyleSheet(Theme.get_input_style())
+        self._style(self.tags_edit, Theme.get_input_style)
         self.tags_edit.setPlaceholderText("space-separated, e.g. sentence-mining language-immersion-tools")
         form.addRow("Tags", self.tags_edit)
 
         self.anki_status_label = QLabel("")
         self.anki_status_label.setWordWrap(True)
-        self.anki_status_label.setStyleSheet(Theme.get_status_text_style("muted"))
+        self._style(self.anki_status_label, lambda: Theme.get_status_text_style(self._anki_status_state))
         form.addRow(self.anki_status_label)
         return group
 
@@ -144,7 +165,7 @@ class SettingsDialog(QDialog):
 
         translation_label = QLabel("Automatic · MarianMT first, Google Translate fallback")
         translation_label.setWordWrap(True)
-        translation_label.setStyleSheet(Theme.get_label_style("body"))
+        self._style(translation_label, lambda: Theme.get_label_style("body"))
         form.addRow("Translation", translation_label)
 
         self.prefetch_checkbox = QCheckBox("Pre-translate words on each page in the background")
@@ -157,18 +178,18 @@ class SettingsDialog(QDialog):
 
         data_row = QHBoxLayout()
         self.data_folder_label = QLabel(data_folder)
-        self.data_folder_label.setStyleSheet(Theme.get_label_style("caption"))
+        self._style(self.data_folder_label, lambda: Theme.get_label_style("caption"))
         self.data_folder_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.data_folder_label.setWordWrap(True)
-        open_button = QPushButton("Open")
-        open_button.setStyleSheet(Theme.get_button_style("secondary"))
+        open_button = QPushButton("Open data folder")
+        self._style(open_button, lambda: Theme.get_button_style("secondary"))
         open_button.clicked.connect(self.open_data_folder_requested.emit)
         data_row.addWidget(self.data_folder_label, 1)
         data_row.addWidget(open_button)
         form.addRow("Data folder", data_row)
 
         version_label = QLabel(__version__)
-        version_label.setStyleSheet(Theme.get_label_style("caption"))
+        self._style(version_label, lambda: Theme.get_label_style("caption"))
         form.addRow("Version", version_label)
         return group
 
@@ -196,6 +217,7 @@ class SettingsDialog(QDialog):
     def set_anki_status(self, message: str, state: str = "muted") -> None:
         """``state``: "ok", "warning", "error" or "muted"."""
         self.anki_status_label.setText(message)
+        self._anki_status_state = state
         self.anki_status_label.setStyleSheet(Theme.get_status_text_style(state))
 
     def set_anki_busy(self, busy: bool) -> None:

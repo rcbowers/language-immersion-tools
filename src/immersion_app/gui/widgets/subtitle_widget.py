@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QPainter, QTextCharFormat, QTextLayout, QTextO
 from PySide6.QtWidgets import QLabel
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.touch_gestures import TouchGestures
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +72,12 @@ class ClickableSubtitleLabel(QLabel):
         self._minimum_subtitle_point_size = 7.0
         self._layout_total_height = 0.0
         self._fitted_point_size = 0.0
+        self._drag_range: tuple[int, int] | None = None  # (first word, word under the finger)
+        touch = TouchGestures(self)
+        touch.tapped.connect(lambda point: self.click_at(point, Qt.KeyboardModifier.NoModifier))
+        touch.selection_started.connect(self._begin_drag_selection)
+        touch.selection_moved.connect(self._extend_drag_selection)
+        touch.selection_finished.connect(self._finish_drag_selection)
 
         self.setContentsMargins(10, 10, 10, 10)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -86,6 +93,7 @@ class ClickableSubtitleLabel(QLabel):
         self._raw_text = subtitle.text if subtitle else ""
         self._words = list(subtitle.words) if subtitle else []
         self._highlighted_indices = set()
+        self._drag_range = None
         self._invalidate_layout()
         self._notify_layout_updated()
 
@@ -115,7 +123,13 @@ class ClickableSubtitleLabel(QLabel):
             super().mousePressEvent(event)
             return
 
-        click_point = event.position()
+        self.click_at(event.position(), event.modifiers())
+        super().mousePressEvent(event)
+
+    def click_at(self, click_point, modifiers):
+        """Select the word at a point (mouse click or finger tap)."""
+        if not self._words:
+            return
         word_info = self._word_at_position(click_point)
         self.debug_clicked.emit(
             {
@@ -127,10 +141,42 @@ class ClickableSubtitleLabel(QLabel):
         )
         if word_info:
             word, index = word_info
-            self.clicked.emit(word, index, event.modifiers())
+            self.clicked.emit(word, index, modifiers)
         else:
-            self.background_clicked.emit(event.modifiers())
-        super().mousePressEvent(event)
+            self.background_clicked.emit(modifiers)
+
+    def _begin_drag_selection(self, point):
+        self._drag_range = None
+        self._extend_drag_selection(point)
+
+    def _extend_drag_selection(self, point):
+        """Highlight from the first word to the one nearest the finger."""
+        index = self._nearest_word_index(point)
+        if index is None:
+            return
+        start = self._drag_range[0] if self._drag_range else index
+        self._drag_range = (start, index)
+        self.highlight_word_range(start, index)
+
+    def _finish_drag_selection(self):
+        drag_range, self._drag_range = self._drag_range, None
+        if drag_range is None:
+            return  # the subtitle changed under the finger
+        start, end = drag_range
+        self.clicked.emit(self._words[start].word, start, Qt.KeyboardModifier.NoModifier)
+        if end != start:
+            self.clicked.emit(self._words[end].word, end, Qt.KeyboardModifier.ShiftModifier)
+
+    def _nearest_word_index(self, point):
+        self._ensure_layout()
+        best, best_score = None, None
+        for index, rects in enumerate(self._word_rects):
+            for rect in rects:
+                dx = max(rect.left() - point.x(), 0.0, point.x() - rect.right())
+                dy = max(rect.top() - point.y(), 0.0, point.y() - rect.bottom())
+                if best_score is None or dx + 3 * dy < best_score:
+                    best, best_score = index, dx + 3 * dy
+        return best
 
     def resizeEvent(self, event):
         self._invalidate_layout(update_widget=False)

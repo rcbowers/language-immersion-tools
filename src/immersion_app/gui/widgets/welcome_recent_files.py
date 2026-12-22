@@ -6,6 +6,7 @@ from PySide6.QtGui import QCursor
 
 from ...core.recent_files import get_recent_files, format_time_ago, format_position_metadata
 from ..theme import Theme
+from .touch_gestures import enable_touch_scrolling, is_click
 
 
 class WelcomeRecentFileItem(QWidget):
@@ -14,6 +15,7 @@ class WelcomeRecentFileItem(QWidget):
 
     def __init__(self, file_data: dict):
         super().__init__()
+        self._press_pos = None
         self.file_data = file_data
         self.file_path = file_data.get("path", "")
         self.file_type = file_data.get("type", "")
@@ -55,8 +57,12 @@ class WelcomeRecentFileItem(QWidget):
         self.refresh_theme()
 
     def mousePressEvent(self, event):
-        """Handle mouse press."""
-        if event.button() == Qt.LeftButton:
+        """Remember the press; the item opens on release so a finger can scroll the list."""
+        self._press_pos = event.position() if event.button() == Qt.LeftButton else None
+
+    def mouseReleaseEvent(self, event):
+        press_pos, self._press_pos = self._press_pos, None
+        if is_click(self, press_pos, event):
             self.clicked.emit(self.file_path, self.file_type)
 
     def refresh_theme(self):
@@ -105,6 +111,7 @@ class WelcomeRecentFilesList(QWidget):
 
         # Create scroll area for list
         self.scroll_area = QScrollArea()
+        enable_touch_scrolling(self.scroll_area)
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)

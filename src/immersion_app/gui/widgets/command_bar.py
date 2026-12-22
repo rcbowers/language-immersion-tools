@@ -119,7 +119,8 @@ class CommandBar(QWidget):
         layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
         # Left: Recent files button
-        self.recent_button = QPushButton("Recent")
+        self.recent_button = QPushButton("Recent ▾")
+        self.recent_button.setToolTip("Recently opened files")
         self.recent_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.recent_button.setFixedHeight(28)
         self.recent_button.clicked.connect(self._show_recent_files_menu)
@@ -127,6 +128,7 @@ class CommandBar(QWidget):
 
         # Open button (always visible)
         self.open_button = QPushButton("Open...")
+        self.open_button.setToolTip("Open a PDF, EPUB or video (Ctrl+O)")
         self.open_button.setFixedHeight(28)
         self.open_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.open_button.clicked.connect(self.open_requested.emit)
@@ -152,12 +154,14 @@ class CommandBar(QWidget):
 
         # Page navigation: [<] [current] [>]
         self.page_prev_button = QPushButton("<")
+        self.page_prev_button.setToolTip("Previous page (←)")
         self.page_prev_button.setFixedSize(28, 28)
         self.page_prev_button.setStyleSheet(Theme.get_button_style("ghost"))
         self.page_prev_button.clicked.connect(self.previous_page_requested.emit)
         self.page_prev_button.setVisible(False)
 
         self.page_current_input = QLineEdit()
+        self.page_current_input.setToolTip("Type a page number and press Enter")
         self.page_current_input.setFixedWidth(44)
         self.page_current_input.setFixedHeight(28)
         self.page_current_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -180,6 +184,7 @@ class CommandBar(QWidget):
         self.page_current_input.setVisible(False)
 
         self.page_next_button = QPushButton(">")
+        self.page_next_button.setToolTip("Next page (→)")
         self.page_next_button.setFixedSize(28, 28)
         self.page_next_button.setStyleSheet(Theme.get_button_style("ghost"))
         self.page_next_button.clicked.connect(self.next_page_requested.emit)
@@ -203,6 +208,7 @@ class CommandBar(QWidget):
         layout.addWidget(self.stats_chip)
 
         self.analytics_button = QPushButton("Activity")
+        self.analytics_button.setToolTip("Study time and vocabulary statistics")
         self.analytics_button.setFixedHeight(28)
         self.analytics_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.analytics_button.clicked.connect(self.analytics_requested.emit)

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox, QFormLayout, QGroupBox, QLineEdit, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFormLayout, QGroupBox, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.touch_gestures import enable_touch_scrolling
 from immersion_app.gui.widgets.settings_dialog import SettingsDialog
 
 
@@ -17,9 +18,9 @@ class ScreenMinerSettingsDialog(SettingsDialog):
         group = QGroupBox("Screen Miner")
         form = QFormLayout(group)
         self.hotkey_edit = QLineEdit()
-        self.hotkey_edit.setStyleSheet(Theme.get_input_style())
+        self._style(self.hotkey_edit, Theme.get_input_style)
         form.addRow("Lasso hotkey", self.hotkey_edit)
-        self.scheme_combo = QComboBox()
+        self.scheme_combo = self._combo()
         self.scheme_combo.addItem("App theme", False)
         self.scheme_combo.addItem("Invisible", True)
         self.scheme_combo.setToolTip(
@@ -37,13 +38,14 @@ class ScreenMinerSettingsDialog(SettingsDialog):
         while outer.count() > 1:
             inner.addWidget(outer.takeAt(0).widget())
         scroll = QScrollArea()
+        enable_touch_scrolling(scroll)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setWidget(body)
         # Both would otherwise paint the platform's light background over dark themes.
         body.setAutoFillBackground(False)
         scroll.viewport().setAutoFillBackground(False)
-        scroll.setStyleSheet("QScrollArea { background: transparent; }" + Theme.get_scrollbar_style())
+        self._style(scroll, lambda: "QScrollArea { background: transparent; }" + Theme.get_scrollbar_style())
         outer.insertWidget(0, scroll, 1)
         if self.screen() is not None:
             self.resize(self.width(), int(self.screen().availableGeometry().height() * 0.85))

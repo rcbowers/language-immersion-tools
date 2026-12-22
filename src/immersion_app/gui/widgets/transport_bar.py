@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QLabel,
     QComboBox,
+    QMenu,
     QSizePolicy,
 )
 
@@ -32,6 +33,8 @@ class TransportBar(QWidget):
     slider_pressed = Signal()
     slider_released = Signal()
     slider_moved = Signal(int)
+    load_subtitles_requested = Signal()
+    generate_subtitles_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -49,6 +52,7 @@ class TransportBar(QWidget):
 
         # Play/Pause button (primary action)
         self.play_pause_button = QPushButton("▶")
+        self.play_pause_button.setToolTip("Play or pause (Space)")
         self.play_pause_button.setFixedSize(32, 32)
         self.play_pause_button.setStyleSheet(f"""
             QPushButton {{
@@ -71,6 +75,7 @@ class TransportBar(QWidget):
 
         # Replay button (jump to subtitle start)
         self.replay_button = QPushButton("↻")
+        self.replay_button.setToolTip("Replay the current subtitle")
         self.replay_button.setFixedSize(28, 28)
         self.replay_button.setStyleSheet(f"""
             QPushButton {{
@@ -134,6 +139,7 @@ class TransportBar(QWidget):
 
         # Speed control
         self.speed_combo = QComboBox()
+        self.speed_combo.setToolTip("Playback speed")
         self.speed_combo.addItems(["0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"])
         self.speed_combo.setCurrentText("1x")
         self.speed_combo.setFixedWidth(70)
@@ -179,6 +185,7 @@ class TransportBar(QWidget):
 
         # CC toggle (for future dual-language feature)
         self.cc_button = QPushButton("CC")
+        self.cc_button.setToolTip("Subtitle toggle (not available yet)")
         self.cc_button.setFixedSize(32, 24)
         self.cc_button.setCheckable(True)
         self.cc_button.setChecked(True)
@@ -202,8 +209,17 @@ class TransportBar(QWidget):
         """)
         layout.addWidget(self.cc_button)
 
+        self.subtitles_button = QPushButton("Subtitles ▾")
+        self.subtitles_button.setToolTip("Load a subtitle file (Ctrl+L) or generate subtitles")
+        self.subtitles_button.clicked.connect(self._show_subtitles_menu)
+        self.subtitles_menu = QMenu(self)
+        self.subtitles_menu.addAction("Load subtitles…\tCtrl+L", self.load_subtitles_requested.emit)
+        self.subtitles_menu.addAction("Generate subtitles…", self.generate_subtitles_requested.emit)
+        layout.addWidget(self.subtitles_button)
+
         # Volume slider
         self.volume_slider = QSlider(Qt.Orientation.Horizontal)
+        self.volume_slider.setToolTip("Volume")
         self.volume_slider.setRange(0, 100)
         self.volume_slider.setValue(100)
         self.volume_slider.setFixedWidth(80)
@@ -227,6 +243,12 @@ class TransportBar(QWidget):
         """)
         layout.addWidget(self.volume_slider)
         self.refresh_theme()
+
+    def _show_subtitles_menu(self):
+        """Open the menu above the button: the bar sits at the bottom of the window."""
+        corner = self.subtitles_button.mapToGlobal(self.subtitles_button.rect().topLeft())
+        corner.setY(corner.y() - self.subtitles_menu.sizeHint().height())
+        self.subtitles_menu.popup(corner)
 
     def _on_speed_changed(self, text):
         """Parse speed text and emit signal."""
@@ -388,6 +410,23 @@ class TransportBar(QWidget):
                 background-color: rgba(255, 255, 255, 0.2);
             }}
         """)
+        self.subtitles_button.setFixedHeight(int(24 * s))
+        self.subtitles_button.setStyleSheet(f"""
+            QPushButton {{
+                background-color: rgba(255, 255, 255, 0.1);
+                color: white;
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                border-radius: 4px;
+                padding: 0 8px;
+                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                font-size: {int(11 * s)}px;
+                font-weight: {Theme.FONT_WEIGHT_MEDIUM};
+            }}
+            QPushButton:hover {{
+                background-color: rgba(255, 255, 255, 0.2);
+            }}
+        """)
+        self.subtitles_menu.setStyleSheet(Theme.get_menu_style())
         # Usage tracking indicator gets its own style
         is_active = self.usage_tracking_label.text() == "●"
         self.usage_tracking_label.setStyleSheet(self._get_usage_tracking_style(is_active))

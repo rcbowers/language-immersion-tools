@@ -5,6 +5,9 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Touch screens: drag to scroll with momentum, tap a word to translate it, double-tap and drag to highlight a phrase (translated when you let go), and pinch to zoom. Subtitles support the tap and the double-tap-drag; lists and dialogs scroll with a finger. The zoom and fit-width buttons are bigger.
+- Settings: an *Apply* button saves without closing the window.
+- Tooltips, with keyboard shortcuts, on the main buttons.
 - Screen Miner: an **Invisible** window color scheme (*Settings → Window colors*). The window is transparent and frameless and shows only the original and translated lines, in outlined white text, or "Waiting for text to translate" before there is a line. Mouse over it to get the controls back; drag it to move it.
 - Unified launcher with four immersion choices: local video, external video (Screen Miner), PDF/EPUB reading, and external text (Lookup Mode).
 - Lookup Mode includes nearest-match selection, spelling suggestions, background word and reference translation, sentence browsing and page translation.
@@ -17,6 +20,11 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- Reading mode: the page uses a slightly lighter shade of the theme's background instead of plain white or black.
+- Reading mode: the translation popover sits beside the page, on the side nearer the word, and follows the word while scrolling.
+- The *Settings* button opens the settings window directly. *Load subtitles* and *Generate subtitles* moved to a *Subtitles* button on the video control bar.
+- Scrolling over a dropdown in Settings no longer changes it, and the Save/Cancel buttons no longer show icons.
+- Recent and library items open when the mouse button is released, so a finger can scroll the lists.
 - All immersion modes share automatic offline-first translation with Google Translate fallback, a common card model, Anki submission and queue processing. The app starts on the launcher and resumes media from recent files or the library.
 - The manual online/offline translation switch is gone from the app and the settings CLI; existing installations move to the automatic policy.
 - `auto_miner.py` now uses the same offline-first translator as the app (it used to try Google Translate first).

@@ -104,10 +104,16 @@ class SettingsController(QObject):
         dialog.open_data_folder_requested.connect(self.window._open_data_folder)
         dialog.start_anki_requested.connect(self.window._start_anki)
         dialog.accepted.connect(lambda: self.apply(dialog.values()))
+        dialog.apply_requested.connect(lambda: self._apply_open_dialog(dialog))
         dialog.finished.connect(lambda _result: self._forget(dialog))
         self._dialog = dialog
         self._load_options(dialog, dialog.connect_url())
         dialog.open()
+
+    def _apply_open_dialog(self, dialog: SettingsDialog) -> None:
+        """Apply button: save, keep the dialog open and show it in the (possibly new) theme."""
+        self.apply(dialog.values())
+        dialog.refresh_theme()
 
     def _forget(self, dialog: SettingsDialog) -> None:
         if self._dialog is dialog:

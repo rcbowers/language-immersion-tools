@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QTimer, Qt
+from PySide6.QtCore import QPointF, QRect, QTimer, Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QMessageBox
 
@@ -15,6 +15,9 @@ from immersion_app.gui.theme import Theme
 
 
 SLOW_RENDER_STATUS_DELAY_MS = 150
+MIN_ZOOM = 0.5
+MAX_ZOOM = 4.0
+TAP_SNAP_PX = 16  # a finger tap this close to a word still selects it
 
 
 class PDFController:
@@ -38,6 +41,9 @@ class PDFController:
         self._request_id = 0
         self._inflight: set = set()
         self.render_pending = False
+        self._zoom_anchor: tuple | None = None  # (page, zoom, pdf point, viewport point) after a pinch
+        self._drag_word: tuple | None = None
+        self._drag_text = ""
         self._word_geometry: list[tuple[QRect, str]] = []
         if hasattr(pdf_service, "page_rendered"):
             pdf_service.page_rendered.connect(self._on_page_rendered)
@@ -109,9 +115,14 @@ class PDFController:
     def _is_dark(self) -> bool:
         return bool(getattr(self.window.appearance_manager.current_mode, "is_dark", False))
 
-    def _cache_key(self, page_index: int, dark: bool | None = None):
+    def _colors(self) -> tuple[bool, int]:
+        """(dark, paper colour) of the active theme."""
+        return self._is_dark(), Theme.paper_rgb(self.window.appearance_manager.current_mode)
+
+    def _cache_key(self, page_index: int):
+        dark, paper = self._colors()
         return PdfRenderCache.make_key(
-            self.current_pdf_path, page_index, self.zoom_factor, self._is_dark() if dark is None else dark
+            self.current_pdf_path, page_index, self.zoom_factor, dark, paper
         )
 
     @perf_timed("pdf_controller.render_current_page")
@@ -131,17 +142,18 @@ class PDFController:
         self._request_id += 1
         request_id = self._request_id
         generation = self._generation
-        dark = self._is_dark()
+        dark, paper = self._colors()
         zoom = self.zoom_factor
         page_index = self.current_page_index
-        tag = self._cache_key(page_index, dark)
+        tag = self._cache_key(page_index)
         self.render_pending = True
         self._inflight.add(tag)
 
         def is_stale() -> bool:
             return generation != self._generation or request_id != self._request_id
 
-        self.pdf_service.render_async(page_index, zoom, dark, request_id, generation, tag, is_stale, priority=1)
+        self.pdf_service.render_async(page_index, zoom, dark, request_id, generation, tag, is_stale, priority=1,
+                                      paper=paper)
         # Keep the previous page on screen; only tell the user if the render is actually slow.
         QTimer.singleShot(SLOW_RENDER_STATUS_DELAY_MS, lambda: self._notify_if_still_rendering(request_id))
 
@@ -152,21 +164,22 @@ class PDFController:
     def _prefetch_neighbors(self):
         """Warm the cache with the pages the reader is most likely to open next."""
         page_count = self.pdf_service.page_count()
-        dark = self._is_dark()
+        dark, paper = colors = self._colors()
         zoom = self.zoom_factor
         generation = self._generation
         for page_index in (self.current_page_index + 1, self.current_page_index - 1):
             if not 0 <= page_index < page_count:
                 continue
-            tag = self._cache_key(page_index, dark)
+            tag = self._cache_key(page_index)
             if tag in self._cache or tag in self._inflight:
                 continue
             self._inflight.add(tag)
 
-            def is_stale(zoom=zoom, dark=dark, generation=generation) -> bool:
-                return generation != self._generation or zoom != self.zoom_factor or dark != self._is_dark()
+            def is_stale(zoom=zoom, colors=colors, generation=generation) -> bool:
+                return generation != self._generation or zoom != self.zoom_factor or colors != self._colors()
 
-            self.pdf_service.render_async(page_index, zoom, dark, -1, generation, tag, is_stale, priority=0)
+            self.pdf_service.render_async(page_index, zoom, dark, -1, generation, tag, is_stale, priority=0,
+                                          paper=paper)
 
     def _on_page_rendered(self, request_id, generation, tag, result):
         self._inflight.discard(tag)
@@ -233,6 +246,7 @@ class PDFController:
             pixmap = QPixmap.fromImage(image)  # copies, so ``result.samples`` may stay cached
             self.window.pdf_label.setPixmap(pixmap)
             self.window.pdf_label.resize(pixmap.size())
+            self._restore_zoom_anchor()
             self.page_words = result.words
             self.page_word_order = result.word_order
             self.page_line_words = result.line_map
@@ -274,9 +288,15 @@ class PDFController:
             self.page_word_order,
             self.page_word_index,
         )
+        translation_text = self._select_words(selected_words, anchor_key)
+        if translation_text:
+            self.mining_controller.request_translation(translation_text)
+
+    def _select_words(self, selected_words: list[tuple], anchor_key) -> str:
+        """Make ``selected_words`` the selection; returns the text to translate ("" if there is no word)."""
         cleaned_words = [self.window._clean_word(selected[4]) for selected in selected_words if self.window._clean_word(selected[4])]
         if not cleaned_words:
-            return
+            return ""
         display_word = " ".join(cleaned_words)
         # For phrases, join raw PDF tokens (which retain attached punctuation like "Bueno,")
         # so the translation model receives properly punctuated input.
@@ -293,7 +313,44 @@ class PDFController:
         )
         self.window.current_source_location = f"Page {self.current_page_index + 1}"
         self.refresh_highlights()
-        self.mining_controller.request_translation(translation_text)
+        return translation_text
+
+    # ------------------------------------------------------------------ touch
+
+    def tap_at(self, point):
+        """A finger tap: like a click, but a near miss still hits the word."""
+        x_pdf, y_pdf = point.x() / self.zoom_factor, point.y() / self.zoom_factor
+        word = self.pdf_service.word_at_point(self.page_word_order, x_pdf, y_pdf) or self.pdf_service.nearest_word(
+            self.page_word_order, x_pdf, y_pdf, max_distance=TAP_SNAP_PX / self.zoom_factor
+        )
+        if word is not None:
+            point = QPointF((word[0] + word[2]) / 2 * self.zoom_factor, (word[1] + word[3]) / 2 * self.zoom_factor)
+        self.click_at(point, Qt.KeyboardModifier.NoModifier)
+
+    def begin_drag_selection(self, point):
+        self.mining_controller.cancel_translation()
+        self._drag_text = ""
+        self._drag_word = None
+        self.selection.pdf.anchor_key = None
+        self.extend_drag_selection(point)
+
+    def extend_drag_selection(self, point):
+        """Select from the first word to the one nearest the finger. Translates nothing yet."""
+        word = self.pdf_service.nearest_word(
+            self.page_word_order, point.x() / self.zoom_factor, point.y() / self.zoom_factor
+        )
+        if word is None or word == self._drag_word:
+            return
+        self._drag_word = word
+        selected_words, anchor_key = self.pdf_service.resolve_selected_words(
+            word, True, self.selection.pdf.anchor_key, self.page_word_order, self.page_word_index
+        )
+        self._drag_text = self._select_words(selected_words, anchor_key) or self._drag_text
+
+    def finish_drag_selection(self):
+        text, self._drag_text, self._drag_word = self._drag_text, "", None
+        if text and self.selection.pdf.selected_words:
+            self.mining_controller.request_translation(text)
 
     def click_outside_page(self):
         """A click on the blank area around the page drops the selection, like a blank spot on the page."""
@@ -375,14 +432,42 @@ class PDFController:
             )
         self.window._persist_session()
 
+    def set_zoom(self, factor: float, anchor=None):
+        """Zoom to ``factor``. ``anchor`` is a point on the page label that should stay where it is on screen."""
+        if self.pdf_service.doc is None:
+            return
+        factor = max(MIN_ZOOM, min(MAX_ZOOM, factor))
+        if abs(factor - self.zoom_factor) < 0.01:
+            self.window.pdf_status_bar.set_zoom_level(self.zoom_factor)
+            return
+        if anchor is not None:
+            label = self.window.pdf_label
+            on_screen = label.mapTo(self.window.scroll_area.viewport(), anchor.toPoint())
+            self._zoom_anchor = (self.current_page_index, factor, anchor / self.zoom_factor, on_screen)
+        self.zoom_factor = factor
+        self.render_current_page()
+
+    def preview_zoom(self, scale: float):
+        """Show the percentage a running pinch would give; the page is rendered once, at the end."""
+        self.window.pdf_status_bar.set_zoom_level(max(MIN_ZOOM, min(MAX_ZOOM, self.zoom_factor * scale)))
+
+    def _restore_zoom_anchor(self):
+        anchor, self._zoom_anchor = self._zoom_anchor, None
+        if anchor is None or anchor[:2] != (self.current_page_index, self.zoom_factor):
+            return
+        _page, zoom, pdf_point, on_screen = anchor
+        area = self.window.scroll_area
+        area.horizontalScrollBar().setValue(round(pdf_point.x() * zoom - on_screen.x()))
+        area.verticalScrollBar().setValue(round(pdf_point.y() * zoom - on_screen.y()))
+
     def zoom_in(self):
         if self.pdf_service.doc is not None:
-            self.zoom_factor = min(4.0, self.zoom_factor + 0.25)
+            self.zoom_factor = min(MAX_ZOOM, self.zoom_factor + 0.25)
             self.render_current_page()
 
     def zoom_out(self):
         if self.pdf_service.doc is not None:
-            self.zoom_factor = max(0.5, self.zoom_factor - 0.25)
+            self.zoom_factor = max(MIN_ZOOM, self.zoom_factor - 0.25)
             self.render_current_page()
 
     def reset_zoom(self):
@@ -396,7 +481,7 @@ class PDFController:
         page_width, _page_height = self.pdf_service.page_size(self.current_page_index)
         reading_column = self.window.scroll_area.parent()
         available = max(200, reading_column.width() - 72)
-        self.zoom_factor = max(0.5, min(4.0, (available / page_width) - 0.25))
+        self.zoom_factor = max(MIN_ZOOM, min(MAX_ZOOM, (available / page_width) - 0.25))
         self.render_current_page()
 
     def selection_anchor_rect(self):

@@ -67,24 +67,18 @@ class TestContentBrowserItem(unittest.TestCase):
         widget.deleteLater()
 
     def test_clicked_signal(self):
-        """Widget emits clicked signal on mouse press."""
+        """Widget emits clicked when a left press is released in place, not when it was dragged."""
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+
         signals_captured = []
         self.widget.clicked.connect(signals_captured.append)
+        left = Qt.MouseButton.LeftButton
+        QTest.mousePress(self.widget, left, pos=QPoint(10, 10))
+        QTest.mouseRelease(self.widget, left, pos=QPoint(10, 60))
+        self.assertEqual(signals_captured, [])
 
-        # Simulate left click
-        from PySide6.QtGui import QMouseEvent
-        from PySide6.QtCore import QPointF
-
-        event = QMouseEvent(
-            QMouseEvent.Type.MouseButtonPress,
-            QPointF(10, 10),
-            QPointF(10, 10),
-            Qt.MouseButton.LeftButton,
-            Qt.MouseButton.LeftButton,
-            Qt.KeyboardModifier.NoModifier
-        )
-        self.widget.mousePressEvent(event)
-
+        QTest.mouseClick(self.widget, left, pos=QPoint(10, 10))
         self.assertEqual(len(signals_captured), 1)
         self.assertEqual(signals_captured[0], "C:\\test\\book.pdf")
 

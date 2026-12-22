@@ -10,7 +10,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-from PySide6.QtCore import QEvent, QObject, QRect, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
-    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -81,6 +80,7 @@ from immersion_app.gui.widgets.queue_dialog import QueueDialog as QueueDialogWid
 from immersion_app.gui.widgets.subtitle_widget import ClickableSubtitleLabel
 from immersion_app.gui.widgets.command_bar import CommandBar
 from immersion_app.gui.widgets.translation_popover import TranslationPopover
+from immersion_app.gui.widgets.touch_gestures import TouchGestures, TouchScroller, enable_touch_scrolling
 from immersion_app.gui.widgets.find_bar import FindBar
 from immersion_app.gui.controllers.find_controller import FindController
 from immersion_app.gui.widgets.pdf_status_bar import PDFStatusBar
@@ -153,6 +153,7 @@ class _StartupOverlay(QWidget):
 
 
 class UnifiedSentenceMinerWindow(QMainWindow):
+    _popover_active = False  # stays True while the popover is only scrolled out of view
     SUPPORTED_CONTENT_FILTER = "Content Files (*.pdf *.epub *.mp4 *.mkv *.avi *.mov *.webm)"
 
     def __init__(self):
@@ -352,7 +353,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.command_bar.open_requested.connect(self._open_content_dialog)
         self.command_bar.close_requested.connect(self._close_current_file)
         self.command_bar.analytics_requested.connect(self._show_activity_analytics)
-        self.command_bar.settings_requested.connect(self._show_settings_dialog)
+        self.command_bar.settings_requested.connect(self._open_settings)
         self.command_bar.previous_page_requested.connect(self._prev_page)
         self.command_bar.next_page_requested.connect(self._next_page)
         self.command_bar.page_jump_requested.connect(self._jump_to_page)
@@ -585,8 +586,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def _reposition_overlays(self):
         """Reposition all floating overlays based on current window geometry."""
         self._position_card_feedback_toast()
-        if self.translation_popover.isVisible():
-            self.translation_popover.reposition_from_stored_anchor()
+        self._place_popover()
         if hasattr(self, 'shortcut_panel') and self.shortcut_panel.isVisible():
             self.shortcut_panel.position_on_parent()
 
@@ -820,33 +820,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self._initial_layout_pending = False
             self._reposition_overlays()
 
-    def _show_settings_dialog(self):
-        """Settings button: open Settings, plus mode-specific quick actions."""
-        menu = QMenu(self)
-        menu.setStyleSheet(Theme.get_menu_style())
-        current_mode = self.mode_manager.current_mode
-
-        menu.addAction("Settings…", self._open_settings)
-        menu.addAction("Open data folder", self._open_data_folder)
-        menu.addSeparator()
-        menu.addAction(self._sc_open)
-        if current_mode == WorkspaceMode.VIDEO:
-            menu.addAction(self._sc_load_subs)
-            menu.addAction("Generate subtitles", self._generate_subtitles_interactive)
-        menu.addSeparator()
-        menu.addAction(self._sc_add_now)
-        menu.addAction(self._sc_add_queue)
-        if current_mode == WorkspaceMode.PDF:
-            menu.addSeparator()
-            menu.addAction(self._sc_zoom_in)
-            menu.addAction(self._sc_zoom_out)
-            menu.addAction(self._sc_fit_width)
-
-        button_pos = self.command_bar.settings_button.mapToGlobal(
-            self.command_bar.settings_button.rect().bottomLeft()
-        )
-        menu.exec(button_pos)
-
     def _open_settings(self):
         self.settings_controller.show_dialog()
 
@@ -978,6 +951,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
         # Scroll rather than squash when the window is short.
         scroll = QScrollArea()
+        enable_touch_scrolling(scroll)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1062,6 +1036,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             }}
             {Theme.get_scrollbar_style()}
         """)
+        self._wire_pdf_touch()
+        for scroll_bar in (self.scroll_area.verticalScrollBar(), self.scroll_area.horizontalScrollBar()):
+            scroll_bar.valueChanged.connect(lambda _value: self._place_popover())
         self.find_bar = FindBar()
         column_layout.addWidget(self.find_bar)
         column_layout.addWidget(self.scroll_area, stretch=1)
@@ -1083,6 +1060,29 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         page_layout.addWidget(self.pdf_status_bar)
 
         return page
+
+    def _wire_pdf_touch(self):
+        """Finger input on the page and the blank margins around it."""
+        scroller = TouchScroller(self.scroll_area)
+        page = TouchGestures(self.pdf_label, stop_motion=scroller.stop)
+        margins = TouchGestures(self.scroll_area.viewport(), stop_motion=scroller.stop)
+        for gestures in (page, margins):
+            scroller.attach(gestures)
+            gestures.pinch_moved.connect(lambda scale: self.pdf_controller.preview_zoom(scale))
+            gestures.pinch_finished.connect(self._on_pdf_pinch_finished)
+        page.tapped.connect(self._on_pdf_tap)
+        page.selection_started.connect(lambda point: self.pdf_controller.begin_drag_selection(point))
+        page.selection_moved.connect(lambda point: self.pdf_controller.extend_drag_selection(point))
+        page.selection_finished.connect(lambda: self.pdf_controller.finish_drag_selection())
+        margins.tapped.connect(lambda _point: self.pdf_controller.click_outside_page())
+
+    def _on_pdf_tap(self, point):
+        self.scroll_area.setFocus()  # take the keyboard back from the find box
+        self.pdf_controller.tap_at(point)
+
+    def _on_pdf_pinch_finished(self, scale: float, center):
+        controller = self.pdf_controller
+        controller.set_zoom(controller.zoom_factor * scale, anchor=self.pdf_label.mapFromGlobal(center))
 
     def _build_video_page(self):
         """Build video page with full-bleed layout and overlay subtitles."""
@@ -1135,6 +1135,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.transport_bar.slider_released.connect(self._on_slider_released)
         self.transport_bar.slider_moved.connect(self._on_slider_moved)
         self.transport_bar.speed_changed.connect(self._on_speed_changed)
+        self.transport_bar.load_subtitles_requested.connect(self._open_subtitle_dialog)
+        self.transport_bar.generate_subtitles_requested.connect(self._generate_subtitles_interactive)
         self.transport_bar.volume_slider.valueChanged.connect(self._on_volume_changed)
         layout.addWidget(self.transport_bar, stretch=0)
 
@@ -1376,7 +1378,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         return False
 
     def _show_translation_popover(self):
-        """Show the inline translation overlay above the selected span."""
+        """Show the translation overlay for the selected span."""
         if not self.selection.translation or self.selection.translation.startswith("Translation error:"):
             return
 
@@ -1392,19 +1394,34 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             ],
         )
 
-        anchor_rect = self._current_selection_anchor_rect()
-        if anchor_rect.isNull():
+        if self._current_selection_anchor_rect().isNull():
             self._close_popover()
             return
+        self._popover_active = True
+        self._place_popover()
 
-        # Convert anchor rect from main window coordinates to global screen coordinates
-        anchor_rect_global = QRect(
-            self.mapToGlobal(anchor_rect.topLeft()),
-            anchor_rect.size()
-        )
-
-        self.translation_popover.set_anchor_rect(anchor_rect_global)
-        self.translation_popover.position_near_word(anchor_rect_global)
+    def _place_popover(self):
+        """Position the popover for the current layout; hide it while its word is scrolled out of view."""
+        if not self._popover_active:
+            return
+        anchor = self._current_selection_anchor_rect()
+        if anchor.isNull():
+            self._close_popover()
+            return
+        word_rect = QRect(self.mapToGlobal(anchor.topLeft()), anchor.size())
+        if self.mode_manager.current_mode == WorkspaceMode.PDF:
+            viewport = self.scroll_area.viewport()
+            bounds = QRect(viewport.mapToGlobal(QPoint(0, 0)), viewport.size())
+            if not bounds.intersects(word_rect):
+                self.translation_popover.hide()
+                return
+            page = QRect(self.pdf_label.mapToGlobal(QPoint(0, 0)), self.pdf_label.size())
+            self.translation_popover.position_beside_page(
+                word_rect, page, bounds,
+                avoid=self.shortcut_panel.geometry() if self.shortcut_panel.isVisible() else None,
+            )
+        else:
+            self.translation_popover.position_near_word(word_rect)
         self.translation_popover.show_animated()
 
     def _on_alternative_chosen(self, translation: str):
@@ -1430,6 +1447,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _close_popover(self):
         """Close the translation popover if visible."""
+        self._popover_active = False
         if self.translation_popover.isVisible():
             self.translation_popover.close()
 

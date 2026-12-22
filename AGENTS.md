@@ -160,6 +160,14 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Screen Miner uses `ScreenWorkspaceController` for the floating window and hotkey lifecycle, `ScreenMinerController` for capture/mining, `screen_miner_service.py` for context and card building, `screen_miner_state.py`, `screen_miner_settings.py`, `tokenizer.py` and `integrations/ocr_backends.py`. Only hotkey, geometry and the invisible color scheme have their own settings file.
 - Worker signals connect to methods of long-lived QObjects. The offline queue has short write locks and a separate batch processing lock, so cards appended during processing are preserved.
 
+### Reading mode: page colour, popover and touch
+
+- Pages are tinted with `Theme.paper_rgb(mode)` (the palette's `SURFACE`). Core gets it as a plain `paper` int, and it is part of the render cache key.
+- `TranslationPopover.position_beside_page()` places the popover in reading mode; video uses `position_near_word()`. `main_window._place_popover()` recomputes it on scroll and resize.
+- `gui/widgets/touch_gestures.py` handles all finger input: `TouchGestures` (tap, scroll, double-tap-drag, pinch) for widgets with words, `enable_touch_scrolling()` for ordinary scroll areas. Clickable items inside a scroll area must act on release (`is_click()`).
+- Tests send real touch events with `tests/gui/touch_helpers.py`.
+- Form dropdowns use `NoScrollComboBox`; style `SettingsDialog` widgets through `_style()` so *Apply* can restyle them.
+
 ### Settings CLI
 
 - `immersion_settings.py` (root) is the CLI twin of the Settings dialog; `core/settings_store.py` (no GUI) holds the key specs, validation and an atomic read-modify-write of only `anki` and `preferences` in the shared user-data file. When you add a setting to the dialog, add it to `SETTING_SPECS` too.

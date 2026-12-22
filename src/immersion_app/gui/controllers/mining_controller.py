@@ -84,6 +84,10 @@ class MiningController(QObject):
         self.selection.set_manual_word(text)
         self.request_translation(text)
 
+    def cancel_translation(self):
+        """Drop a pending translation; its late result is ignored."""
+        self._invalidate_translation()
+
     def _invalidate_translation(self):
         self.current_request_id = 0
         self._pending_translation_text = ""

@@ -147,32 +147,32 @@ class PDFStatusBar(QWidget):
         """)
         self.zoom_label.setCursor(Qt.CursorShape.PointingHandCursor)
         self.zoom_label.mousePressEvent = lambda e: self.reset_zoom_clicked.emit()
-        self.zoom_label.setToolTip("Click to reset zoom to 100%")
+        self.zoom_label.setToolTip("Click to reset zoom to 200%")
         zoom_layout.addWidget(self.zoom_label)
 
         zoom_out_btn = QPushButton("-")
-        zoom_out_btn.setFixedSize(24, 24)
+        zoom_out_btn.setFixedSize(Theme.TOUCH_TARGET, Theme.TOUCH_TARGET)
         zoom_out_btn.setStyleSheet(self._get_zoom_button_style())
         zoom_out_btn.setToolTip("Zoom out (Ctrl+-)")
         zoom_out_btn.clicked.connect(self.zoom_out_clicked.emit)
         zoom_layout.addWidget(zoom_out_btn)
 
         zoom_in_btn = QPushButton("+")
-        zoom_in_btn.setFixedSize(24, 24)
+        zoom_in_btn.setFixedSize(Theme.TOUCH_TARGET, Theme.TOUCH_TARGET)
         zoom_in_btn.setStyleSheet(self._get_zoom_button_style())
         zoom_in_btn.setToolTip("Zoom in (Ctrl++)")
         zoom_in_btn.clicked.connect(self.zoom_in_clicked.emit)
         zoom_layout.addWidget(zoom_in_btn)
 
         fit_width_btn = QPushButton("⤢")
-        fit_width_btn.setFixedSize(24, 24)
+        fit_width_btn.setFixedSize(Theme.TOUCH_TARGET, Theme.TOUCH_TARGET)
         fit_width_btn.setStyleSheet(f"""
             QPushButton {{
                 background-color: transparent;
                 color: {Theme.TEXT_SOFT};
                 border: none;
-                border-radius: 12px;
-                font-size: 14px;
+                border-radius: 8px;
+                font-size: 22px;
             }}
             QPushButton:hover {{
                 background-color: {Theme.SURFACE_ALT};
@@ -242,8 +242,8 @@ class PDFStatusBar(QWidget):
                 background-color: transparent;
                 color: {Theme.TEXT_SOFT};
                 border: none;
-                border-radius: 12px;
-                font-size: 16px;
+                border-radius: 8px;
+                font-size: 24px;
                 font-weight: {Theme.FONT_WEIGHT_BOLD};
             }}
             QPushButton:hover {{
@@ -309,8 +309,8 @@ class PDFStatusBar(QWidget):
                 background-color: transparent;
                 color: {Theme.TEXT_SOFT};
                 border: none;
-                border-radius: 12px;
-                font-size: 14px;
+                border-radius: 8px;
+                font-size: 22px;
             }}
             QPushButton:hover {{
                 background-color: {Theme.SURFACE_ALT};
