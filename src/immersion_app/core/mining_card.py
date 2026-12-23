@@ -60,3 +60,9 @@ class SentenceCounter:
             count = self._counts.get(sentence, 0) + 1
             self._counts[sentence] = count
         return sentence if count == 1 else f"{sentence} ({count})"
+
+    def release(self, sentence: str) -> None:
+        """Give back a number taken for a card that was not added."""
+        with self._lock:
+            if self._counts.get(sentence, 0) > 0:
+                self._counts[sentence] -= 1

@@ -260,7 +260,8 @@ def test_add_while_disconnected_queues_with_toast(setup):
     controller.load_source("book.pdf")
     controller.submit_word("gato")
     controller.add("cat", "")
-    assert anki.add_calls == [] and anki.queued[0]["word"] == "gato"
+    anki.report_queued(anki.add_calls[0], "Failed to connect to AnkiConnect")
+    assert anki.queued[0]["word"] == "gato"
     assert resets == [1]
     assert window.card_feedback_toast.messages[0][0] == "Queued for later"
 

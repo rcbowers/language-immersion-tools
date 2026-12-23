@@ -87,6 +87,10 @@ class AnkiAddTask(QRunnable):
                 self.payload["connection_lost"] = True
                 self._queue(str(exc))
                 return
+            # The last status check said Anki was not ready: keep the card unless it is a duplicate.
+            if self.payload.get("unverified") and "duplicate" not in str(exc).lower():
+                self._queue(str(exc))
+                return
             # AnkiConnect errors (e.g. duplicate note) are RuntimeErrors and must reach the UI.
             safe_emit(self.signals.failed, dict(self.payload), str(exc), isinstance(exc, ConnectionError))
             return
@@ -220,20 +224,24 @@ class AnkiService(QObject):
                           tags or [], word_span).queue_payload()
 
     def submit_card_async(self, card: MiningCard, *, origin: str, queue_only: bool = False):
-        """Validate and submit an immutable snapshot, saving offline on connection failure."""
+        """Validate and submit an immutable snapshot, saving offline on connection failure.
+
+        The add is attempted even if the last status check failed, since Anki may
+        have finished starting since then.
+        """
         if not card.usable:
             return False
         queue_payload = card.queue_payload()
-        connected = self.is_connected
-        queue_reason = "" if queue_only else "AnkiConnect is not available"
         payload = {
             **queue_payload,
-            "sentence": queue_payload["sentence"] if queue_only or not connected else self._sentence_counter(queue_payload["sentence"]),
+            "sentence": queue_payload["sentence"] if queue_only else self._sentence_counter(queue_payload["sentence"]),
             "origin": origin,
             "submission": True,
             "queue_payload": queue_payload,
+            "counted": not queue_only,
+            "unverified": not queue_only and not self.is_connected,
         }
-        task = AnkiAddTask(payload, queue_only=queue_only or not connected, queue_reason=queue_reason)
+        task = AnkiAddTask(payload, queue_only=queue_only)
         self._start_add_task(task)
         return True
 
@@ -255,12 +263,17 @@ class AnkiService(QObject):
         if payload.get("connection_lost"):
             self._is_connected = False
             self.connection_changed.emit(False)
+        if payload.get("counted"):
+            # Never reached Anki, so queue processing should number it afresh.
+            self._sentence_counter.release(payload["queue_payload"]["sentence"])
         self.queue_entry_added.emit(payload["queue_payload"])
         self.card_queued.emit(payload, reason)
         self._finish_add()
 
     def _on_add_finished(self, result: dict):
         self.card_added.emit(result)
+        if result.get("unverified") and not self.is_connected:
+            self.refresh_connection()  # Anki is up after all: update status and vocabulary
         self._finish_add()
 
     def _on_add_failed(self, payload: dict, message: str, is_connection_error: bool):

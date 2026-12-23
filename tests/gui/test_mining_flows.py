@@ -144,6 +144,7 @@ def test_click_word_shows_translation_and_adds_card_to_anki(flow):
 
 def test_anki_down_queues_the_card_instead_of_losing_it(flow):
     flow.anki._is_connected = False
+    flow.state["anki_error"] = ConnectionError("Anki closed")
     _select(flow, "hola")
     flow.controller.add_now()
     flow.anki_pool.run_all()
@@ -209,6 +210,7 @@ def test_cached_word_translates_instantly_second_time(flow):
 
 def test_queue_then_process_when_anki_returns(flow):
     flow.anki._is_connected = False
+    flow.state["anki_error"] = ConnectionError("Anki closed")
     for word in ("hola", "adios"):
         _select(flow, word)
         flow.controller.add_now()
@@ -229,11 +231,13 @@ def test_queue_then_process_when_anki_returns(flow):
 
 def test_partial_queue_failure_keeps_only_failed_entries(flow):
     flow.anki._is_connected = False
+    flow.state["anki_error"] = ConnectionError("Anki closed")
     for word in ("hola", "adios"):
         _select(flow, word)
         flow.controller.add_now()
         flow.anki_pool.run_all()
     flow.anki._is_connected = True
+    flow.state["anki_error"] = None
 
     original = anki_service_module.add_anki_card
 

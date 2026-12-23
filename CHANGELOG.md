@@ -33,6 +33,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Offline translation (MarianMT) runs through CTranslate2 when it is installed: about 4x faster per translation on CPU (a word ~0.03 s, a sentence ~0.25 s) and the model loads in about a second instead of 25-30 s, because torch and transformers are no longer imported. Each language pair is converted to int8 once on first use (about a minute, cached in the data folder under `models/ctranslate2`). int8 can word a short phrase slightly differently from the original model. Without `ctranslate2`, or if the conversion fails, the transformers/torch path is used as before.
 
 ### Fixed
+- Opening Anki late (or the app checking before Anki had finished loading) no longer leaves cards going to the offline queue. Each new card now tries AnkiConnect, and a successful add marks Anki as connected again.
 - The invisible Screen Miner no longer leaves a thin lavender line along its bottom edge on scaled displays.
 - Screen Miner (Linux): the window no longer stops staying on top after switching the window color scheme.
 

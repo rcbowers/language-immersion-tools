@@ -145,11 +145,12 @@ def test_add_now_queues_when_anki_disconnected(setup):
 
     controller.add_now()
 
-    assert anki.add_calls == []
+    assert len(anki.add_calls) == 1  # tried even though the last check failed
+    anki.report_queued(anki.add_calls[0], "Failed to connect to AnkiConnect")
     assert len(anki.queued) == 1
     assert anki.queued[0]["word"] == "hola"
     assert window.feedback[-1]["title"] == "Queued for later"
-    assert window.feedback[-1]["reason"] == "AnkiConnect is not available"
+    assert window.feedback[-1]["reason"] == "Failed to connect to AnkiConnect"
 
 
 def test_add_now_queues_when_connection_drops_during_add(setup):

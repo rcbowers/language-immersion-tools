@@ -163,6 +163,45 @@ def test_add_card_now_emits_and_returns_note_id(service, monkeypatch):
     assert added.calls[0][0] == {"sentence": "s", "word": "w", "translation": "t", "note_id": 11}
 
 
+def _submit_while_marked_down(service, pool, monkeypatch, add):
+    from immersion_app.core.mining_card import MiningCard
+
+    monkeypatch.setattr(svc, "add_anki_card", add)
+    service.submit_card_async(MiningCard("a", "Same.", "t"), origin="screen")
+    pool.run_all()
+
+
+def test_card_is_sent_when_anki_came_up_after_the_last_check(service, pool, queue_io, monkeypatch):
+    added = _Recorder(service.card_added)
+    refreshes = _Recorder(service.status_check_started)
+    _submit_while_marked_down(service, pool, monkeypatch, lambda *a, **k: 7)
+    assert added.calls[0][0]["note_id"] == 7
+    assert not queue_io["queue"]
+    assert len(refreshes.calls) == 1  # status and vocabulary get re-read
+
+
+@pytest.mark.parametrize("error", [ConnectionError("refused"), RuntimeError("deck was not found")])
+def test_card_is_kept_when_anki_is_still_not_ready(service, pool, queue_io, monkeypatch, error):
+    def add(*a, **k):
+        raise error
+
+    queued = _Recorder(service.card_queued)
+    _submit_while_marked_down(service, pool, monkeypatch, add)
+    assert queue_io["queue"][0]["sentence"] == "Same."
+    assert queued.calls[0][1] == str(error)
+    # The unsent attempt does not use up a sentence number.
+    assert service._sentence_counter("Same.") == "Same."
+
+
+def test_duplicate_is_reported_not_queued_when_marked_down(service, pool, queue_io, monkeypatch):
+    def add(*a, **k):
+        raise RuntimeError("AnkiConnect error: cannot create note because it is a duplicate")
+
+    failed = _Recorder(service.card_add_failed)
+    _submit_while_marked_down(service, pool, monkeypatch, add)
+    assert failed.calls and not queue_io["queue"]
+
+
 # --- QueueProcessTask ----------------------------------------------------
 
 
