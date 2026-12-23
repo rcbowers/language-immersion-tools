@@ -166,6 +166,8 @@ class VideoController:
         self.mining_controller.request_translation(translation_text)
 
     def on_position_changed(self, position: int):
+        # A paused video in the background must not overwrite another mode's source location.
+        in_foreground = self.window.mode_manager.current_mode == WorkspaceMode.VIDEO
         now = _time.perf_counter()
         is_playing = (
             self.window.media_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
@@ -185,8 +187,9 @@ class VideoController:
             self.window.transport_bar.set_position(position)
         duration = self.window.media_player.duration()
         self.window.transport_bar.set_time(position, duration)
-        self.window.current_source_location = self.window._fmt_ms(position)
-        if hasattr(self.window, "usage_tracker"):
+        if in_foreground:
+            self.window.current_source_location = self.window._fmt_ms(position)
+        if in_foreground and hasattr(self.window, "usage_tracker"):
             self.window.usage_tracker.set_video_position_ms(position)
             if self.window.media_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
                 now = datetime.now()
@@ -220,6 +223,11 @@ class VideoController:
     def replay_subtitle(self):
         if self.current_subtitle:
             self.window.media_player.setPosition(self.current_subtitle.start_ms)
+
+    def pause(self):
+        player = self.window.media_player
+        if player is not None and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            player.pause()
 
     def toggle_play_pause(self):
         if self.window.media_player.playbackState() == self.window.media_player.PlaybackState.PlayingState:

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.mode_switch_button import ModeSwitchButton
 
 
 class TitleWidget(QWidget):
@@ -103,6 +104,7 @@ class CommandBar(QWidget):
     previous_page_requested = Signal()
     next_page_requested = Signal()
     page_jump_requested = Signal(int)  # 1-based page number
+    mode_requested = Signal(object)  # WorkspaceMode
     recent_file_selected = Signal(str, str)  # (file_path, file_type)
 
     def __init__(self, user_data: dict, parent=None):
@@ -118,7 +120,13 @@ class CommandBar(QWidget):
         layout.setSpacing(12)
         layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
-        # Left: Recent files button
+        # Left: mode switcher (always visible)
+        self.mode_button = ModeSwitchButton()
+        self.mode_button.setFixedHeight(28)
+        self.mode_button.mode_requested.connect(self.mode_requested)
+        layout.addWidget(self.mode_button)
+
+        # Recent files button
         self.recent_button = QPushButton("Recent ▾")
         self.recent_button.setToolTip("Recently opened files")
         self.recent_button.setStyleSheet(Theme.get_button_style("secondary"))
@@ -228,6 +236,7 @@ class CommandBar(QWidget):
         Theme.apply_command_bar_style(self)
         self.title_widget.refresh_theme()
         self.stats_chip.refresh_theme()
+        self.mode_button.refresh_theme()
         self.translation_label.setStyleSheet(Theme.get_label_style("caption"))
         self.recent_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.open_button.setStyleSheet(Theme.get_button_style("secondary"))
@@ -267,6 +276,10 @@ class CommandBar(QWidget):
     def set_file_loaded(self, loaded: bool):
         """Show or hide the close button based on whether a file is loaded."""
         self.close_button.setVisible(loaded)
+
+    def set_current_mode(self, mode):
+        """Mark the active mode in the mode menu."""
+        self.mode_button.set_current_mode(mode)
 
     def set_welcome_mode(self, welcome: bool):
         """On the welcome screen the page itself offers Open and Recent, so hide the duplicates."""

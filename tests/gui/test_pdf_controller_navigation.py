@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor
 
 from epub_fixtures import make_epub
 
+from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.appearance_manager import AppearanceMode
 from immersion_app.core.pdf_service import PDFService
 from immersion_app.core.selection_state import SelectionState
@@ -79,7 +80,7 @@ def _make_window(dark=False):
         persists=0,
         _labels=labels,
     )
-    window.mode_manager.current_mode = None
+    window.mode_manager.current_mode = WorkspaceMode.PDF
     window._clean_word = lambda text: text.strip(".,¿?¡!:").lower()
     window._iter_unique_clean_words = lambda values: list(dict.fromkeys(v for v in (window._clean_word(x) for x in values) if v))
     window._update_source_summary = lambda: None

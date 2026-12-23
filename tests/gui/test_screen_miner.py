@@ -255,7 +255,7 @@ def test_invisible_scheme_shows_only_the_lines_until_hovered(app_parts, qtbot):
     state.set_translation("Hello")
     state.set_status("Added", "ok")
     lines = (window.ruby_line, window.translation_label)
-    chrome = (window.lasso_button, window.back_button, window.top_separator, window.status_label)
+    chrome = (window.lasso_button, window.mode_button, window.top_separator, window.status_label)
     positions = [w.pos() for w in lines]
 
     window.set_invisible(True)

@@ -20,7 +20,9 @@ from PySide6.QtWidgets import (
 
 from immersion_app.core.screen_miner_state import ScreenMinerState
 from immersion_app.core.tokenizer import UNSPACED_LANGUAGES
+from immersion_app.core.mode import WorkspaceMode
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.mode_switch_button import MODE_CHOICES, ModeSwitchButton
 from immersion_app.gui.widgets.ruby_line import RubyLine
 
 SHORTCUT_HELP = (
@@ -35,6 +37,7 @@ SHORTCUT_HELP = (
     ("Esc", "Cancel editing / clear the selection / remove the line"),
     ("Ctrl+,", "Settings"),
     ("F1", "This help"),
+    ("Ctrl+1 / 2 / 4", "Switch to Reading / Video / Lookup"),
     ("Ctrl+Q", "Return to launcher"),
 )
 
@@ -53,6 +56,7 @@ class ScreenMinerWindow(QWidget):
     settings_requested = Signal()
     help_requested = Signal()
     quit_requested = Signal()
+    mode_requested = Signal(object)  # WorkspaceMode
     closing = Signal()
 
     def __init__(self, state: ScreenMinerState, parent: QWidget | None = None):
@@ -101,13 +105,16 @@ class ScreenMinerWindow(QWidget):
         self.add_button = self._button("Add card", "Add to Anki (Ctrl+Enter)", self.add_requested)
         self.settings_button = self._button("⚙", "Settings (Ctrl+,)", self.settings_requested)
         self.help_button = self._button("?", "Keyboard shortcuts (F1)", self.help_requested)
-        self.back_button = self._button("Back", "Return to launcher (Ctrl+Q)", self.quit_requested)
-        header.addWidget(self.back_button)
+        self.mode_button = ModeSwitchButton()
+        self.mode_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.mode_button.set_current_mode(WorkspaceMode.SCREEN)
+        self.mode_button.mode_requested.connect(self.mode_requested)
+        header.addWidget(self.mode_button)
         header.addWidget(self.lasso_button)
         header.addWidget(self.paste_button)
         header.addStretch(1)
         self._header_buttons = (
-            self.back_button, self.lasso_button, self.paste_button, self.edit_button,
+            self.mode_button, self.lasso_button, self.paste_button, self.edit_button,
             self.clear_button, self.add_button, self.settings_button, self.help_button,
         )
         for button in (self.edit_button, self.clear_button, self.add_button, self.settings_button, self.help_button):
@@ -163,6 +170,9 @@ class ScreenMinerWindow(QWidget):
         bind("Ctrl+,", self.settings_requested.emit)
         bind("F1", self.help_requested.emit)
         bind("Ctrl+Q", self.quit_requested.emit)
+        for mode, _label, keys in MODE_CHOICES:
+            if keys:
+                bind(keys, lambda mode=mode: self.mode_requested.emit(mode))
         bind("Esc", self._on_escape)
         bind("Ctrl+Return", self._on_ctrl_enter)
         bind("Ctrl+Enter", self._on_ctrl_enter)  # keypad
@@ -299,9 +309,10 @@ class ScreenMinerWindow(QWidget):
         self.lasso_button.setStyleSheet(Theme.get_button_style("primary"))
         for button in (
             self.paste_button, self.edit_button, self.clear_button,
-            self.add_button, self.settings_button, self.help_button, self.back_button,
+            self.add_button, self.settings_button, self.help_button,
         ):
             button.setStyleSheet(Theme.get_button_style("ghost"))
+        self.mode_button.refresh_theme("ghost")
         for separator in (self.top_separator, self.bottom_separator):
             separator.setStyleSheet(f"background-color: {Theme.BORDER_STRONG}; border: none;")
         self.editor.setStyleSheet(

@@ -17,6 +17,7 @@ class ScreenWorkspaceController(QObject):
     def __init__(self, window):
         super().__init__(window)
         self.main_window = window
+        self._active = False
         self.settings = ScreenMinerSettings.load()
         self.state = ScreenMinerState(self)
         self.window = ScreenMinerWindow(self.state)
@@ -37,11 +38,13 @@ class ScreenWorkspaceController(QObject):
         self.window.quit_requested.connect(self.window.close)
         self.window.closing.connect(self.leave)
         self.settings_controller.settings_applied.connect(self.apply_settings)
+        window.mode_manager.mode_changed.connect(self._on_mode_changed)
         window.translation_service.backend_changed.connect(self._on_backend_changed)
         window.appearance_manager.appearance_changed.connect(self._on_theme_changed)
 
     def enter(self):
         self.main_window.mode_manager.set_mode(WorkspaceMode.SCREEN)
+        self._active = True
         if self.settings.geometry:
             self.window.setGeometry(*self.settings.geometry)
         self.window.apply_theme()
@@ -58,15 +61,22 @@ class ScreenWorkspaceController(QObject):
             self.state.set_status(f"Global hotkey unavailable: {error}. Use Lasso or paste text.", "warning")
 
     def leave(self):
-        if self.main_window.mode_manager.current_mode != WorkspaceMode.SCREEN:
+        if self.main_window.mode_manager.current_mode == WorkspaceMode.SCREEN:
+            self.main_window.mode_manager.set_mode(WorkspaceMode.WELCOME)
+
+    def _on_mode_changed(self, mode):
+        """Put the main window back whichever way Screen Miner mode ends."""
+        if not self._active or mode == WorkspaceMode.SCREEN:
             return
+        self._active = False
         geometry = self.window.geometry()
         self.settings.geometry = [geometry.x(), geometry.y(), geometry.width(), geometry.height()]
         self.settings.save()
         self.hotkey.stop()
         self.controller.deactivate()
-        self.main_window.mode_manager.set_mode(WorkspaceMode.WELCOME)
+        # Show before hiding, so the app never has zero visible windows.
         self.main_window.show()
+        self.window.hide()
         self.main_window.raise_()
         self.main_window.activateWindow()
 

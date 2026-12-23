@@ -160,6 +160,11 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Screen Miner uses `ScreenWorkspaceController` for the floating window and hotkey lifecycle, `ScreenMinerController` for capture/mining, `screen_miner_service.py` for context and card building, `screen_miner_state.py`, `screen_miner_settings.py`, `tokenizer.py` and `integrations/ocr_backends.py`. Only hotkey, geometry and the invisible color scheme have their own settings file.
 - Worker signals connect to methods of long-lived QObjects. The offline queue has short write locks and a separate batch processing lock, so cards appended during processing are preserved.
 
+### Switching modes
+
+- `ModeSwitchController.switch_to(mode)` is the entry point for user-requested mode changes (`ModeSwitchButton` and Ctrl+1-4, listed in `MODE_CHOICES`). Reading and video stay loaded in the background and are resumed; without an open file the file dialog opens.
+- Clean-up on leaving a mode hangs off `ModeManager.mode_changed`, so it also runs when a file is opened from another mode. Background PDF renders and video position updates must not touch shared source state (`current_source_*`, page controls).
+
 ### Reading mode: page colour, popover and touch
 
 - Pages are tinted with `Theme.paper_rgb(mode)` (the palette's `SURFACE`). Core gets it as a plain `paper` int, and it is part of the render cache key.

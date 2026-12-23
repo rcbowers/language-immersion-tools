@@ -27,12 +27,12 @@ class WorkspaceController:
         self.pdf_controller = pdf_controller
         self.video_controller = video_controller
 
-    def open_content_dialog(self, kind=None):
+    def open_content_dialog(self, kind=None, parent=None):
         filters = {
             "video": "Video files (*.mp4 *.mkv *.avi *.mov *.webm)",
             "document": "Documents (*.pdf *.epub)",
         }
-        path, _ = QFileDialog.getOpenFileName(self.window, "Open source", "", filters.get(kind, self.window.SUPPORTED_CONTENT_FILTER))
+        path, _ = QFileDialog.getOpenFileName(parent or self.window, "Open source", "", filters.get(kind, self.window.SUPPORTED_CONTENT_FILTER))
         if not path:
             return
         file_type = "pdf" if Path(path).suffix.lower() in DOCUMENT_SUFFIXES else "video"

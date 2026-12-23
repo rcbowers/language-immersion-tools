@@ -5,6 +5,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Switch modes without going through the launcher: a **Mode** menu in the top bar and in the Screen Miner window, or Ctrl+1 (Reading), Ctrl+2 (Video), Ctrl+3 (Screen Miner) and Ctrl+4 (Lookup). The open document and video stay loaded, so switching back resumes where you were; a playing video is paused. If nothing is open yet, Reading and Video ask for a file. In Screen Miner the menu replaces the *Back* button (choose *Launcher*, or Ctrl+Q).
 - Touch screens: drag to scroll with momentum, tap a word to translate it, double-tap and drag to highlight a phrase (translated when you let go), and pinch to zoom. Subtitles support the tap and the double-tap-drag; lists and dialogs scroll with a finger. The zoom and fit-width buttons are bigger.
 - Settings: an *Apply* button saves without closing the window.
 - Tooltips, with keyboard shortcuts, on the main buttons.

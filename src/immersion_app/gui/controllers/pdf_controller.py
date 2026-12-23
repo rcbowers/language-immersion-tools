@@ -241,6 +241,8 @@ class PDFController:
 
     def _apply_page(self, result):
         """Display a rendered page. Runs once per page/zoom/theme change, not per click."""
+        if self.window.mode_manager.current_mode != WorkspaceMode.PDF:
+            return  # finished in the background; switching back to reading applies it
         with perf_span("pdf_controller.apply_page"):
             image = QImage(result.samples, result.width, result.height, result.stride, QImage.Format.Format_RGB888)
             pixmap = QPixmap.fromImage(image)  # copies, so ``result.samples`` may stay cached

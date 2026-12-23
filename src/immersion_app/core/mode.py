@@ -64,6 +64,10 @@ class ModeManager(QObject):
         if not loaded and self._current_mode == WorkspaceMode.VIDEO:
             self.set_mode(WorkspaceMode.WELCOME, force=True)
 
+    def can_enter(self, mode: WorkspaceMode) -> bool:
+        """Whether ``mode`` can be entered now (reading and video need an open file)."""
+        return self._can_transition_to(mode)
+
     def _can_transition_to(self, mode: WorkspaceMode) -> bool:
         if mode in (WorkspaceMode.WELCOME, WorkspaceMode.LOOKUP, WorkspaceMode.SCREEN):
             return True

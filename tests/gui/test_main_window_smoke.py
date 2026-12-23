@@ -156,7 +156,7 @@ def test_screen_miner_shares_services_and_returns_to_launcher(qtbot, window, mon
     assert screen.window.isVisible() and not window.isVisible()
     assert screen.controller.anki_service is window.anki_service
     assert screen.controller.translator is window.translation_service
-    screen.window.back_button.click()
+    screen.window.mode_button.mode_actions[WorkspaceMode.WELCOME].trigger()
     assert window.mode_manager.current_mode == WorkspaceMode.WELCOME
     assert window.isVisible() and not screen.window.isVisible()
     assert hotkeys == [screen.settings.hotkey, "stopped"]

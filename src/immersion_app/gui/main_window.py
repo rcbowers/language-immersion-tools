@@ -78,7 +78,9 @@ from immersion_app.gui.widgets.immersion_launcher import ImmersionLauncher
 from immersion_app.gui.widgets.pdf_clickable_label import ClickablePdfLabel as PdfClickableLabelWidget
 from immersion_app.gui.widgets.queue_dialog import QueueDialog as QueueDialogWidget
 from immersion_app.gui.widgets.subtitle_widget import ClickableSubtitleLabel
+from immersion_app.gui.controllers.mode_switch_controller import ModeSwitchController
 from immersion_app.gui.widgets.command_bar import CommandBar
+from immersion_app.gui.widgets.mode_switch_button import MODE_CHOICES
 from immersion_app.gui.widgets.translation_popover import TranslationPopover
 from immersion_app.gui.widgets.touch_gestures import TouchGestures, TouchScroller, enable_touch_scrolling
 from immersion_app.gui.widgets.find_bar import FindBar
@@ -299,6 +301,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.settings_controller = SettingsController(self, self.user_data, self.anki_service, thread_pool=self.thread_pool, parent=self)
         self.appearance_manager.appearance_changed.connect(self._on_appearance_changed)
         self.screen_workspace_controller = ScreenWorkspaceController(self)
+        self.mode_switch_controller = ModeSwitchController(self)
         self._bind_anki_service()
         self.anki_analytics.stats_changed.connect(self._on_anki_analytics_changed)
         self.anki_analytics.stats_changed.connect(self.activity_analytics.refresh)
@@ -312,6 +315,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     @perf_timed("main_window.deferred_startup")
     def _deferred_startup(self):
         self.workspace_controller.remember_last_session()
+        self.command_bar.set_current_mode(self.mode_manager.current_mode)
         self.command_bar.set_welcome_mode(self.mode_manager.current_mode == WorkspaceMode.WELCOME)
         self._update_getting_started()
         self._refresh_queue_summary()
@@ -604,6 +608,18 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.addAction(self._sc_open)
         self.shortcut_manager.add_shortcut('global', self._sc_open)
 
+        # GLOBAL: Mode switching
+        for mode, label, keys in MODE_CHOICES:
+            if not keys:
+                continue
+            switch_action = QAction(f"Switch to {label}", self)
+            switch_action.setShortcut(QKeySequence(keys))
+            switch_action.triggered.connect(
+                lambda _checked=False, mode=mode: self.mode_switch_controller.switch_to(mode)
+            )
+            self.addAction(switch_action)
+            self.shortcut_manager.add_shortcut('global', switch_action)
+
         self._sc_load_subs = QAction("Load subtitles", self)
         self._sc_load_subs.setShortcut(QKeySequence("Ctrl+L"))
         self._sc_load_subs.triggered.connect(self._open_subtitle_dialog)
@@ -777,12 +793,14 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         if mode != WorkspaceMode.PDF and getattr(self, "find_controller", None) is not None:
             self.find_controller.close()
         # Update workspace stack
+        self.command_bar.set_current_mode(mode)
         self.command_bar.set_welcome_mode(mode == WorkspaceMode.WELCOME)
         if mode == WorkspaceMode.WELCOME:
             self.workspace_stack.setCurrentWidget(self.welcome_page)
             self.welcome_recent_files_list.refresh()
             self.command_bar.set_title("No document loaded")
             self.command_bar.set_file_loaded(False)
+            self.command_bar.set_page_info(0, 0)
             self._update_getting_started()
         elif mode == WorkspaceMode.PDF:
             self.workspace_stack.setCurrentWidget(self.pdf_page)
@@ -794,6 +812,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         elif mode == WorkspaceMode.LOOKUP:
             self.workspace_stack.setCurrentWidget(self.lookup_page)
             self.command_bar.set_title("Lookup Mode")
+            self.command_bar.set_file_loaded(False)
             self.command_bar.set_page_info(0, 0)
             self.lookup_page.set_recent_sources(self.lookup_controller.recent_sources())
             self.lookup_page.focus_word()

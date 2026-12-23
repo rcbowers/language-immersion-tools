@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtMultimedia import QMediaPlayer
 
+from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.video_service import VideoService
 from immersion_app.gui.controllers import video_controller as vc
 from immersion_app.media.subtitle_parser import SRTParser
@@ -69,6 +70,7 @@ def _make(qtbot, tmp_path, player=None, with_subs=True, content_browser=None):
     video_selection = SimpleNamespace(anchor=(1, 1), selected_indices=[1])
     window = SimpleNamespace(
         media_player=player or _Player(),
+        mode_manager=SimpleNamespace(current_mode=WorkspaceMode.VIDEO),
         _is_slider_dragging=False,
         transport_bar=SimpleNamespace(set_position=_Calls(), set_time=_Calls()),
         subtitle_offset_label=SimpleNamespace(setText=_Calls()),

@@ -94,6 +94,7 @@ The app always opens to a launcher. Choose **Watch a local video**, **Watch in a
 | Add the selection to Anki | Ctrl+Space (or Ctrl+Enter, or the **+** in the popover) |
 | Queue it for later | Ctrl+Shift+Enter |
 | Open a PDF or video | Ctrl+O |
+| Switch mode: Reading / Video / Screen Miner / Lookup | Ctrl+1 / 2 / 3 / 4, or the **Mode** menu |
 | Load subtitles for the video | Ctrl+L |
 | Find in the document (PDF/EPUB) | Ctrl+F, then Enter / Shift+Enter for next / previous |
 | Previous / next page (PDF) | ← / → |
@@ -131,6 +132,7 @@ python -m immersion_app
 | Shift+click or Shift+Left/Right | Extend to a phrase |
 | Ctrl+Enter | Add the card (no word selected: the whole line) |
 | E, then Enter | Fix a misread line and retranslate |
+| Ctrl+1 / Ctrl+2 / Ctrl+4 (or *Mode*) | Switch to Reading / Video / Lookup |
 | Ctrl+, / F1 / Ctrl+Q | Settings / shortcuts / return to launcher |
 
 Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the hotkey is set in Screen Miner's Settings. Players with DRM protection may capture as a black image.
