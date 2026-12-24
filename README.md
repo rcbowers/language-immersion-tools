@@ -112,6 +112,23 @@ The dot in the status bar fills in (●) when study time is being counted. It co
 
 ![Dark mode](docs/screenshots/reader_dark.png)
 
+## `immerse` command
+
+`pip install -e .` in your virtual environment provides `immerse`. On Linux you can instead link the launcher script onto your PATH, which works without activating the environment:
+
+```bash
+ln -s "$PWD/run_immersion.sh" ~/.local/bin/immerse
+```
+
+| Command | Opens |
+|---|---|
+| `immerse` | The launcher |
+| `immerse screen` | Screen Miner |
+| `immerse read [file]` (or `book`) | Reading; your latest document if no file is given |
+| `immerse video [file]` (or `watch`) | Video; your latest video if no file is given |
+| `immerse lookup` | Lookup |
+| `immerse help` | The list of commands, in the terminal |
+
 ## Screen Miner (mine from TV subtitles)
 
 Choose **Watch in another application** on the launcher to open the floating Screen Miner. Lasso a subtitle, read the translated line, click a word, and make a card. Global hotkeys and screen capture are supported on Linux/X11. Clipboard input also works without screen capture.
@@ -122,10 +139,15 @@ pip install -r requirements-screen.txt
 python -m immersion_app
 ```
 
+Text is read by RapidOCR (PaddleOCR models, run locally), which handles pixel game fonts such as Pokémon's. It downloads its models on first use. Without it, or if it fails, Tesseract is used.
+
 | Key | Action |
 |---|---|
 | Ctrl+Shift+Space (works from the video player) | Lasso: the screen freezes, drag over the subtitle |
+| Ctrl+Alt+V (works from any window) | Use copied text without switching to Screen Miner |
 | Ctrl+V (or *Paste*) | Use copied text instead of a capture |
+| H (or ⇥) | Hide to a tab on the screen edge; click the tab to come back |
+| T (or *Type*), then Enter | Type any text to translate (Shift+Enter: new line, Esc: cancel) |
 | Delete (or *Clear*) | Clear the line |
 | Esc | Clear the word selection, or the line if no word is selected |
 | Click or Left/Right | Select a word; its translation appears above it |
@@ -135,7 +157,7 @@ python -m immersion_app
 | Ctrl+1 / Ctrl+2 / Ctrl+4 (or *Mode*) | Switch to Reading / Video / Lookup |
 | Ctrl+, / F1 / Ctrl+Q | Settings / shortcuts / return to launcher |
 
-Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the hotkey is set in Screen Miner's Settings. Players with DRM protection may capture as a black image.
+Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the lasso hotkey is set in Screen Miner's Settings. Players with DRM protection may capture as a black image.
 
 ## Automatic translation
 

@@ -274,12 +274,15 @@ class Theme:
     POPOVER_WIDTH = 320
 
     # Screen Miner floating window
-    SCREEN_MINER_WIDTH = 540
-    SCREEN_MINER_MIN_WIDTH = 540
+    SCREEN_MINER_WIDTH = 640
+    SCREEN_MINER_MIN_WIDTH = 640
     SCREEN_MINER_LINE_FONT_PX = 17
     SCREEN_MINER_GLOSS_FONT_PX = 14
     SCREEN_MINER_EDITOR_HEIGHT = 80
     SCREEN_MINER_FOCUS_BORDER = "#b79ced"  # lavender, the same in every theme
+    SCREEN_MINER_TAB_WIDTH = 14  # collapsed: a tab on the screen edge
+    SCREEN_MINER_TAB_HEIGHT = 96
+    SCREEN_MINER_TAB_IDLE_OPACITY = 0.6
     SCREEN_MINER_BORDER_WIDTH = 3
     # Invisible scheme: the lines sit directly on whatever is behind the window.
     SCREEN_MINER_OVERLAY_TEXT = "#ffffff"

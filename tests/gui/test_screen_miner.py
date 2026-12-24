@@ -176,6 +176,38 @@ def test_pasted_text_becomes_the_line(app_parts, qtbot):
     assert state.line == "Hola mundo\nadiós" and "clipboard" in state.status
 
 
+def test_typed_text_becomes_the_line(app_parts, qtbot):
+    window, state, _controller, _anki, pool, _ocr = app_parts
+    qtbot.keyClick(window, Qt.Key.Key_T)
+    window.type_requested.emit()
+    assert state.typing and window.editor.toPlainText() == ""
+    assert window.placeholder.isHidden()
+    window.editor.setPlainText("Hola mundo")
+    qtbot.keyClick(window.editor, Qt.Key.Key_Return)
+    assert not state.editing and state.line == "Hola mundo"
+    pool.drain()
+    assert state.translation == "EN(Hola mundo)"
+
+
+def test_cancelled_typing_keeps_the_previous_line(app_parts):
+    window, state, controller, _anki, pool, _ocr = app_parts
+    controller.read_image(b"png")
+    pool.drain()
+    window.type_requested.emit()
+    assert window.editor.toPlainText() == "" and window.translation_label.isHidden()
+    window._on_escape()
+    assert not state.editing and state.line == LINE
+    assert not window.translation_label.isHidden()
+
+
+def test_typing_is_not_overwritten_by_a_pending_capture(app_parts):
+    window, state, controller, _anki, pool, _ocr = app_parts
+    controller.read_image(b"png")
+    window.type_requested.emit()
+    pool.drain()
+    assert state.typing and state.line == ""
+
+
 def test_clear_empties_the_window_and_ignores_late_results(app_parts):
     window, state, controller, _anki, pool, _ocr = app_parts
     controller.read_image(b"png")

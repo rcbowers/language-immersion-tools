@@ -4,10 +4,18 @@ import io
 import os
 import shutil
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
-from immersion_app.integrations.ocr_backends import OcrError, TesseractOcr, parse_tsv
+from immersion_app.integrations.ocr_backends import (
+    OcrError,
+    ScreenOcr,
+    TesseractOcr,
+    clean_text,
+    merge_rows,
+    parse_tsv,
+)
 
 _HEADER = "level\tpage\tblock\tpar\tline\tword\tleft\ttop\twidth\theight\tconf\ttext"
 
@@ -71,3 +79,25 @@ _FONT = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 def test_real_subtitles(language, text, color, background, size):
     pytest.importorskip("PIL")
     assert TesseractOcr().recognize(_subtitle(text, size, color, background, _FONT), language) == text
+
+
+def test_word_boxes_on_one_row_are_joined():
+    boxes = [(120, 52, 200, 80), (10, 10, 90, 40), (100, 12, 180, 41), (10, 50, 100, 82)]
+    assert merge_rows(boxes) == [(10, 10, 180, 41), (10, 50, 200, 82)]
+
+
+def test_pixel_font_mistakes_are_undone():
+    assert clean_text("iAdiós! PoκémoN", "es") == "¡Adiós! PokémoN"
+    assert clean_text("iPhone casi Bien", "en") == "iPhone casi Bien"
+    assert clean_text("昨日 は", "ja") == "昨日は"
+
+
+@pytest.mark.parametrize("failure", [ImportError("rapidocr"), RuntimeError("download failed"), None])
+def test_tesseract_takes_over_when_the_neural_engine_cannot(failure):
+    def neural(_png, _language):
+        if failure:
+            raise failure
+        return ""  # found nothing
+
+    tesseract = SimpleNamespace(recognize=lambda _png, _language: "texto")
+    assert ScreenOcr(SimpleNamespace(recognize=neural), tesseract).recognize(b"", "es") == "texto"

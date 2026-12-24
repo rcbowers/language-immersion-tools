@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
 
 from immersion_app.core import user_data
 from immersion_app.core.anki_service import AnkiService
@@ -150,6 +152,9 @@ def test_screen_miner_shares_services_and_returns_to_launcher(qtbot, window, mon
     hotkeys = []
     monkeypatch.setattr(screen.hotkey, "start", lambda key: hotkeys.append(key) or "")
     monkeypatch.setattr(screen.hotkey, "stop", lambda: hotkeys.append("stopped"))
+    paste_hotkeys = []
+    monkeypatch.setattr(screen.paste_hotkey, "start", lambda key: paste_hotkeys.append(key) or "")
+    monkeypatch.setattr(screen.paste_hotkey, "stop", lambda: paste_hotkeys.append("stopped"))
     monkeypatch.setattr(type(screen.settings), "save", lambda self: None)
     window.launcher.screen_button.click()
     assert window.mode_manager.current_mode == WorkspaceMode.SCREEN
@@ -160,9 +165,22 @@ def test_screen_miner_shares_services_and_returns_to_launcher(qtbot, window, mon
     assert window.mode_manager.current_mode == WorkspaceMode.WELCOME
     assert window.isVisible() and not screen.window.isVisible()
     assert hotkeys == [screen.settings.hotkey, "stopped"]
+    assert paste_hotkeys == ["Ctrl+Alt+V", "stopped"]
     window.launcher.screen_button.click()
     screen.window.close()
     assert window.isVisible() and not screen.window.isVisible()
+
+
+def test_global_paste_hotkey_fills_screen_miner_and_reports_when_taken(qtbot, window, monkeypatch):
+    screen = window.screen_workspace_controller
+    monkeypatch.setattr(screen.hotkey, "start", lambda key: "")
+    monkeypatch.setattr(screen.paste_hotkey, "start", lambda key: "another program already uses it")
+    monkeypatch.setattr(screen.controller, "_run", lambda *args: None)  # no translation
+    screen.apply_settings()
+    assert "Ctrl+Alt+V unavailable" in screen.state.status and screen.state.status_kind == "warning"
+    QGuiApplication.clipboard().setText("Hola mundo")
+    screen.paste_hotkey.triggered.emit()
+    assert screen.state.line == "Hola mundo"
 
 
 def test_saved_document_is_offered_on_launcher_without_opening(qtbot, tmp_path, monkeypatch):
@@ -190,3 +208,33 @@ def test_saved_document_is_offered_on_launcher_without_opening(qtbot, tmp_path, 
         assert (entry["page_index"], entry["chapter"], entry["chapter_page"]) == (4, 2, 1)
     finally:
         window._block_detector.stop()
+
+
+def test_screen_miner_collapses_to_an_edge_tab_and_back(qtbot, window, monkeypatch):
+    screen = window.screen_workspace_controller
+    for hotkey in (screen.hotkey, screen.paste_hotkey):
+        monkeypatch.setattr(hotkey, "start", lambda key: "")
+        monkeypatch.setattr(hotkey, "stop", lambda: None)
+    monkeypatch.setattr(type(screen.settings), "save", lambda self: None)
+    monkeypatch.setattr(screen.controller, "_run", lambda *args: None)
+    window.show()
+    screen.enter()
+    before = screen.window.geometry()
+    screen.window.collapse_button.click()
+    assert screen.tab.isVisible() and not screen.window.isVisible() and not window.isVisible()
+    area = screen.tab.screen().availableGeometry()
+    assert screen.tab.x() in (area.left(), area.right() - screen.tab.width() + 1)
+    qtbot.mouseClick(screen.tab, Qt.MouseButton.LeftButton)
+    assert screen.window.isVisible() and not screen.tab.isVisible()
+    assert screen.window.geometry() == before
+    # A paste from another application brings it back.
+    screen.state.set_collapsed(True)
+    QGuiApplication.clipboard().setText("Hola")
+    screen.paste_hotkey.triggered.emit()
+    assert screen.window.isVisible() and screen.state.line == "Hola"
+    # Leaving the mode while collapsed removes the tab and keeps the full size.
+    before = screen.window.geometry()  # the pasted line made it taller
+    screen.state.set_collapsed(True)
+    screen.leave()
+    assert not screen.tab.isVisible() and window.isVisible() and not screen.state.collapsed
+    assert screen.settings.geometry[2:] == [before.width(), before.height()]

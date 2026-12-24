@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from immersion_app.core.screen_miner_settings import PASTE_HOTKEY
 from immersion_app.core.screen_miner_state import ScreenMinerState
 from immersion_app.core.tokenizer import UNSPACED_LANGUAGES
 from immersion_app.core.mode import WorkspaceMode
@@ -28,12 +29,15 @@ from immersion_app.gui.widgets.ruby_line import RubyLine
 SHORTCUT_HELP = (
     ("{hotkey}", "Lasso text on screen (works from any window)"),
     ("L", "Lasso text on screen"),
+    (PASTE_HOTKEY, "Paste the clipboard text (works from any window)"),
     ("Ctrl+V", "Paste text instead of capturing it"),
+    ("T, then Enter", "Type text to translate (Shift+Enter: new line)"),
     ("Delete", "Clear the line"),
     ("Click / Left, Right", "Select a word"),
     ("Shift+Click / Shift+Left, Right", "Extend to a phrase"),
     ("Ctrl+Enter", "Add card (no word selected: the whole line)"),
     ("E, then Enter", "Fix the recognised text"),
+    ("H", "Hide to a tab on the screen edge (click it to come back)"),
     ("Esc", "Cancel editing / clear the selection / remove the line"),
     ("Ctrl+,", "Settings"),
     ("F1", "This help"),
@@ -48,6 +52,8 @@ class ScreenMinerWindow(QWidget):
     line_clear_requested = Signal()
     add_requested = Signal()
     edit_requested = Signal()
+    type_requested = Signal()
+    collapse_requested = Signal()
     edit_confirmed = Signal(str)
     edit_cancelled = Signal()
     clear_requested = Signal()
@@ -99,12 +105,16 @@ class ScreenMinerWindow(QWidget):
 
         header = QHBoxLayout()
         self.lasso_button = self._button("⛶ Lasso", "Drag over text on screen (L)", self.lasso_requested)
-        self.paste_button = self._button("Paste", "Use the text on the clipboard (Ctrl+V)", self.paste_requested)
+        self.paste_button = self._button(
+            "Paste", f"Use the text on the clipboard (Ctrl+V, or {PASTE_HOTKEY} from any window)", self.paste_requested
+        )
+        self.type_button = self._button("Type", "Type text to translate (T)", self.type_requested)
         self.clear_button = self._button("Clear", "Clear the line (Delete)", self.line_clear_requested)
         self.edit_button = self._button("Edit", "Fix the recognised text (E)", self.edit_requested)
         self.add_button = self._button("Add card", "Add to Anki (Ctrl+Enter)", self.add_requested)
         self.settings_button = self._button("⚙", "Settings (Ctrl+,)", self.settings_requested)
         self.help_button = self._button("?", "Keyboard shortcuts (F1)", self.help_requested)
+        self.collapse_button = self._button("⇥", "Hide to the screen edge (H)", self.collapse_requested)
         self.mode_button = ModeSwitchButton()
         self.mode_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.mode_button.set_current_mode(WorkspaceMode.SCREEN)
@@ -112,12 +122,15 @@ class ScreenMinerWindow(QWidget):
         header.addWidget(self.mode_button)
         header.addWidget(self.lasso_button)
         header.addWidget(self.paste_button)
+        header.addWidget(self.type_button)
         header.addStretch(1)
         self._header_buttons = (
-            self.mode_button, self.lasso_button, self.paste_button, self.edit_button,
-            self.clear_button, self.add_button, self.settings_button, self.help_button,
+            self.mode_button, self.lasso_button, self.paste_button, self.type_button,
+            self.edit_button, self.clear_button, self.add_button, self.settings_button, self.help_button,
+            self.collapse_button,
         )
-        for button in (self.edit_button, self.clear_button, self.add_button, self.settings_button, self.help_button):
+        for button in (self.edit_button, self.clear_button, self.add_button, self.settings_button,
+                       self.help_button, self.collapse_button):
             header.addWidget(button)
         layout.addLayout(header)
 
@@ -182,6 +195,8 @@ class ScreenMinerWindow(QWidget):
             bind("Ctrl+V", self.paste_requested.emit),
             bind("Delete", self.line_clear_requested.emit),
             bind("E", self.edit_requested.emit),
+            bind("T", self.type_requested.emit),
+            bind("H", self.collapse_requested.emit),
             bind("Left", lambda: self.step_requested.emit(-1, False)),
             bind("Right", lambda: self.step_requested.emit(1, False)),
             bind("Shift+Left", lambda: self.step_requested.emit(-1, True)),
@@ -308,8 +323,9 @@ class ScreenMinerWindow(QWidget):
     def apply_theme(self) -> None:
         self.lasso_button.setStyleSheet(Theme.get_button_style("primary"))
         for button in (
-            self.paste_button, self.edit_button, self.clear_button,
-            self.add_button, self.settings_button, self.help_button,
+            self.paste_button, self.type_button, self.edit_button,
+            self.clear_button, self.add_button, self.settings_button, self.help_button,
+            self.collapse_button,
         ):
             button.setStyleSheet(Theme.get_button_style("ghost"))
         self.mode_button.refresh_theme("ghost")
@@ -323,14 +339,14 @@ class ScreenMinerWindow(QWidget):
 
     def render_state(self) -> None:
         state = self.state
-        has_line = bool(state.line)
+        has_line = bool(state.line) and not state.typing  # typing hides the old line
         hotkey = f" ({self._hotkey})" if self._hotkey else ""
         self.placeholder.setText(
             "Waiting for text to translate"
             if self.concealed
-            else f"Press Lasso{hotkey}, then drag over a subtitle. Or paste text (Ctrl+V)."
+            else f"Press Lasso{hotkey}, then drag over a subtitle. Or paste (Ctrl+V) or type (T) text."
         )
-        self.placeholder.setVisible(not has_line)
+        self.placeholder.setVisible(not has_line and not state.editing)
         self.ruby_line.set_content(
             state.line,
             state.tokens,
@@ -342,7 +358,8 @@ class ScreenMinerWindow(QWidget):
         was_editing = not self.editor.isHidden()
         self.editor.setVisible(state.editing)
         if state.editing and not was_editing:
-            self.editor.setPlainText(state.line)
+            self.editor.setPlaceholderText("Type text, then press Enter to translate" if state.typing else "")
+            self.editor.setPlainText("" if state.typing else state.line)
             self.editor.setFocus()
         elif was_editing and not state.editing:
             self.setFocus()

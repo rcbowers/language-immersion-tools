@@ -25,6 +25,8 @@ class ScreenMinerState(QObject):
         self.gloss = ""
         self.glossing = False
         self.editing = False
+        self.typing = False  # editing an empty box for new text
+        self.collapsed = False  # tucked away as a tab on the screen edge
         self.status = ""
         self.status_kind = "muted"  # muted | ok | warning | error
         self._anchor = 0
@@ -39,10 +41,16 @@ class ScreenMinerState(QObject):
         self.gloss = ""
         self.glossing = False
         self.editing = False
+        self.typing = False
 
     def set_status(self, message: str, kind: str = "muted") -> None:
         self.status, self.status_kind = message, kind
         self.changed.emit()
+
+    def set_collapsed(self, collapsed: bool) -> None:
+        if collapsed != self.collapsed:
+            self.collapsed = collapsed
+            self.changed.emit()
 
     def clear(self) -> None:
         """Back to an empty window."""
@@ -68,6 +76,12 @@ class ScreenMinerState(QObject):
 
     def set_editing(self, editing: bool) -> None:
         self.editing = editing
+        self.typing = False
+        self.changed.emit()
+
+    def start_typing(self) -> None:
+        """Open an empty editor; the current line stays until new text replaces it."""
+        self.editing = self.typing = True
         self.changed.emit()
 
     # ---- selection ----------------------------------------------------------

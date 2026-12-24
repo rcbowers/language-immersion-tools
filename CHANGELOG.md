@@ -5,6 +5,11 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- `immerse` in a terminal, with an optional mode: `immerse screen`, `immerse read [file]`, `immerse video [file]`, `immerse lookup`; `immerse help` lists them. Read and video resume your latest file unless you name one.
+- Screen Miner: hide the window to a slim tab on the screen edge (⇥ button or H). Click the tab to bring it back; drag it to move it. A lasso or global paste also brings it back.
+- Screen Miner: neural OCR (RapidOCR) that reads pixel game fonts such as Pokémon's. Install with `requirements-screen.txt`; Tesseract remains the fallback.
+- Screen Miner: *Type* button (or T) to type any text and translate it.
+- Screen Miner: Ctrl+Alt+V pastes the clipboard text into the window from any application, while Screen Miner is open (Linux/X11).
 - Switch modes without going through the launcher: a **Mode** menu in the top bar and in the Screen Miner window, or Ctrl+1 (Reading), Ctrl+2 (Video), Ctrl+3 (Screen Miner) and Ctrl+4 (Lookup). The open document and video stay loaded, so switching back resumes where you were; a playing video is paused. If nothing is open yet, Reading and Video ask for a file. In Screen Miner the menu replaces the *Back* button (choose *Launcher*, or Ctrl+Q).
 - Touch screens: drag to scroll with momentum, tap a word to translate it, double-tap and drag to highlight a phrase (translated when you let go), and pinch to zoom. Subtitles support the tap and the double-tap-drag; lists and dialogs scroll with a finger. The zoom and fit-width buttons are bigger.
 - Settings: an *Apply* button saves without closing the window.

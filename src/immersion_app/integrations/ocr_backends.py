@@ -1,8 +1,11 @@
-"""OCR for on-screen subtitles using the Tesseract program.
+"""OCR for on-screen subtitles and game text. Blocking; call off the UI thread.
 
-Subtitles are bright text over arbitrary video, so each image is read a few ways
-(only the near-white pixels, only the bright pixels, plain grayscale) and the most
-confident reading wins. Blocking; call off the UI thread.
+``NeuralOcr`` (RapidOCR running the PaddleOCR models) is the engine of choice: it
+reads pixel fonts, which Tesseract mostly can't. ``TesseractOcr`` is the fallback
+when RapidOCR or its models are unavailable.
+
+Subtitles are bright text over arbitrary video and game text is dark text in a box,
+so both engines read the image more than one way and keep the most confident reading.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 
 logger = logging.getLogger(__name__)
 
@@ -130,3 +134,159 @@ class TesseractOcr:
             best = max(best, gray, key=lambda reading: (reading[1], len(reading[0])))
         logger.info("OCR (%s) confidence %.0f, %d characters", language, best[1], len(best[0]))
         return best[0]
+
+
+# Recognition model per language: (LangRec, OCRVersion, ModelType) value names.
+# ``None`` is RapidOCR's default multilingual model, which covers Chinese and Japanese.
+_LATIN_MODEL = ("LATIN", "PPOCRV5", "MOBILE")
+_NEURAL_MODELS = {"es": _LATIN_MODEL, "fr": _LATIN_MODEL, "it": _LATIN_MODEL, "en": _LATIN_MODEL,
+                  "ja": None, "zh": None}
+_MIN_LINE_SCORE = 0.5
+_LINE_HEIGHT = 48  # what the recognition models are trained on
+_MIN_INK_CONTRAST = 40
+_DETECT_SIDE = 960
+# The Latin model also knows Greek, and pixel "k", "a" and "o" can look Greek.
+_GREEK_LOOKALIKES = str.maketrans("καο", "kao")
+_INVERTED_EXCLAMATION = re.compile(r"(?<!\w)i(?=[A-ZÁÉÍÓÚÑ¿])")
+
+
+def merge_rows(boxes) -> list[tuple[int, int, int, int]]:
+    """Join word boxes ``(left, top, right, bottom)`` on the same row, top row first.
+
+    The detector often returns one box per word on widely spaced pixel fonts.
+    """
+    rows: list[list[int]] = []
+    for left, top, right, bottom in sorted(boxes, key=lambda box: box[1] + box[3]):
+        row = rows[-1] if rows else None
+        if row and min(bottom, row[3]) - max(top, row[1]) > 0.5 * min(bottom - top, row[3] - row[1]):
+            row[:] = min(row[0], left), min(row[1], top), max(row[2], right), max(row[3], bottom)
+        else:
+            rows.append([left, top, right, bottom])
+    return [tuple(row) for row in rows]
+
+
+def clean_text(text: str, language_code: str) -> str:
+    """Undo the recognition mistakes pixel fonts cause."""
+    if language_code in ("ja", "zh"):
+        return _CJK_GAP.sub("", text)
+    text = text.translate(_GREEK_LOOKALIKES)
+    return _INVERTED_EXCLAMATION.sub("¡", text) if language_code == "es" else text
+
+
+def _black_on_white(crop):
+    """The crop as smooth black text on white, dropping drop shadows and the background colour.
+
+    The background is taken to be the typical colour of the crop's edge. ``None`` if
+    nothing stands out from it.
+    """
+    import numpy as np
+    from PIL import Image, ImageFilter, ImageOps
+
+    gray = np.asarray(crop.convert("L"), dtype=np.int16)
+    edge = np.concatenate([gray[0], gray[-1], gray[:, 0], gray[:, -1]])
+    contrast = np.abs(gray - int(np.median(edge))).astype(np.uint8)
+    # Otsu's threshold: text on one side, background and faint shadow on the other.
+    histogram = np.bincount(contrast.ravel(), minlength=256) / contrast.size
+    weight = np.cumsum(histogram)
+    mean = np.cumsum(histogram * np.arange(256))
+    variance = (mean[-1] * weight - mean) ** 2 / np.maximum(weight * (1 - weight), 1e-12)
+    ink = contrast > max(int(np.argmax(variance)), _MIN_INK_CONTRAST)
+    rows, columns = np.where(ink.any(axis=1))[0], np.where(ink.any(axis=0))[0]
+    if not rows.size:
+        return None
+    ink = ink[rows[0]:rows[-1] + 1, columns[0]:columns[-1] + 1]
+    image = Image.fromarray(np.where(ink, 0, 255).astype(np.uint8))
+    width = max(1, round(image.width * _LINE_HEIGHT / image.height))
+    image = image.resize((width, _LINE_HEIGHT), Image.Resampling.BICUBIC)
+    image = ImageOps.expand(image, _LINE_HEIGHT // 3, fill=255)
+    return image.filter(ImageFilter.GaussianBlur(1))  # joins the gaps between blocky pixels
+
+
+class NeuralOcr:
+    """RapidOCR: finds the text rows, then reads each one as is and as black on white."""
+
+    def __init__(self):
+        self._engines: dict = {}
+        self._lock = threading.Lock()  # captures run on pool threads
+
+    def _engine(self, model):
+        if model not in self._engines:
+            from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
+
+            # RapidOCR's default enlarges small images to 736 px before detecting, which
+            # takes seconds on a lasso capture and splits pixel text into single words.
+            params = {"Global.log_level": "warning", "Det.limit_type": "max", "Det.limit_side_len": _DETECT_SIDE}
+            if model:
+                language, version, size = model
+                params |= {"Rec.lang_type": LangRec[language], "Rec.ocr_version": OCRVersion[version],
+                           "Rec.model_type": ModelType[size]}
+            self._engines[model] = RapidOCR(params=params)  # downloads the models on first use
+        return self._engines[model]
+
+    @staticmethod
+    def _read_line(engine, image) -> tuple[str, float]:
+        import numpy as np
+
+        result = engine(np.asarray(image.convert("RGB"))[:, :, ::-1].copy(),
+                        use_det=False, use_cls=False, use_rec=True)
+        if not result.txts:
+            return "", 0.0
+        return result.txts[0].strip(), float(result.scores[0])
+
+    def recognize(self, png: bytes, language_code: str) -> str:
+        import numpy as np
+        from PIL import Image, ImageOps
+
+        with self._lock:
+            engine = self._engine(_NEURAL_MODELS[language_code])
+            image = Image.open(io.BytesIO(png)).convert("RGB")
+            # A margin, so text touching the edge of a tight lasso is still found.
+            margin = max(16, image.height // 8)
+            image = ImageOps.expand(image, margin, fill=image.getpixel((0, 0)))
+            found = engine(np.asarray(image)[:, :, ::-1].copy(), use_det=True, use_cls=False, use_rec=False)
+            boxes = [] if found.boxes is None else found.boxes
+            rows = merge_rows(
+                (int(box[:, 0].min()), int(box[:, 1].min()), int(box[:, 0].max()), int(box[:, 1].max()))
+                for box in boxes
+            )
+            lines, scores = [], []
+            for row in rows:
+                crop = image.crop(row)
+                reading = self._read_line(engine, crop)
+                cleaned = _black_on_white(crop)
+                if cleaned is not None:
+                    reading = max(reading, self._read_line(engine, cleaned), key=lambda item: item[1])
+                if reading[0] and reading[1] >= _MIN_LINE_SCORE:
+                    lines.append(clean_text(reading[0], language_code))
+                    scores.append(reading[1])
+        text = "\n".join(lines)
+        logger.info("OCR (neural, %s) confidence %.0f, %d characters",
+                    language_code, 100 * min(scores, default=0), len(text))
+        return text
+
+
+class ScreenOcr:
+    """The neural engine, falling back to Tesseract when it can't run or finds nothing."""
+
+    def __init__(self, neural: NeuralOcr | None = None, tesseract: TesseractOcr | None = None):
+        self._neural = neural or NeuralOcr()
+        self._tesseract = tesseract or TesseractOcr()
+
+    def recognize(self, png: bytes, language_code: str) -> str:
+        if language_code not in _NEURAL_MODELS:
+            return self._tesseract.recognize(png, language_code)
+        try:
+            text = self._neural.recognize(png, language_code)
+        except ImportError:
+            logger.warning("RapidOCR is not installed (requirements-screen.txt); using Tesseract")
+            return self._tesseract.recognize(png, language_code)
+        except Exception:  # model download or inference failure
+            logger.exception("Neural OCR failed; using Tesseract")
+            return self._tesseract.recognize(png, language_code)
+        if text:
+            return text
+        try:
+            return self._tesseract.recognize(png, language_code)
+        except OcrError as exc:
+            logger.info("Tesseract fallback unavailable: %s", exc)
+            return ""

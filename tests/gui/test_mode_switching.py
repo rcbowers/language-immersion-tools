@@ -38,8 +38,9 @@ class _Player:
 @pytest.fixture
 def app(qtbot, window, monkeypatch):  # noqa: F811
     screen = window.screen_workspace_controller
-    monkeypatch.setattr(screen.hotkey, "start", lambda key: "")
-    monkeypatch.setattr(screen.hotkey, "stop", lambda: None)
+    for hotkey in (screen.hotkey, screen.paste_hotkey):
+        monkeypatch.setattr(hotkey, "start", lambda key: "")
+        monkeypatch.setattr(hotkey, "stop", lambda: None)
     monkeypatch.setattr(type(screen.settings), "save", lambda self: None)
     window.show()
     _wait_for_startup(qtbot, window)

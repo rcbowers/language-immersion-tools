@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 SETTINGS_PATH = STATE_DIR / "screen_miner.json"
 DEFAULT_HOTKEY = "Ctrl+Shift+Space"
+PASTE_HOTKEY = "Ctrl+Alt+V"  # fixed; pastes the clipboard from any window
 
 _MODIFIERS = ("ctrl", "shift", "alt", "super")
 # Hotkey name -> X11 keysym name.

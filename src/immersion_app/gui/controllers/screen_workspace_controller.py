@@ -4,13 +4,14 @@ from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QMessageBox
 
 from immersion_app.core.mode import WorkspaceMode
-from immersion_app.core.screen_miner_settings import ScreenMinerSettings
+from immersion_app.core.screen_miner_settings import PASTE_HOTKEY, ScreenMinerSettings
 from immersion_app.core.screen_miner_state import ScreenMinerState
 from immersion_app.gui.controllers.global_hotkey import GlobalHotkey
 from immersion_app.gui.controllers.screen_miner_controller import ScreenMinerController
 from immersion_app.gui.controllers.screen_miner_settings_controller import ScreenMinerSettingsController
+from immersion_app.gui.widgets.screen_miner_tab import ScreenMinerTab
 from immersion_app.gui.widgets.screen_miner_window import SHORTCUT_HELP, ScreenMinerWindow
-from immersion_app.integrations.ocr_backends import TesseractOcr
+from immersion_app.integrations.ocr_backends import ScreenOcr
 
 
 class ScreenWorkspaceController(QObject):
@@ -21,8 +22,10 @@ class ScreenWorkspaceController(QObject):
         self.settings = ScreenMinerSettings.load()
         self.state = ScreenMinerState(self)
         self.window = ScreenMinerWindow(self.state)
+        self.tab = ScreenMinerTab()
+        self._collapsed_geometry = None  # where to put the window back; set while collapsed
         self.controller = ScreenMinerController(
-            self.window, self.state, ocr=TesseractOcr(),
+            self.window, self.state, ocr=ScreenOcr(),
             translator=window.translation_service, anki_service=window.anki_service,
             preferences=lambda: window.user_data["preferences"],
             thread_pool=window.thread_pool, parent=self,
@@ -33,6 +36,11 @@ class ScreenWorkspaceController(QObject):
         )
         self.hotkey = GlobalHotkey(self)
         self.hotkey.triggered.connect(self.controller.start_lasso)
+        self.paste_hotkey = GlobalHotkey(self)
+        self.paste_hotkey.triggered.connect(self.controller.paste_text)
+        self.window.collapse_requested.connect(lambda: self.state.set_collapsed(True))
+        self.tab.expand_requested.connect(lambda: self.state.set_collapsed(False))
+        self.state.changed.connect(self._sync_collapsed)
         self.window.settings_requested.connect(self.settings_controller.show_dialog)
         self.window.help_requested.connect(self.show_help)
         self.window.quit_requested.connect(self.window.close)
@@ -57,8 +65,14 @@ class ScreenWorkspaceController(QObject):
         self.controller.clear_line()
         error = self.hotkey.start(self.settings.hotkey)
         self.window.set_hotkey("" if error else self.settings.hotkey)
+        paste_error = self.paste_hotkey.start(PASTE_HOTKEY)
+        problems = []
         if error:
-            self.state.set_status(f"Global hotkey unavailable: {error}. Use Lasso or paste text.", "warning")
+            problems.append(f"Global hotkey unavailable: {error}. Use Lasso or paste text.")
+        if paste_error:
+            problems.append(f"{PASTE_HOTKEY} unavailable: {paste_error}. Use Ctrl+V in this window.")
+        if problems:
+            self.state.set_status(" ".join(problems), "warning")
 
     def leave(self):
         if self.main_window.mode_manager.current_mode == WorkspaceMode.SCREEN:
@@ -69,16 +83,39 @@ class ScreenWorkspaceController(QObject):
         if not self._active or mode == WorkspaceMode.SCREEN:
             return
         self._active = False
-        geometry = self.window.geometry()
+        geometry = self._collapsed_geometry or self.window.geometry()
+        self._collapsed_geometry = None
+        self.tab.hide()
+        self.state.set_collapsed(False)
         self.settings.geometry = [geometry.x(), geometry.y(), geometry.width(), geometry.height()]
         self.settings.save()
         self.hotkey.stop()
+        self.paste_hotkey.stop()
         self.controller.deactivate()
         # Show before hiding, so the app never has zero visible windows.
         self.main_window.show()
         self.window.hide()
         self.main_window.raise_()
         self.main_window.activateWindow()
+
+    def _sync_collapsed(self):
+        """Swap between the window and its edge tab to match the state."""
+        if not self._active or self.state.collapsed == (self._collapsed_geometry is not None):
+            return
+        if self.state.collapsed:
+            self._collapsed_geometry = self.window.geometry()
+            self.tab.show_beside(self._collapsed_geometry)
+            self.window.hide()
+            # A new native window next time: Cinnamon can drop "always on top" for a re-shown one.
+            self.window.destroy()
+        else:
+            geometry, self._collapsed_geometry = self._collapsed_geometry, None
+            self.window.setGeometry(geometry)
+            self.window.show()
+            self.window.render_state()  # fits anything that arrived while it was hidden
+            self.window.raise_()
+            self.window.activateWindow()
+            self.tab.hide()
 
     def _on_backend_changed(self, backend):
         label = {"auto": "Automatic", "offline": "MarianMT", "online": "Google Translate fallback"}[backend]

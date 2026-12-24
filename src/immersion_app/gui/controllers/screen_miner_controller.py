@@ -61,6 +61,7 @@ class ScreenMinerController(QObject):
         window.line_clear_requested.connect(self.clear_line)
         window.add_requested.connect(self.add_card)
         window.edit_requested.connect(self.start_edit)
+        window.type_requested.connect(self.start_typing)
         window.edit_confirmed.connect(self.finish_edit)
         window.edit_cancelled.connect(lambda: state.set_editing(False))
         window.clear_requested.connect(state.clear_selection)
@@ -102,6 +103,7 @@ class ScreenMinerController(QObject):
 
     def _on_region_selected(self, pixmap: QPixmap) -> None:
         self._close_overlay()
+        self.state.set_collapsed(False)  # the result has to be seen
         self.window.show()
         self.window.raise_()
         self.window.activateWindow()
@@ -124,6 +126,7 @@ class ScreenMinerController(QObject):
         if not line:
             self.state.set_status("There is no text on the clipboard.", "warning")
             return
+        self.state.set_collapsed(False)
         language = self._language()
         self._new_line()
         self._show_line(line, tokenize(line, language), language, split_lines=True)
@@ -186,12 +189,24 @@ class ScreenMinerController(QObject):
             self._add_pending = False
             self.state.set_editing(True)
 
+    def start_typing(self) -> None:
+        """Let the user type any text to translate."""
+        if self.state.editing:
+            return
+        self._add_pending = False
+        if not self.state.line:
+            self._new_line()  # a capture still being read must not replace what is typed
+            self.state.set_status("")
+        self.state.start_typing()
+
     def finish_edit(self, text: str) -> None:
         line = self._tidy(text)
-        if not line or line == self.state.line:
+        typed = self.state.typing
+        if not line or (line == self.state.line and not typed):
             self.state.set_editing(False)
             return
-        language, split_lines = self.state.language, self.state.split_lines
+        language = self._language() if typed else self.state.language
+        split_lines = typed or self.state.split_lines
         self._new_line()
         self._show_line(line, tokenize(line, language), language, split_lines=split_lines)
 

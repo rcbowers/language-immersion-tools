@@ -143,7 +143,7 @@ def test_main_wires_logging_migration_and_window(monkeypatch):
     monkeypatch.setattr(app_module, "setup_logging", lambda: order.append("logging"))
     monkeypatch.setattr(app_module.QFontDatabase, "addApplicationFont", staticmethod(lambda path: order.append("font") or 0))
 
-    assert app_module.main() == 7
+    assert app_module.main([]) == 7
     # Data is migrated before the window loads it; logging is up before the window starts.
     assert order.index("migrate") < order.index("dirs") < order.index("logging") < order.index("window")
     assert order[-2:] == ["show", "exec"]
