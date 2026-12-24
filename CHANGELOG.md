@@ -5,6 +5,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- **Photo Miner for Android** (`android/`): photograph Spanish or Japanese text, tap a sentence (or drag across words) to translate it on the phone, tap a word to focus the card on it and add it to AnkiDroid. Cards look like Screen Miner's, so AnkiWeb sync brings them together. See [`android/README.md`](android/README.md).
 - `immerse` in a terminal, with an optional mode: `immerse screen`, `immerse read [file]`, `immerse video [file]`, `immerse lookup`; `immerse help` lists them. Read and video resume your latest file unless you name one.
 - Screen Miner: hide the window to a slim tab on the screen edge (⇥ button or H). Click the tab to bring it back; drag it to move it. A lasso or global paste also brings it back.
 - Screen Miner: neural OCR (RapidOCR) that reads pixel game fonts such as Pokémon's. Install with `requirements-screen.txt`; Tesseract remains the fallback.

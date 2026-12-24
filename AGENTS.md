@@ -175,6 +175,12 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Tests send real touch events with `tests/gui/touch_helpers.py`.
 - Form dropdowns use `NoScrollComboBox`; style `SettingsDialog` widgets through `_style()` so *Apply* can restyle them.
 
+### Android app (`android/`)
+
+- Kotlin, separate from the Python code. `android/core` has no Android imports and holds all logic and state (`MiningSession`, `PageText`, `Cards.kt`, `CardWriter.kt`); `android/app` holds the Compose screens, camera, ML Kit and AnkiDroid.
+- `Cards.kt` and `Tokenizer.kt` port `screen_miner_service.py`, `tokenizer.py` and `highlight_word_in_sentence`. Both sides test against `tests/fixtures/mining_parity.json`: change card formatting or sentence splitting on both sides, and add the case there.
+- Check with `cd android && ./gradlew :core:test :app:lintDebug :app:assembleDebug`.
+
 ### Settings CLI
 
 - `immersion_settings.py` (root) is the CLI twin of the Settings dialog; `core/settings_store.py` (no GUI) holds the key specs, validation and an atomic read-modify-write of only `anki` and `preferences` in the shared user-data file. When you add a setting to the dialog, add it to `SETTING_SPECS` too.

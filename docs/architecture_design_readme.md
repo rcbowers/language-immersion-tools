@@ -75,6 +75,10 @@ The codebase is organized into **four strict layers** with explicit dependency r
 - ✓ Can use Core domain models
 - ❌ NO GUI imports
 
+### Android App (`android/`)
+
+A standalone Kotlin app that follows the same split: `android/core` (logic and state, no Android imports) and `android/app` (UI, camera, OCR, translation, AnkiDroid). It shares no code with the desktop app. What they share is the card format, held together by `tests/fixtures/mining_parity.json`, which both test suites run.
+
 ### Dependency Flow
 
 ```

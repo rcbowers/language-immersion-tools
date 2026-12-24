@@ -1,0 +1,29 @@
+{
+  "join_lines": [
+    {"text": "el niño\n corrió", "language": "es", "expected": "el niño corrió"},
+    {"text": "映画を\n見た", "language": "ja", "expected": "映画を見た"}
+  ],
+  "split_sentences": [
+    {"text": "¿Dónde estás? Te busqué.", "expected": ["¿Dónde estás?", "Te busqué."]},
+    {"text": "El Sr. García no está… creo. Espera… No.", "expected": ["El Sr. García no está… creo.", "Espera…", "No."]},
+    {"text": "Dijo «¡Ven!» y se fue. Costó 3.50 euros", "expected": ["Dijo «¡Ven!»", "y se fue.", "Costó 3.50 euros"]},
+    {"text": "どこ？ここだ。「行くよ！」と言った。", "expected": ["どこ？", "ここだ。", "「行くよ！」", "と言った。"]}
+  ],
+  "spanish_words": [
+    {"text": "¿Dónde está el niño?", "expected": ["Dónde", "está", "el", "niño"]},
+    {"text": "Un ex-ministro, 98 años; ¡qué pingüino!", "expected": ["Un", "ex-ministro", "98", "años", "qué", "pingüino"]}
+  ],
+  "cards": [
+    {"line": "Voy a casa a pie", "selection": [3, 3], "gloss": "on", "translation": "x",
+     "front": "Voy a casa <span style=\"color: red;\">[a]</span> pie", "back": "on"},
+    {"line": "se dio cuenta ya", "selection": [1, 2], "gloss": "realised", "translation": "x",
+     "front": "se <span style=\"color: red;\">[dio cuenta]</span> ya", "back": "realised"},
+    {"line": "A & B < C", "selection": null, "gloss": "", "translation": " whole line ",
+     "front": "A &amp; B &lt; C", "back": "whole line"}
+  ],
+  "highlight": [
+    {"sentence": "un gato y otro Gato", "word": "gato", "span": null,
+     "expected": "un <span style=\"color: red;\">[gato]</span> y otro <span style=\"color: red;\">[Gato]</span>"},
+    {"sentence": "un gato", "word": "gato", "span": [0, 2], "expected": "un <span style=\"color: red;\">[gato]</span>"}
+  ]
+}

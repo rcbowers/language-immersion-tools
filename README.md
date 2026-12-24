@@ -206,6 +206,10 @@ python immersion_settings.py check              # verify the deck, note type and
 python immersion_settings.py keys               # every setting you can set
 ```
 
+## Android app: Photo Miner
+
+Mines words from photos of printed text into AnkiDroid. It works without the desktop app; see [`android/README.md`](android/README.md).
+
 ## Troubleshooting
 - **Anki says "Not connected."** Make sure Anki is open and AnkiConnect is installed, then click the badge to check again. 
 - **Translations fail or say "rate limited" (HTTP 429).** This app uses the unofficial Google Translate API, which can sometimes be throttled/rate-limited. This only affects the online fallback: install the offline dependencies so translation runs locally, or turn off pre-translation in Settings and wait a while.
