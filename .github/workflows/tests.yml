@@ -47,4 +47,4 @@ jobs:
           cache: gradle
       - name: Test, lint and build
         working-directory: android
-        run: ./gradlew :core:test :app:lintDebug :app:assembleDebug
+        run: ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug

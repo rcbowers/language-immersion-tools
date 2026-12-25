@@ -24,6 +24,7 @@ class PhoneTranslator : Translator, AutoCloseable {
     private val ready = mutableSetOf<String>()
     private val preparing = Mutex()
     private val _downloading = MutableStateFlow(false)
+    /** Whether a model is being downloaded right now. */
     val downloading: StateFlow<Boolean> = _downloading
 
     override suspend fun translate(text: String, language: String): String {

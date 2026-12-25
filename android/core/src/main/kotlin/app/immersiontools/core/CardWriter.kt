@@ -1,7 +1,7 @@
 package app.immersiontools.core
 
 /** What the user can do about a card that was not added. */
-enum class Fix { NONE, GRANT_PERMISSION, OPEN_SETTINGS }
+enum class Fix { NONE, GRANT_PERMISSION, CHOOSE_DECK, OPEN_SETTINGS }
 
 sealed interface AddResult {
     data object Added : AddResult
@@ -30,12 +30,13 @@ val CARD_TAGS = setOf("sentence-mining", "language-immersion-tools", "source:cam
 
 fun writeCard(store: AnkiStore, card: MiningCard, target: CardTarget): AddResult {
     fun settings(message: String) = AddResult.Failed(message, Fix.OPEN_SETTINGS)
+    fun chooseDeck(message: String) = AddResult.Failed(message, Fix.CHOOSE_DECK)
     val silent = AddResult.Failed("AnkiDroid isn't responding. Open AnkiDroid once, then try again.")
 
-    if (target.deck.isBlank()) return settings("Choose an Anki deck first.")
+    if (target.deck.isBlank()) return chooseDeck("Choose an Anki deck first.")
     val decks = store.decks() ?: return silent
     val deck = decks.entries.firstOrNull { it.value == target.deck }?.key
-        ?: return settings("The deck \"${target.deck}\" isn't in AnkiDroid.")
+        ?: return chooseDeck("The deck \"${target.deck}\" isn't in AnkiDroid.")
     val types = store.noteTypes() ?: return silent
     val type = types.entries.firstOrNull { it.value == target.noteType }?.key
         ?: return settings("The note type \"${target.noteType}\" isn't in AnkiDroid.")

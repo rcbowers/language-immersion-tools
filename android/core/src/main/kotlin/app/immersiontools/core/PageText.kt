@@ -1,5 +1,6 @@
 package app.immersiontools.core
 
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -37,8 +38,8 @@ data class Quad(val corners: List<Point>) {
 /** One recognised piece: a word, or a single character in Japanese. */
 data class OcrWord(val text: String, val quad: Quad)
 
-/** A paragraph as the OCR engine grouped it: lines of words. */
-data class OcrBlock(val lines: List<List<OcrWord>>)
+/** A paragraph: lines of words. [direction] is where its lines run to: right, unless the text is vertical or the photo turned. */
+data class OcrBlock(val lines: List<List<OcrWord>>, val direction: Point = Point(1f, 0f))
 
 /** A recognised word and its place in [PageText.text]. */
 data class PlacedWord(val span: Span, val quad: Quad)
@@ -76,8 +77,8 @@ class PageText private constructor(
             val text = StringBuilder()
             val words = mutableListOf<PlacedWord>()
             val sentences = mutableListOf<Span>()
-            val filled = blocks.map { block -> OcrBlock(block.lines.filter { it.isNotEmpty() }) }.filter { it.lines.isNotEmpty() }
-            for (block in readingOrder(filled)) {
+            val filled = blocks.map { block -> block.copy(lines = block.lines.filter { it.isNotEmpty() }) }.filter { it.lines.isNotEmpty() }
+            for (block in readingOrder(filled, language)) {
                 if (text.isNotEmpty()) text.append('\n')
                 val blockStart = text.length
                 block.lines.forEachIndexed { lineIndex, line ->
@@ -113,15 +114,21 @@ class PageText private constructor(
 
 /**
  * Blocks in the order they are read, so that a drag can run from one into the next. The page is cut
- * along empty horizontal strips, and where there are none (columns side by side) along vertical ones.
+ * along empty strips between lines, and where there are none (columns side by side) along strips
+ * across them. Vertical Japanese is the other way round: its tiers are read one after the other.
  */
-internal fun readingOrder(blocks: List<OcrBlock>): List<OcrBlock> {
+internal fun readingOrder(blocks: List<OcrBlock>, language: String): List<OcrBlock> {
+    if (blocks.size < 2) return blocks
+    // Most of the text decides which way the page is held.
+    val d = blocks.groupBy { quarterTurn(it.direction) }.maxBy { (_, some) -> some.sumOf { it.lines.sumOf { line -> line.size } } }.key
+    val tiers = language == JAPANESE && d.y > 0
+
     class Box(val block: OcrBlock) {
-        private val quads = block.lines.flatten().map { it.quad }
-        val left = quads.minOf { it.left }
-        val top = quads.minOf { it.top }
-        val right = quads.maxOf { it.right }
-        val bottom = quads.maxOf { it.bottom }
+        private val corners = block.lines.flatten().flatMap { it.quad.corners }
+        val left = corners.minOf { it.x * d.x + it.y * d.y }
+        val right = corners.maxOf { it.x * d.x + it.y * d.y }
+        val top = corners.minOf { it.y * d.x - it.x * d.y }
+        val bottom = corners.maxOf { it.y * d.x - it.x * d.y }
     }
 
     fun cut(boxes: List<Box>, start: (Box) -> Float, end: (Box) -> Float): List<List<Box>> {
@@ -136,11 +143,16 @@ internal fun readingOrder(blocks: List<OcrBlock>): List<OcrBlock> {
 
     fun order(boxes: List<Box>): List<Box> {
         if (boxes.size < 2) return boxes
-        val rows = cut(boxes, { it.top }, { it.bottom })
-        if (rows.size > 1) return rows.flatMap(::order)
-        val columns = cut(boxes, { it.left }, { it.right })
-        if (columns.size > 1) return columns.flatMap(::order)
+        val rows = { cut(boxes, { it.top }, { it.bottom }) }
+        val columns = { cut(boxes, { it.left }, { it.right }) }
+        for (way in if (tiers) listOf(columns, rows) else listOf(rows, columns)) {
+            val groups = way()
+            if (groups.size > 1) return groups.flatMap(::order)
+        }
         return boxes.sortedBy { it.top }
     }
     return order(blocks.map(::Box)).map { it.block }
 }
+
+private fun quarterTurn(d: Point) =
+    if (abs(d.x) >= abs(d.y)) Point(if (d.x < 0) -1f else 1f, 0f) else Point(0f, if (d.y < 0) -1f else 1f)

@@ -178,8 +178,10 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 ### Android app (`android/`)
 
 - Kotlin, separate from the Python code. `android/core` has no Android imports and holds all logic and state (`MiningSession`, `PageText`, `Cards.kt`, `CardWriter.kt`); `android/app` holds the Compose screens, camera, ML Kit and AnkiDroid.
+- Photos are read by `PageReader` in `android/core/.../ocr` (PaddleOCR models, ONNX Runtime): detect, straighten each line along its curve, recognise, join into paragraphs. `PageReaderTest` runs the real models on the pictures in `core/src/test/resources/photos`. ML Kit is the *Fast* option and the fallback. Gradle downloads the models to `android/models` (not in git).
 - `Cards.kt` and `Tokenizer.kt` port `screen_miner_service.py`, `tokenizer.py` and `highlight_word_in_sentence`. Both sides test against `tests/fixtures/mining_parity.json`: change card formatting or sentence splitting on both sides, and add the case there.
-- Check with `cd android && ./gradlew :core:test :app:lintDebug :app:assembleDebug`.
+- Screens take plain state and callbacks; everything outside the app goes through `Services`. `ScreensTest` runs the real app on fakes and saves a picture of each screen in `app/build/outputs/screens`: look at them after a UI change.
+- Check with `cd android && ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
 
 ### Settings CLI
 

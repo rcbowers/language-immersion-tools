@@ -35,6 +35,8 @@ data class MiningState(
     val glossing: Boolean = false,
     val adding: Boolean = false,
     val status: Status? = null,
+    /** What is in Anki from this line; null stands for the whole sentence. */
+    val added: Set<Selection?> = emptySet(),
 )
 
 /**
@@ -103,6 +105,36 @@ class MiningSession(
         select(minOf(anchor, index)..maxOf(anchor, index))
     }
 
+    /** Select a phrase in one go. */
+    fun selectWords(first: Int, last: Int) {
+        val words = _state.value.tokens.indices
+        if (first !in words || last !in words) return
+        anchor = first
+        select(minOf(first, last)..maxOf(first, last))
+    }
+
+    fun clearSelection() = select(null)
+
+    /** Replace the line's translation by hand; blank asks the translator again. */
+    fun editTranslation(text: String) {
+        if (_state.value.line.isEmpty()) return
+        lineJob?.cancel()
+        addWhenTranslated = false
+        _state.update { it.copy(translation = text.trim(), translating = false, status = null) }
+        if (text.isBlank()) translateLine()
+    }
+
+    /** Replace the selected word's translation by hand; blank asks the translator again. */
+    fun editGloss(text: String) {
+        val now = _state.value
+        val query = glossQuery(now.line, now.tokens, now.selection ?: return, now.language)
+        glossJob?.cancel()
+        addWhenTranslated = false
+        glosses.remove(query)
+        _state.update { it.copy(gloss = text.trim(), glossing = false, status = null) }
+        if (text.isBlank()) translateSelection() else glosses[query] = text.trim()
+    }
+
     fun addCard() {
         val now = _state.value
         if (now.line.isEmpty() || now.adding) return
@@ -130,9 +162,11 @@ class MiningSession(
                 AddResult.Duplicate -> Status("Already in Anki.", StatusKind.WARNING)
                 is AddResult.Failed -> Status(result.message, StatusKind.ERROR, result.fix)
             }
+            val inAnki = result == AddResult.Added || result == AddResult.Duplicate
             _state.update {
                 // A different line may be open by now; it keeps its own state.
-                if (it.line == now.line) it.copy(adding = false, status = status) else it.copy(status = status)
+                if (it.line != now.line) it.copy(status = status)
+                else it.copy(adding = false, status = status, added = if (inAnki) it.added + setOf(now.selection) else it.added)
             }
         }
     }

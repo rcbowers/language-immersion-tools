@@ -1,88 +1,137 @@
 package app.immersiontools
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.immersiontools.core.CardTarget
 import app.immersiontools.core.Fix
 
-/** Where the cards of the current language go. [refresh] changes when AnkiDroid should be asked again. */
+/** Where each language's cards go, and how photos from the gallery are read. */
 @Composable
-fun SettingsScreen(model: MinerViewModel, language: String, refresh: Int, onAllow: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
-    BackHandler(onBack = onDone)
-    val target by remember(language) { model.settings.target(language) }.collectAsState(CardTarget())
-    val problem = remember(refresh) { model.anki.problem() }
-    val choices by produceState<Result<AnkiChoices?>?>(null, refresh) { value = runCatching { model.anki.choices() } }
-    fun save(changed: CardTarget) = model.saveTarget(language, changed)
-
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Cards for ${languageName(language)}", style = MaterialTheme.typography.titleLarge)
-        val found = choices?.getOrNull()
-        when {
-            problem != null -> {
-                Text(problem.message)
-                if (problem.fix == Fix.GRANT_PERMISSION) Button(onAllow) { Text("Allow") }
-            }
-            choices == null -> Text("Asking AnkiDroid…")
-            found == null -> Text("AnkiDroid isn't responding. Open it once, then come back.")
-            else -> {
-                val fields = found.noteTypes[target.noteType].orEmpty()
-                Choice("Deck", target.deck, found.decks) { save(target.copy(deck = it)) }
-                Choice("Note type", target.noteType, found.noteTypes.keys.toList()) { type ->
-                    // Keep the fields if the new type has them, otherwise take its first two.
-                    val names = found.noteTypes[type].orEmpty()
-                    val kept = target.sentenceField in names && target.translationField in names
-                    save(
-                        if (kept) target.copy(noteType = type)
-                        else CardTarget(target.deck, type, names.getOrElse(0) { "" }, names.getOrElse(1) { "" })
-                    )
+fun SettingsScreen(
+    language: String,
+    target: CardTarget,
+    anki: AnkiLookup,
+    fastGallery: Boolean,
+    onLanguage: (String) -> Unit,
+    onFastGallery: (Boolean) -> Unit,
+    onTarget: (CardTarget) -> Unit,
+    onAllow: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        TopBar(onBack) { Text("Settings", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleLarge) }
+        Column(
+            Modifier.widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Group("Language") {
+                Choice("Cards in", languageName(language), LANGUAGES.map(::languageName)) { name ->
+                    onLanguage(LANGUAGES.first { languageName(it) == name })
                 }
-                Choice("Sentence goes in", target.sentenceField, fields) { save(target.copy(sentenceField = it)) }
-                Choice("Translation goes in", target.translationField, fields) { save(target.copy(translationField = it)) }
                 Text(
-                    "Use the same deck, note type and fields as on your computer. AnkiWeb sync brings the cards together.",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Each language keeps its own Anki settings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Group("Anki") {
+                when (anki) {
+                    AnkiLookup.Loading -> Text("Asking AnkiDroid…")
+                    is AnkiLookup.Problem -> MessageBox(
+                        anki.message, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer,
+                        action = "Allow".takeIf { anki.fix == Fix.GRANT_PERMISSION }, onAction = onAllow,
+                    )
+                    is AnkiLookup.Found -> AnkiFields(target, anki.choices, onTarget)
+                }
+            }
+            Group("Photos from the gallery") {
+                Choice("Text recognition", if (fastGallery) FAST else ACCURATE, listOf(ACCURATE, FAST)) { onFastGallery(it == FAST) }
+                Text(
+                    "Accurate takes a few seconds and copes with curved pages, blur and poor light. Fast is instant but makes more mistakes. " +
+                        "For new photos, choose with the camera button.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        Button(onDone) { Text("Done") }
     }
 }
 
+private const val ACCURATE = "Accurate"
+private const val FAST = "Fast"
+
+@Composable
+private fun AnkiFields(target: CardTarget, choices: AnkiChoices, onTarget: (CardTarget) -> Unit) {
+    val fields = choices.noteTypes[target.noteType].orEmpty()
+    Choice("Deck", target.deck, choices.decks) { onTarget(target.copy(deck = it)) }
+    Choice("Note type", target.noteType, choices.noteTypes.keys.toList()) { type ->
+        // Keep the fields if the new type has them, otherwise take its first two.
+        val names = choices.noteTypes[type].orEmpty()
+        val kept = target.sentenceField in names && target.translationField in names
+        onTarget(
+            if (kept) target.copy(noteType = type)
+            else CardTarget(target.deck, type, names.getOrElse(0) { "" }, names.getOrElse(1) { "" })
+        )
+    }
+    Choice("Sentence goes in", target.sentenceField, fields) { onTarget(target.copy(sentenceField = it)) }
+    Choice("Translation goes in", target.translationField, fields) { onTarget(target.copy(translationField = it)) }
+    Text(
+        "Use the same choices as on your computer, and AnkiWeb sync brings the cards together.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun Group(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, Modifier.padding(start = 4.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+        Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium) {
+            Column(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp)) { content() }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Choice(label: String, value: String, options: List<String>, onChoose: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Column {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        Box {
-            OutlinedButton({ open = true }, Modifier.fillMaxWidth()) { Text(value.ifEmpty { "Choose…" }) }
-            DropdownMenu(open, { open = false }) {
-                for (option in options) DropdownMenuItem({ Text(option) }, { open = false; onChoose(option) })
-            }
+    ExposedDropdownMenuBox(open, { open = it }) {
+        OutlinedTextField(
+            value.ifEmpty { "Choose…" }, {},
+            Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            readOnly = true,
+            singleLine = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+        )
+        ExposedDropdownMenu(open, { open = false }) {
+            for (option in options) DropdownMenuItem({ Text(option) }, { open = false; onChoose(option) })
         }
     }
 }

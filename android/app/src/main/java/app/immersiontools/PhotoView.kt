@@ -24,8 +24,10 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -39,23 +41,25 @@ import kotlin.math.min
 
 private enum class Gesture { UNDECIDED, SELECT, MOVE }
 
-/** How the photo is placed on the screen: photo pixels * [scale] + [offset]. */
-private class Placement(private val photo: Size) {
+/** How the photo is placed on the screen: photo pixels * [scale] + [offset]. Kept while the text page is open. */
+class Placement(private val photo: Size) {
+    constructor(photo: Bitmap) : this(Size(photo.width.toFloat(), photo.height.toFloat()))
+
     var scale by mutableFloatStateOf(0f)
     var offset by mutableStateOf(Offset.Zero)
     private var fit = 0f
     private var view = Size.Zero
 
     fun resize(size: Size) {
-        val first = view == Size.Zero
-        view = size
+        val refit = view.width != size.width // first shown, or the phone was turned
         if (size.minDimension <= 0f) return
-        if (first) {
+        view = size
+        if (refit) {
             fit = min(size.width / photo.width, size.height / photo.height)
             scale = fit
             offset = Offset((size.width - photo.width * fit) / 2, (size.height - photo.height * fit) / 2)
         } else {
-            move(Offset.Zero) // the photo stays put when the sheet opens
+            move(Offset.Zero) // the photo stays put when the bar below it appears
         }
     }
 
@@ -75,16 +79,6 @@ private class Placement(private val photo: Size) {
         scale = next
         move(Offset.Zero)
     }
-
-    /** Scroll up just enough that the picked words are not below the visible part. */
-    fun reveal(quads: List<Quad>, margin: Float) {
-        if (quads.isEmpty() || scale == 0f) return
-        val top = quads.minOf { it.top } * scale + offset.y
-        val bottom = quads.maxOf { it.bottom } * scale + offset.y
-        val hidden = bottom + margin - view.height
-        if (hidden > 0) move(Offset(0f, -min(hidden, max(0f, top - margin))))
-        else if (top < 0) move(Offset(0f, margin - top))
-    }
 }
 
 /**
@@ -94,6 +88,7 @@ private class Placement(private val photo: Size) {
 @Composable
 fun PhotoView(
     photo: Bitmap,
+    placement: Placement,
     page: PageText?,
     picked: Span?,
     onTapWord: (Int) -> Unit,
@@ -102,21 +97,16 @@ fun PhotoView(
     modifier: Modifier = Modifier,
 ) {
     val image = remember(photo) { photo.asImageBitmap() }
-    val placement = remember(photo) { Placement(Size(photo.width.toFloat(), photo.height.toFloat())) }
     val outlines = remember(page) { page?.words.orEmpty().map { it.quad.toPath() } }
     var dragged by remember(page) { mutableStateOf<Span?>(null) }
     var viewSize by remember { mutableStateOf(Size.Zero) }
     val tapWord by rememberUpdatedState(onTapWord)
     val dragWords by rememberUpdatedState(onDragWords)
     val tapEmpty by rememberUpdatedState(onTapEmpty)
-    val margin = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
+    val haptics = LocalHapticFeedback.current
+    val colors = LocalPhotoColors.current
 
     LaunchedEffect(placement, viewSize) { placement.resize(viewSize) }
-    LaunchedEffect(page, picked, viewSize) {
-        if (page != null && picked != null) {
-            placement.reveal(page.words.filter { it.span.overlaps(picked) }.map { it.quad }, margin)
-        }
-    }
 
     Canvas(
         modifier
@@ -144,6 +134,7 @@ fun PhotoView(
                             (finger.position - down.position).getDistance() > viewConfiguration.touchSlop
                         ) {
                             gesture = if (first != null) Gesture.SELECT else Gesture.MOVE
+                            if (gesture == Gesture.SELECT) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                         if (gesture == Gesture.SELECT && finger != null && page != null && first != null) {
                             last = page.wordAt(placement.toPhoto(finger.position), Float.MAX_VALUE)
@@ -174,13 +165,13 @@ fun PhotoView(
             drawImage(image)
             outlines.forEachIndexed { i, path ->
                 val on = active != null && page != null && page.words[i].span.overlaps(active)
-                drawPath(path, if (on) Colors.PickedWord else Colors.FoundWord)
+                drawPath(path, if (on) colors.picked else colors.found)
             }
         }
     }
 }
 
-private fun Quad.toPath() = Path().apply {
+fun Quad.toPath() = Path().apply {
     corners.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
     close()
 }

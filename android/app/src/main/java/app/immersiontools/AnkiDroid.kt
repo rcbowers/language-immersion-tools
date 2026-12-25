@@ -18,6 +18,13 @@ const val ANKI_PERMISSION = AddContentApi.READ_WRITE_PERMISSION
 /** Deck names, and the fields of each note type. */
 data class AnkiChoices(val decks: List<String>, val noteTypes: Map<String, List<String>>)
 
+/** What AnkiDroid answered when asked for its decks and note types. */
+sealed interface AnkiLookup {
+    data object Loading : AnkiLookup
+    data class Found(val choices: AnkiChoices) : AnkiLookup
+    data class Problem(val message: String, val fix: Fix = Fix.NONE) : AnkiLookup
+}
+
 class AnkiDroid(private val context: Context) {
     /** Why AnkiDroid can't be used right now, or null if it can. */
     fun problem(): AddResult.Failed? = when {
@@ -33,16 +40,22 @@ class AnkiDroid(private val context: Context) {
         problem() ?: writeCard(ApiStore(AddContentApi(context)), card, target)
     }
 
-    /** What the settings screen offers; null if AnkiDroid gives no answer. */
-    suspend fun choices(): AnkiChoices? = withContext(Dispatchers.IO) {
-        if (problem() != null) return@withContext null
-        val store = ApiStore(AddContentApi(context))
-        val decks = store.decks() ?: return@withContext null
-        val types = store.noteTypes() ?: return@withContext null
-        AnkiChoices(
-            decks.values.sorted(),
-            types.entries.sortedBy { it.value }.associate { (id, name) -> name to store.fields(id).orEmpty() },
-        )
+    suspend fun lookup(): AnkiLookup = withContext(Dispatchers.IO) {
+        problem()?.let { return@withContext AnkiLookup.Problem(it.message, it.fix) }
+        val silent = AnkiLookup.Problem("AnkiDroid isn't responding. Open it once, then come back.")
+        try {
+            val store = ApiStore(AddContentApi(context))
+            val decks = store.decks() ?: return@withContext silent
+            val types = store.noteTypes() ?: return@withContext silent
+            AnkiLookup.Found(
+                AnkiChoices(
+                    decks.values.sorted(),
+                    types.entries.sortedBy { it.value }.associate { (id, name) -> name to store.fields(id).orEmpty() },
+                )
+            )
+        } catch (e: RuntimeException) { // whatever its content provider throws
+            silent
+        }
     }
 }
 

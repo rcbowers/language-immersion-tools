@@ -127,4 +127,47 @@ class MiningSessionTest {
         s.addCard(); advanceUntilIdle()
         assertEquals("映画を<span style=\"color: red;\">[見]</span>ました。", added.single().frontHtml())
     }
+
+    @Test
+    fun `an edited translation survives a late one and reaches the card`() = run { s ->
+        val late = hold("Voy a casa")
+        s.setLine("Voy a casa", SPANISH); advanceUntilIdle()
+        s.editTranslation(" I'm going home ")
+        late.complete("LATE"); advanceUntilIdle()
+        assertEquals("I'm going home", s.state.value.translation)
+        s.addCard(); advanceUntilIdle()
+        assertEquals("I'm going home", added.single().translation)
+    }
+
+    @Test
+    fun `an edited word is remembered, and clearing it translates again`() = run { s ->
+        val late = hold("casa")
+        s.setLine("Voy a casa", SPANISH); advanceUntilIdle()
+        s.tap(2); advanceUntilIdle()
+        s.editGloss("home")
+        late.complete("LATE"); advanceUntilIdle()
+        s.tap(0); advanceUntilIdle(); s.tap(2); advanceUntilIdle()
+        assertEquals("home", s.state.value.gloss)
+        s.editGloss(" "); advanceUntilIdle()
+        assertEquals("LATE", s.state.value.gloss)
+        s.editTranslation(""); advanceUntilIdle()
+        assertEquals("<Voy a casa>", s.state.value.translation)
+    }
+
+    @Test
+    fun `what was added is tracked until the line changes`() = run { s ->
+        s.setLine("Voy a casa", SPANISH); advanceUntilIdle()
+        s.addCard(); advanceUntilIdle()
+        s.selectWords(2, 1); advanceUntilIdle()
+        assertEquals(setOf<Selection?>(null), s.state.value.added)
+        result = AddResult.Duplicate
+        s.addCard(); advanceUntilIdle()
+        assertEquals(setOf(null, 1..2), s.state.value.added)
+        s.tap(0); advanceUntilIdle()
+        result = AddResult.Failed("no")
+        s.addCard(); advanceUntilIdle()
+        assertEquals(setOf(null, 1..2), s.state.value.added)
+        s.setLine("Otra", SPANISH)
+        assertTrue(s.state.value.added.isEmpty())
+    }
 }

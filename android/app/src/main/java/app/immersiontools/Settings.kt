@@ -2,6 +2,7 @@ package app.immersiontools
 
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.store by preferencesDataStore("settings")
+private val FAST_GALLERY = booleanPreferencesKey("fast_gallery")
 private val LANGUAGE = stringPreferencesKey("language")
 
 /** The language last used, and where each language's cards go. */
@@ -19,6 +21,12 @@ class Settings(private val context: Context) {
 
     suspend fun setLanguage(language: String) {
         context.store.edit { it[LANGUAGE] = language }
+    }
+
+    val fastGallery: Flow<Boolean> = context.store.data.map { it[FAST_GALLERY] ?: false }
+
+    suspend fun setFastGallery(fast: Boolean) {
+        context.store.edit { it[FAST_GALLERY] = fast }
     }
 
     fun target(language: String): Flow<CardTarget> = context.store.data.map { saved ->

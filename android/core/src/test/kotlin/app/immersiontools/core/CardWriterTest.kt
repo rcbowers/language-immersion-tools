@@ -43,8 +43,8 @@ class CardWriterTest {
     @Test
     fun `problems with the setup point to settings`() {
         fun fix(store: Store, target: CardTarget) = (writeCard(store, card, target) as AddResult.Failed).fix
-        assertEquals(Fix.OPEN_SETTINGS, fix(Store(), CardTarget()))
-        assertEquals(Fix.OPEN_SETTINGS, fix(Store(), target.copy(deck = "gone")))
+        assertEquals(Fix.CHOOSE_DECK, fix(Store(), CardTarget()))
+        assertEquals(Fix.CHOOSE_DECK, fix(Store(), target.copy(deck = "gone")))
         assertEquals(Fix.OPEN_SETTINGS, fix(Store(), target.copy(noteType = "gone")))
         assertEquals(Fix.OPEN_SETTINGS, fix(Store(fieldNames = listOf("Front")), target))
         assertEquals(Fix.NONE, fix(Store(decks = null), target))
