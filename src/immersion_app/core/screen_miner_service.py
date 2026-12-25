@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import re
-
 from immersion_app.core.mining_card import MiningCard
+from immersion_app.core.sentence_splitter import split_sentences
 from immersion_app.core.tokenizer import UNSPACED_LANGUAGES, Token
 
 Selection = tuple[int, int]  # first and last token index, inclusive
@@ -20,28 +19,6 @@ def join_lines(text: str, language: str) -> str:
     """The subtitle as one sentence: line breaks become spaces (nothing for Japanese/Chinese)."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return ("" if language in UNSPACED_LANGUAGES else " ").join(lines)
-
-
-# A sentence runs to its closing punctuation; Latin punctuation also needs a space after it.
-_SENTENCE = re.compile(r""".+?(?:[。！？]+[」』）"”]*|[.!?…]+["'»”’)\]]*(?=\s|$)|$)""")
-_NOT_AN_END = re.compile(r"(?:\b(?:sr|sra|srta|dr|dra|ud|uds|mr|mrs|mme)\.|…|\.\.\.)$", re.IGNORECASE)
-
-
-def split_sentences(text: str) -> list[str]:
-    sentences: list[str] = []
-    carry = ""
-    for match in _SENTENCE.finditer(text):
-        piece = carry + match.group()
-        rest = text[match.end():].lstrip()
-        trailing = _NOT_AN_END.search(piece)
-        # "Sr. García" and "es que… no sé" carry on; "Espera… No." does not.
-        if rest and trailing and (trailing.group() not in ("…", "...") or rest[0].islower()):
-            carry = piece
-            continue
-        carry = ""
-        if piece.strip():
-            sentences.append(piece.strip())
-    return sentences
 
 
 def translation_blocks(line: str, language: str, *, split_lines: bool) -> list[list[str]]:

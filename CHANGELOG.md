@@ -5,6 +5,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- **Generate content** section on the launcher, with **(Text) Space out sentences**: makes an EPUB copy of a PDF or EPUB with a wide gap after every sentence, and long sentences broken onto indented lines at natural pauses. Pictures and the contents list are kept, the original is untouched, and the copy opens in the reader. A card made from any line of a sentence gets the whole sentence.
 - `immerse` in a terminal, with an optional mode: `immerse screen`, `immerse read [file]`, `immerse video [file]`, `immerse lookup`; `immerse help` lists them. Read and video resume your latest file unless you name one.
 - Screen Miner: hide the window to a slim tab on the screen edge (⇥ button or H). Click the tab to bring it back; drag it to move it. A lasso or global paste also brings it back.
 - Screen Miner: neural OCR (RapidOCR) that reads pixel game fonts such as Pokémon's. Install with `requirements-screen.txt`; Tesseract remains the fallback.
