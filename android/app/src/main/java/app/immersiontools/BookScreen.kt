@@ -36,12 +36,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -49,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,7 +83,9 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -92,12 +98,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.immersiontools.core.book.Book
-import app.immersiontools.core.book.Match
+import app.immersiontools.core.Span
 import app.immersiontools.core.book.Page
 import app.immersiontools.core.book.Picked
 import app.immersiontools.core.book.PictureBlock
 import app.immersiontools.core.book.Position
 import app.immersiontools.core.book.Slice
+import app.immersiontools.core.book.Stage
 import app.immersiontools.core.book.TextBlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -163,12 +170,12 @@ private class PageGeometry(val layout: BookLayout, val page: Page) {
         return Rect(x, box.top, x, box.bottom).translate(0f, toText(slice))
     }
 
-    /** Top and bottom of the picked words on this page. */
-    fun extent(picked: Picked): ClosedFloatingPointRange<Float>? {
-        val slice = page.slices.firstOrNull { it.block == picked.block } ?: return null
-        val text = layout.text(picked.block).result
-        val first = text.getLineForOffset(picked.words.start).coerceIn(slice.first, slice.last - 1)
-        val last = text.getLineForOffset(picked.words.end - 1).coerceIn(slice.first, slice.last - 1)
+    /** Top and bottom of some words on this page. */
+    fun extent(block: Int, words: Span): ClosedFloatingPointRange<Float>? {
+        val slice = page.slices.firstOrNull { it.block == block } ?: return null
+        val text = layout.text(block).result
+        val first = text.getLineForOffset(words.start).coerceIn(slice.first, slice.last - 1)
+        val last = text.getLineForOffset(words.end - 1).coerceIn(slice.first, slice.last - 1)
         return text.getLineTop(first) + toText(slice)..text.getLineBottom(last) + toText(slice)
     }
 
@@ -197,7 +204,23 @@ fun BookScreen(
     val picked by model.session.picked.collectAsState()
     var overlay by remember { mutableStateOf(Overlay.NONE) }
     BackHandler(overlay != Overlay.NONE) { overlay = if (overlay == Overlay.BARS) Overlay.NONE else Overlay.BARS }
+    val narration by model.narrator.state.collectAsState()
+    val stage = narration.stage
+    /** Where the page on the screen starts. */
+    var pageStart by remember { mutableStateOf(model.position) }
+    BackHandler(stage != Stage.OFF && overlay == Overlay.NONE) {
+        when (stage) {
+            Stage.CHOOSING -> model.narrator.cancelChoosing()
+            Stage.PLAYING -> model.narrator.pause()
+            else -> model.narrator.stop()
+        }
+    }
     BackHandler(picked != null) { model.session.clear() }
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
 
     AppTheme(isDarkPage(look)) {
         val white = look.color == PageColor.WHITE
@@ -207,12 +230,15 @@ fun BookScreen(
             BoxWithConstraints {
                 val whole = maxHeight
                 var panelHeight by remember { mutableIntStateOf(0) }
+                var listenHeight by remember { mutableIntStateOf(0) }
+                val paused = stage == Stage.PAUSED && picked == null && overlay == Overlay.NONE
                 var dragging by remember { mutableStateOf(false) } // then the panel makes way
                 Pages(
-                    model, open.book, look, open.info.language, picked, if (picked == null) 0 else panelHeight, ink,
+                    model, open.book, look, open.info.language, picked, if (picked != null) panelHeight else if (paused) listenHeight else 0, ink,
                     barsOpen = overlay != Overlay.NONE,
                     onBars = { overlay = if (overlay == Overlay.NONE) Overlay.BARS else Overlay.NONE },
                     onDragging = { dragging = it },
+                    onPage = { pageStart = it },
                 )
                 AnimatedVisibility(
                     picked != null && !dragging, Modifier.align(Alignment.BottomCenter),
@@ -236,6 +262,17 @@ fun BookScreen(
                         )
                     }
                 }
+                AnimatedVisibility(paused, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                    ListenPanel(model, narration, open.info.language, Modifier.heightIn(max = whole * 0.6f).onSizeChanged { listenHeight = it.height })
+                }
+                AnimatedVisibility(stage == Stage.CHOOSING, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                    StartPrompt({ model.narrator.start(pageStart) }, model.narrator::cancelChoosing)
+                }
+                if (stage == Stage.PLAYING) {
+                    FilledIconButton(model.narrator::pause, Modifier.align(Alignment.BottomEnd).safeBottom().padding(end = 12.dp).size(48.dp)) {
+                        Icon(painterResource(R.drawable.ic_pause), "Pause")
+                    }
+                }
                 Bars(model, open, look, overlay, { overlay = it }, onSettings, onBack)
             }
         }
@@ -245,7 +282,7 @@ fun BookScreen(
 @Composable
 private fun Pages(
     model: ReaderModel, book: Book, look: ReadingLook, language: String, picked: Picked?, panelHeight: Int, ink: Color,
-    barsOpen: Boolean, onBars: () -> Unit, onDragging: (Boolean) -> Unit,
+    barsOpen: Boolean, onBars: () -> Unit, onDragging: (Boolean) -> Unit, onPage: (Position) -> Unit,
 ) {
     val density = LocalDensity.current
     val fonts = LocalFontFamilyResolver.current
@@ -277,17 +314,21 @@ private fun Pages(
         var dragged by remember { mutableStateOf<Picked?>(null) }
         val shown = dragged ?: picked
         val geometry = remember(layout, current) { PageGeometry(layout, current) }
+        LaunchedEffect(current.start) { onPage(current.start) }
+        val narration by model.narrator.state.collectAsState()
+        val stage = narration.stage
+        val spoken = narration.passage?.takeIf { stage == Stage.PLAYING || stage == Stage.PAUSED }
 
         // While the panel is open the page can be moved up, until its last line is above the panel.
         val caret = with(density) { CARET.toPx() }
         val bottomInset = WindowInsets.systemBars.union(WindowInsets.displayCutout).getBottom(density)
         val free = screenHeight + bottomInset - panelHeight - header - caret - with(density) { 10.dp.toPx() }
-        val most = if (picked == null || panelHeight == 0) 0f else maxOf(0f, current.slices.last().bottom - free)
+        val most = if (panelHeight == 0) 0f else maxOf(0f, current.slices.last().bottom - free)
         val lifted = remember(current) { Animatable(0f) }
         val shift = -lifted.value
         // Stays where the reader put it, unless the picked words would be out of sight.
-        LaunchedEffect(lifted, picked, most) {
-            val words = picked?.let(geometry::extent)
+        LaunchedEffect(lifted, picked, spoken, most) {
+            val words = if (picked != null) geometry.extent(picked.block, picked.words) else spoken?.let { geometry.extent(it.block, it.highlighted) }
             val least = if (words == null || most == 0f) 0f else (words.endInclusive - free).coerceIn(0f, maxOf(0f, words.start))
             val highest = words?.start?.coerceIn(least, maxOf(least, most)) ?: most
             val to = lifted.value.coerceIn(least, highest)
@@ -309,6 +350,8 @@ private fun Pages(
                 val hit = geometry.characterAt(onPage, with(density) { 8.dp.toPx() })
                 when {
                     barsOpen -> onBars()
+                    stage == Stage.PLAYING -> model.narrator.pause()
+                    stage == Stage.CHOOSING -> if (hit != null) model.narrator.start(Position(hit.block, hit.offset))
                     hit != null -> model.session.tap(hit.block, hit.offset)
                     picked != null -> model.session.clear()
                     point.x < margin -> turn(false)
@@ -379,7 +422,8 @@ private fun Pages(
             for ((index, page) in listOf(-1 to spread.previous, 0 to current, 1 to spread.next)) {
                 if (page == null || (index != 0 && turned.value == 0f)) continue
                 PageView(
-                    model, layout, page, ink, if (index == 0) shown else null, model.found.takeIf { shown == null }, colors.primaryContainer, colors.primary,
+                    model, layout, page, ink, if (index == 0) shown else null,
+                    if (shown != null) null else spoken?.let { Marked(it.block, it.highlighted) } ?: model.found?.let { Marked(it.block, it.span) }, colors.primaryContainer, colors.primary,
                     Modifier.fillMaxSize().graphicsLayer {
                         translationX = turned.value + index * screenWidth
                         translationY = if (index == 0) shift else 0f
@@ -387,9 +431,10 @@ private fun Pages(
                 )
             }
         }
-        if (picked == null) {
+        if (panelHeight == 0) {
             Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = MARGIN, vertical = 10.dp),
+                // Beside the pause button.
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = MARGIN, end = if (stage == Stage.PLAYING) 72.dp else MARGIN, top = 10.dp, bottom = 10.dp),
                 Arrangement.spacedBy(16.dp),
             ) {
                 val style = MaterialTheme.typography.labelMedium
@@ -469,9 +514,12 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.readerGe
     act().onSwipeDone(velocity.calculateVelocity().x)
 }
 
+/** Words to show without carets: found, or being read aloud. */
+private class Marked(val block: Int, val span: Span)
+
 @Composable
 private fun PageView(
-    model: ReaderModel, layout: BookLayout, page: Page, ink: Color, picked: Picked?, found: Match?, marker: Color, caret: Color, modifier: Modifier,
+    model: ReaderModel, layout: BookLayout, page: Page, ink: Color, picked: Picked?, marked: Marked?, marker: Color, caret: Color, modifier: Modifier,
 ) {
     val pictures = remember(layout, page) { mutableStateMapOf<Int, Bitmap>() }
     LaunchedEffect(layout, page) {
@@ -496,7 +544,7 @@ private fun PageView(
                 val text = layout.text(slice.block)
                 clipRect(-size.width, slice.top, size.width * 2, slice.bottom) {
                     translate(0f, geometry.toText(slice)) {
-                        val span = picked?.takeIf { it.block == slice.block }?.highlighted ?: found?.takeIf { it.block == slice.block }?.span
+                        val span = picked?.takeIf { it.block == slice.block }?.highlighted ?: marked?.takeIf { it.block == slice.block }?.span
                         if (span != null) for (box in text.boxes(span.start, span.end)) drawRect(marker, box.topLeft, box.size)
                         drawText(text.result, ink)
                     }
@@ -537,6 +585,10 @@ private fun androidx.compose.foundation.layout.BoxScope.Bars(
             Box(Modifier.safeTop()) {
                 TopBar(onBack) {
                     Text(open.info.title, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    ActionIcon(R.drawable.ic_play, "Listen", {
+                        onOverlay(Overlay.NONE)
+                        if (model.narrator.state.value.stage == Stage.PAUSED) model.resumeListening() else model.chooseStart()
+                    })
                     if (book.contents.isNotEmpty()) ActionIcon(R.drawable.ic_list, "Contents", { onOverlay(Overlay.CONTENTS) })
                     TextButton({ onOverlay(if (overlay == Overlay.LOOK) Overlay.BARS else Overlay.LOOK) }, Modifier.semantics { contentDescription = "Text and page" }) {
                         Text("Aa", style = MaterialTheme.typography.titleLarge)

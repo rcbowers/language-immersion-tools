@@ -26,6 +26,16 @@ Reads PDFs and EPUBs with their text fitted to the screen.
 4. *Translate sentence* translates the whole sentence, for a card about it; *Back to word* returns. *Edit* corrects the translation.
 5. Press *Add to Anki*. The card has the whole sentence on the front and is tagged with the book's file name.
 
+### Listen
+
+1. Tap the top or bottom of the page and press ▶, then tap the word to start from, or press *Top of page*. The word being said is highlighted and the pages turn by themselves.
+2. Tap the page or the pause button to pause. Then you can tap words to translate and add them as usual; close the translation to get the listening panel back.
+3. *Keep playing* goes on from the start of the interrupted sentence. *Start elsewhere* lets you tap another word, *Back to where I was* returns to the page from before you began, and *Stop here* stays. Speed, voice and a sleep timer are there too.
+
+It goes on with the screen off, with controls on the lock screen. The voice is the phone's own, without a connection; install more in the phone's text-to-speech settings. Some voices don't tell which word they are at: then the whole sentence is highlighted, and the page turns at the next sentence.
+
+The screen stays on while a book is open.
+
 Scanned PDFs without text, and books with a password or DRM, can't be opened. Tables and formulas in PDFs may come out jumbled. Copies made by the desktop app's *Generate content* work too.
 
 ## Translation

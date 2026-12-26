@@ -80,6 +80,9 @@ class ScreensTest {
             words[text] ?: if (text.startsWith("Que")) "Who spent ten days adrift on a raft." else "($text)"
         }
         override val downloading = MutableStateFlow(false)
+        override val speaker = FakeSpeaker()
+        var listening: Listening? = null
+        override fun showListening(listening: Listening?) { this.listening = listening }
         override suspend fun loadPhoto(uri: Uri) = draw().first
         override suspend fun readPage(photo: Bitmap, language: String, fast: Boolean, onProgress: (Float) -> Unit) =
             PageText.of(draw().second, language).also { readFast += fast }

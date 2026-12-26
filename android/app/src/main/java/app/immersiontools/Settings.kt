@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.immersiontools.core.CardTarget
 import app.immersiontools.core.SPANISH
+import app.immersiontools.core.book.SpeechStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -35,6 +36,7 @@ data class ReadingLook(
 private val TEXT_SIZE = intPreferencesKey("reading.text_size")
 private val SERIF = booleanPreferencesKey("reading.serif")
 private val SPACING = stringPreferencesKey("reading.spacing")
+private val SPEED = intPreferencesKey("reading.speed")
 private val PAGE_COLOR = stringPreferencesKey("reading.color")
 
 /** The language last used, and where each language's cards go. */
@@ -68,6 +70,19 @@ class Settings(private val context: Context) {
             it[SPACING] = look.spacing.name
             it[PAGE_COLOR] = look.color.name
         }
+    }
+
+    /** How books in a language are read aloud. */
+    fun speech(language: String): Flow<SpeechStyle> = context.store.data.map { saved ->
+        SpeechStyle(saved[key(language, "voice")], (saved[SPEED] ?: SpeechStyle().speed).coerceIn(SpeechStyle.SPEEDS))
+    }
+
+    suspend fun setSpeed(speed: Int) {
+        context.store.edit { it[SPEED] = speed }
+    }
+
+    suspend fun setVoice(language: String, voice: String) {
+        context.store.edit { it[key(language, "voice")] = voice }
     }
 
     fun target(language: String): Flow<CardTarget> = context.store.data.map { saved ->

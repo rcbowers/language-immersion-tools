@@ -11,8 +11,14 @@ import app.immersiontools.core.book.BookFile
 import app.immersiontools.core.book.BookInfo
 import app.immersiontools.core.book.Library
 import app.immersiontools.core.book.Match
+import app.immersiontools.core.book.Narration
+import app.immersiontools.core.book.Narrator
 import app.immersiontools.core.book.Position
 import app.immersiontools.core.book.ReadingSession
+import app.immersiontools.core.book.SpeechException
+import app.immersiontools.core.book.SpeechStyle
+import app.immersiontools.core.book.SpeechVoice
+import app.immersiontools.core.book.Stage
 import app.immersiontools.core.book.TextBlock
 import app.immersiontools.core.book.readEpub
 import app.immersiontools.core.book.readPdf
@@ -61,6 +67,14 @@ class ReaderModel(
     val session = ReadingSession(scope, services.translator, { card, language ->
         services.add(card.copy(source = open?.info?.fileName.orEmpty()), settings.target(language).first())
     })
+    /** Reads the open book aloud. */
+    val narrator = Narrator(scope, services.speaker) { language -> settings.speech(language).first() }
+    /** The voices for the open book; empty until [findVoices]. */
+    var voices by mutableStateOf<List<SpeechVoice>>(emptyList())
+        private set
+    private val controls = ListeningControls(::resumeListening, narrator::pause, narrator::stop)
+    /** What the lock screen shows. */
+    private var shown: Listening? = null
     val look: Flow<ReadingLook> = settings.look
     private var work: Job? = null
     private val disk = Mutex() // keeps saves in order
@@ -72,6 +86,75 @@ class ReaderModel(
                 library.books()
             }
         }
+        scope.launch {
+            var saved: Position? = null
+            narrator.state.collect { now ->
+                val sentence = now.passage?.let { Position(it.block, it.sentence.start) }
+                if (now.stage == Stage.PLAYING && now.passage != null) {
+                    follow(now.passage!!.place, save = sentence != saved)
+                    saved = sentence
+                }
+                showListening(now)
+            }
+        }
+    }
+
+    /** Move with the voice. Unlike [goTo] this doesn't stop it. */
+    private fun follow(place: Position, save: Boolean) {
+        val now = open ?: return
+        position = place
+        if (save) update(now, now.info.copy(distance = now.book.distance(place), progress = now.book.progress(place)))
+    }
+
+    private fun showListening(now: Narration) {
+        val book = open
+        val listening = if (book == null || now.passage == null || now.stage == Stage.OFF || now.stage == Stage.CHOOSING) null
+        else Listening(book.info.title, book.book.chapterAt(now.passage!!.block)?.title.orEmpty(), now.stage == Stage.PLAYING, controls)
+        if (listening == shown) return
+        shown = listening
+        services.showListening(listening)
+    }
+
+    /** Ask the reader to tap where to start listening. */
+    fun chooseStart() {
+        session.clear()
+        found = null
+        narrator.choose(position)
+    }
+
+    /** Stop listening, and go back to the page from before. */
+    fun returnFromListening() {
+        val place = narrator.state.value.returnTo
+        narrator.stop()
+        if (place != null) goTo(place)
+    }
+
+    fun resumeListening() {
+        session.clear()
+        found = null
+        narrator.resume()
+    }
+
+    fun findVoices() {
+        val language = open?.info?.language ?: return
+        scope.launch {
+            voices = try {
+                services.speaker.voices(language)
+            } catch (_: SpeechException) {
+                emptyList() // said when playing
+            }
+        }
+    }
+
+    fun speech(language: String): Flow<SpeechStyle> = settings.speech(language)
+
+    fun setSpeed(speed: Int) {
+        scope.launch { settings.setSpeed(speed) }
+    }
+
+    fun setVoice(voice: String) {
+        val language = open?.info?.language ?: return
+        scope.launch { settings.setVoice(language, voice) }
     }
 
     fun setLook(look: ReadingLook) {
@@ -110,6 +193,7 @@ class ReaderModel(
     }
 
     fun close() {
+        narrator.open(null, language())
         session.open(null, language())
         open = null
     }
@@ -121,6 +205,7 @@ class ReaderModel(
 
     fun goTo(place: Position) {
         val now = open ?: return
+        narrator.pause() // the reader is looking elsewhere
         position = place
         found = null
         session.clear()
@@ -138,6 +223,8 @@ class ReaderModel(
         if (language == now.info.language) return
         update(now, now.info.copy(language = language))
         session.open(now.book, language)
+        narrator.open(now.book, language)
+        voices = emptyList()
     }
 
     private fun update(now: OpenBook, info: BookInfo) {
@@ -154,6 +241,8 @@ class ReaderModel(
         position = book.positionAt(info.distance)
         found = null
         session.open(book, info.language)
+        narrator.open(book, info.language)
+        voices = emptyList()
         open = OpenBook(info, book)
     }
 
