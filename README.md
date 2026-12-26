@@ -75,7 +75,11 @@ python -m immersion_app.app
 
 ## First run
 
-The app always opens to a launcher. Choose **Watch a local video**, **Watch in another application**, **Read a PDF or EPUB**, or **Read outside the app**. Recent files and the library resume saved positions. The **Getting started** checklist walks you through setup:
+The app always opens to a launcher. Choose **Watch a local video**, **Watch in another application**, **Read a PDF or EPUB**, or **Read outside the app**. Recent files and the library resume saved positions.
+
+Under **Generate content**, **(Text) Space out sentences** turns a dense PDF or EPUB into an easier-to-read EPUB copy: one sentence at a time with space around it, and long sentences broken at natural pauses. Scanned PDFs without selectable text and copy-protected books can't be converted, and tables or complicated page layouts may come out rough.
+
+The **Getting started** checklist walks you through setup:
 
 ![Welcome screen](docs/screenshots/welcome.png)
 

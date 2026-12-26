@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from immersion_app.core.perf import perf_timed
 from immersion_app.core.signals import safe_emit
+from immersion_app.core.spaced_text_index import SpacedTextIndex
 
 
 # Reflowable documents (EPUB) are laid out onto fixed-size pages so every downstream consumer
@@ -132,6 +133,8 @@ class PDFService(QObject):
         super().__init__(parent)
         self.doc = None
         self.current_path = ""
+        # Original sentences when the document is a "Space out sentences" copy, else None.
+        self._spaced_index: SpacedTextIndex | None = None
         # ``pymupdf.Document`` is not safe for concurrent use: every access goes through this lock.
         self._doc_lock = threading.RLock()
         self._page_sizes: dict[int, tuple[float, float]] = {}
@@ -144,7 +147,9 @@ class PDFService(QObject):
         doc = pymupdf.open(path)
         if doc.is_reflowable:
             doc.layout(width=EPUB_PAGE_WIDTH, height=EPUB_PAGE_HEIGHT, fontsize=EPUB_FONT_SIZE)
+        spaced_index = SpacedTextIndex.load(path) if doc.is_reflowable else None
         self.close_document()
+        self._spaced_index = spaced_index
         with self._doc_lock:
             self.doc = doc
             self.current_path = path
@@ -197,6 +202,7 @@ class PDFService(QObject):
             if had_doc:
                 self.doc.close()
                 self.doc = None
+                self._spaced_index = None
                 self.current_path = ""
                 self._page_sizes = {}
         if had_doc:
@@ -351,8 +357,22 @@ class PDFService(QObject):
         line_text = " ".join(item[4] for item in line_words)
         if not self.is_reflowable:
             return line_text
+        if self._spaced_index is not None:
+            sentence = self._spaced_sentence(selected_words[0], line_map)
+            if sentence:
+                return sentence if len(sentence) <= MAX_SENTENCE_CONTEXT_CHARS else line_text
         # Book text flows across lines, so a full sentence is a better mining context than one line.
         return self._sentence_context(selected_words[0], line_map) or line_text
+
+    def _spaced_sentence(self, word: tuple, line_map: dict[tuple[int, int], list[tuple]]) -> str:
+        """The original sentence behind one step of a spaced copy ("" if not found)."""
+        ordered = [item for key in sorted(line_map) for item in line_map[key]]
+        position = next((index for index, item in enumerate(ordered) if item[5:8] == word[5:8]), None)
+        if position is None:
+            return ""
+        before = " ".join(str(item[4]) for item in ordered[max(0, position - 40):position])
+        after = " ".join(str(item[4]) for item in ordered[position + 1:position + 41])
+        return self._spaced_index.sentence_at(before, str(word[4]), after)
 
     def _sentence_context(self, word: tuple, line_map: dict[tuple[int, int], list[tuple]]) -> str:
         """The punctuation-delimited sentence on the page containing ``word`` ("" if it can't be found)."""

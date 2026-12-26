@@ -185,6 +185,13 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Screens take plain state and callbacks; everything outside the app goes through `Services`. `ScreensTest` and `ReaderScreensTest` run the real app on fakes and save a picture of each screen in `app/build/outputs/screens`: look at them after a UI change.
 - Check with `cd android && ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
 
+### Generated content (spaced copies)
+
+- `GenerateContentController` runs the launcher's *Generate content* actions. `core/spaced_text_service.py` writes the copy, `core/pdf_text_extractor.py` rebuilds paragraphs from a PDF, and `core/sentence_splitter.py` splits sentences (`prose=True` for book text; subtitles use the default) and steps.
+- A copy carries its original sentences in `META-INF/immersion-spaced.json`. `PDFService.extract_context` looks sentences up there (`core/spaced_text_index.py`), because MuPDF reports every step as its own block.
+- Each sentence is a one-cell table: MuPDF ignores `page-break-inside`, but never cuts a cell.
+- `QProgressDialog.setValue()` runs the event loop when the dialog is modal; update its `QProgressBar` instead.
+
 ### Settings CLI
 
 - `immersion_settings.py` (root) is the CLI twin of the Settings dialog; `core/settings_store.py` (no GUI) holds the key specs, validation and an atomic read-modify-write of only `anki` and `preferences` in the shared user-data file. When you add a setting to the dialog, add it to `SETTING_SPECS` too.

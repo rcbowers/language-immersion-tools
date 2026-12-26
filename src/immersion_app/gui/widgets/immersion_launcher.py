@@ -1,4 +1,4 @@
-"""Four immersion choices on the welcome page."""
+"""Four immersion choices and the content generators on the welcome page."""
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QGridLayout, QLabel, QPushButton, QWidget
@@ -12,6 +12,7 @@ class ImmersionLauncher(QWidget):
     document_requested = Signal()
     lookup_requested = Signal()
     queue_requested = Signal()
+    space_sentences_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -42,8 +43,18 @@ class ImmersionLauncher(QWidget):
             button.setMinimumWidth(Theme.LAUNCHER_BUTTON_WIDTH)
             button.clicked.connect(signal.emit)
             layout.addWidget(button, row, column)
+        generate_heading = QLabel("Generate content")
+        self.headings.append(generate_heading)
+        layout.addWidget(generate_heading, 3, 0, 1, 2)
+        self.space_sentences_button = QPushButton("(Text) Space out sentences")
+        self.space_sentences_button.setToolTip(
+            "Make a copy of a PDF or EPUB with space between sentences, to read dense text one sentence at a time")
+        self.space_sentences_button.setMinimumHeight(Theme.COMMAND_BAR_HEIGHT)
+        self.space_sentences_button.clicked.connect(self.space_sentences_requested.emit)
+        layout.addWidget(self.space_sentences_button, 4, 0, 1, 2)
+        self.buttons += (self.space_sentences_button,)
         self.queue_button.clicked.connect(self.queue_requested.emit)
-        layout.addWidget(self.queue_button, 3, 0, 1, 2)
+        layout.addWidget(self.queue_button, 5, 0, 1, 2)
         self.refresh_theme()
 
     def refresh_theme(self):

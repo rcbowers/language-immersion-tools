@@ -68,6 +68,7 @@ from immersion_app.gui.controllers import (
     VideoController,
     WorkspaceController,
 )
+from immersion_app.gui.controllers.generate_content_controller import GenerateContentController
 from immersion_app.gui.controllers.settings_controller import SettingsController
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
@@ -296,6 +297,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.find_controller = FindController(self, self.pdf_service, self.pdf_controller, self.find_bar)
         self.video_controller = VideoController(self, self.video_service, self.mining_controller, self.content_browser_manager)
         self.workspace_controller = WorkspaceController(self, self.pdf_controller, self.video_controller)
+        self.generate_content_controller = GenerateContentController(self, self.pdf_controller, self.thread_pool)
         self._wire_lookup_mode()
         self.analytics_controller = AnalyticsController(self, self.activity_analytics)
         self.settings_controller = SettingsController(self, self.user_data, self.anki_service, thread_pool=self.thread_pool, parent=self)
@@ -902,6 +904,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.launcher.screen_requested.connect(lambda: self.screen_workspace_controller.enter())
         self.launcher.lookup_requested.connect(self._open_lookup_mode)
         self.launcher.queue_requested.connect(self._show_queue_dialog)
+        self.launcher.space_sentences_requested.connect(lambda: self.generate_content_controller.space_out_sentences())
         self.welcome_lookup_button = self.launcher.lookup_button
         layout.addWidget(self.launcher, alignment=Qt.AlignmentFlag.AlignHCenter)
 
@@ -1912,6 +1915,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         # Finalize usage time session before closing
         self.usage_tracker.finalize_current_session()
         self._persist_session()
+        self.generate_content_controller.cancel()
         # Drop queued background work (prefetch translations etc.) and give running tasks a moment.
         self.thread_pool.clear()
         self.translation_service.shutdown(timeout_ms=1500)
