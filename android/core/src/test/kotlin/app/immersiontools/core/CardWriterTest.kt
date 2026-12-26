@@ -31,6 +31,8 @@ class CardWriterTest {
         assertEquals(AddResult.Added, writeCard(store, card, target))
         assertEquals(listOf("Voy a <span style=\"color: red;\">[casa]</span>", "home", ""), store.notes.single())
         assertEquals(setOf("sentence-mining", "language-immersion-tools", "source:camera"), store.tags)
+        writeCard(store, card.copy(source = "Relato de un náufrago.pdf"), target)
+        assertTrue("source:Relato_de_un_náufrago.pdf" in store.tags)
     }
 
     @Test

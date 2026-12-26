@@ -1,8 +1,10 @@
-# Photo Miner for Android
+# Immersion Tools for Android
+
+Mine words from photos and books into Anki. The home page leads to both modes and to the book you read last.
+
+## Photo
 
 Photograph text in the language you are learning, tap a sentence to translate it, tap a word and add it to Anki.
-
-## Use
 
 1. Choose the language at the top, then take a photo with *Fast* or *Accurate*, or pick one from the gallery.
 2. Tap a sentence, or drag across the exact words you want. Pinch to zoom; move the photo with two fingers or from an empty spot.
@@ -12,9 +14,29 @@ Photograph text in the language you are learning, tap a sentence to translate it
 
 *Settings* has the deck, note type and fields for each language.
 
-Text is read and translated on the phone. Curved, tilted, sideways, blurred and dim pages are fine; fill the frame with the text and hold still. *Accurate* takes a few seconds. *Fast* (ML Kit) is instant but makes more mistakes. *Settings* has the choice for photos from the gallery. The translation model (about 30 MB per language) is downloaded the first time.
+Text is read on the phone. Curved, tilted, sideways, blurred and dim pages are fine; fill the frame with the text and hold still. *Accurate* takes a few seconds. *Fast* (ML Kit) is instant but makes more mistakes. *Settings* has the choice for photos from the gallery.
 
-Use the same deck, note type and fields as in the desktop app, and AnkiWeb sync brings the cards together. Photo Miner's cards are tagged `source:camera`.
+## Read
+
+Reads PDFs and EPUBs with their text fitted to the screen.
+
+1. Press *Open a book* and choose a file. It is copied into the app and stays under *Books* with your place in it.
+2. Swipe, or tap the side margins, to turn the page. Tap the top or bottom of the page for the contents list, search (capitals and accents don't matter), the place slider, the page number (press it to go to another page) and *Aa*: text size, font, line spacing, page colour and the book's language.
+3. Tap a word to translate it. Drag the carets at its ends to take in more words, up to the end of the paragraph on this page. Scroll the page to read what is behind the translation, or swipe the translation down to close it.
+4. *Translate sentence* translates the whole sentence, for a card about it; *Back to word* returns. *Edit* corrects the translation.
+5. Press *Add to Anki*. The card has the whole sentence on the front and is tagged with the book's file name.
+
+Scanned PDFs without text, and books with a password or DRM, can't be opened. Tables and formulas in PDFs may come out jumbled. Copies made by the desktop app's *Generate content* work too.
+
+## Translation
+
+Translations come from Google Translate, so the words and sentences you translate are sent to Google. Without a connection, or when Google doesn't answer, ML Kit translates on the phone; its model (about 30 MB per language) is downloaded over Wi-Fi after the first translation, or when it is first needed.
+
+Tapping a word also shows how common it is. Spanish forms count together with their dictionary word. The lists come from wordfreq; `tools/word_ranks.py` makes them.
+
+## Cards
+
+Use the same deck, note type and fields as in the desktop app, and AnkiWeb sync brings the cards together. Cards from photos are tagged `source:camera`.
 
 ## Build
 
@@ -31,5 +53,7 @@ The first build downloads the text recognition models (40 MB) to `android/models
 The screen tests save pictures of every screen in `app/build/outputs/screens`.
 
 Photos are read by the PaddleOCR models (Apache-2.0) with ONNX Runtime. `core/.../ocr` finds the lines, straightens each one along its curve, reads it and joins the lines into paragraphs. It has no Android code, so `PageReaderTest` runs the real models on a PC. To check a page that reads badly, add it there.
+
+PDFs are read with MuPDF (AGPL-3.0) and EPUBs with jsoup (MIT). `core/.../book` turns both into the same list of paragraphs, and divides them into pages. To compare it with the desktop app on real books, see `real books` in `PdfTest`.
 
 `core` holds the logic, without Android; `app` holds the screens, camera, ML Kit and AnkiDroid.

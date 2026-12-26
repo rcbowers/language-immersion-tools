@@ -79,7 +79,7 @@ class PhotoColors(val found: Color, val picked: Color)
 
 val LocalPhotoColors = staticCompositionLocalOf { PhotoColors(Color(0x2EFFB300), Color(0x73FF8A1F)) }
 
-private val Inter = FontFamily(
+val Inter = FontFamily(
     Font(R.font.inter_regular),
     Font(R.font.inter_medium, FontWeight.Medium),
     Font(R.font.inter_semibold, FontWeight.SemiBold),

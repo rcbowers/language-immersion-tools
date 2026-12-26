@@ -177,10 +177,12 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 
 ### Android app (`android/`)
 
-- Kotlin, separate from the Python code. `android/core` has no Android imports and holds all logic and state (`MiningSession`, `PageText`, `Cards.kt`, `CardWriter.kt`); `android/app` holds the Compose screens, camera, ML Kit and AnkiDroid.
+- Kotlin, separate from the Python code. `android/core` has no Android imports and holds the logic (`MiningSession`, `PageText`, `Cards.kt`, `CardWriter.kt`); `android/app` holds the Compose screens, camera, ML Kit and AnkiDroid.
 - Photos are read by `PageReader` in `android/core/.../ocr` (PaddleOCR models, ONNX Runtime): detect, straighten each line along its curve, recognise, join into paragraphs. `PageReaderTest` runs the real models on the pictures in `core/src/test/resources/photos`. ML Kit is the *Fast* option and the fallback. Gradle downloads the models to `android/models` (not in git).
 - `Cards.kt` and `Tokenizer.kt` port `screen_miner_service.py`, `tokenizer.py` and `highlight_word_in_sentence`. Both sides test against `tests/fixtures/mining_parity.json`: change card formatting or sentence splitting on both sides, and add the case there.
-- Screens take plain state and callbacks; everything outside the app goes through `Services`. `ScreensTest` runs the real app on fakes and saves a picture of each screen in `app/build/outputs/screens`: look at them after a UI change.
+- Books: `core/.../book` parses EPUBs (`Epub.kt`) and PDFs (`Pdf.kt`, a port of `pdf_text_extractor.py`; `Prose.kt` ports `split_sentences(prose=True)`) into a `Book` of blocks. `BookFile` caches it: raise its `VERSION` when parsing changes. `paginate` fills pages, `ReadingSession` picks words and drives a `MiningSession`. In `app`, `ReaderModel` holds the library and place, `BookLayout` measures text, `BookScreen` draws pages and handles touch.
+- Places in a book are characters, not pages. `LaidText` corrects character positions in justified lines, which Android reports as if they weren't justified: use it for hit-testing and highlights.
+- Screens take plain state and callbacks; everything outside the app goes through `Services`. `ScreensTest` and `ReaderScreensTest` run the real app on fakes and save a picture of each screen in `app/build/outputs/screens`: look at them after a UI change.
 - Check with `cd android && ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
 
 ### Settings CLI

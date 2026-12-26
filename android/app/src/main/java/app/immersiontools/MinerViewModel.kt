@@ -10,6 +10,7 @@ import app.immersiontools.core.MiningSession
 import app.immersiontools.core.PageText
 import app.immersiontools.core.SPANISH
 import app.immersiontools.core.Span
+import app.immersiontools.core.book.Library
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 /** The open photo and what is picked on it. Without a photo the camera is shown. */
 data class PhotoState(
@@ -45,6 +47,8 @@ class MinerViewModel @JvmOverloads constructor(
         services.translator,
         { card, language -> services.add(card, settings.target(language).first()) },
     )
+
+    val reader = ReaderModel(viewModelScope, services, settings, Library(File(application.filesDir, "books")), language = { _language.value })
 
     private val _photo = MutableStateFlow(PhotoState())
     val photo: StateFlow<PhotoState> = _photo
@@ -143,10 +147,10 @@ class MinerViewModel @JvmOverloads constructor(
     }
 
     /** Set the deck, and then add the card that was waiting for one. */
-    fun chooseDeck(language: String, deck: String, thenAdd: Boolean) {
+    fun chooseDeck(language: String, deck: String, thenAdd: MiningSession?) {
         viewModelScope.launch {
             settings.setTarget(language, settings.target(language).first().copy(deck = deck))
-            if (thenAdd) session.addCard()
+            thenAdd?.addCard()
         }
     }
 

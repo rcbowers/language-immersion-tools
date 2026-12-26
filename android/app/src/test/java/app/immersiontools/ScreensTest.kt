@@ -51,6 +51,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 private const val IMAGES = "build/outputs/screens"
 
@@ -82,6 +83,8 @@ class ScreensTest {
         override suspend fun loadPhoto(uri: Uri) = draw().first
         override suspend fun readPage(photo: Bitmap, language: String, fast: Boolean, onProgress: (Float) -> Unit) =
             PageText.of(draw().second, language).also { readFast += fast }
+        override suspend fun copyBook(uri: Uri, target: File) = error("not used")
+        override fun openPdf(file: File) = error("not used")
         override suspend fun add(card: MiningCard, target: CardTarget) = result.also { cards += card to target }
         override suspend fun lookupAnki() = anki
         override fun close() = Unit
@@ -112,6 +115,8 @@ class ScreensTest {
         model = MinerViewModel(app, phone)
         ui.setContent { AppTheme(dark) { App(model) } }
         until { model.language.value == (language ?: "es") }
+        ui.onNodeWithText("Photo").performClick()
+        ui.waitForIdle()
     }
 
     /** Wait for something that finishes on another thread. */
@@ -323,7 +328,7 @@ class ScreensTest {
         val shots = mutableListOf<Boolean>()
         var busy by mutableStateOf(false)
         ui.setContent {
-            AppTheme { CameraLayout("es", true, busy, true, false, null, {}, { shots += it }, {}, {}, {}, {}) {} }
+            AppTheme { CameraLayout("es", true, busy, true, false, null, {}, { shots += it }, {}, {}, {}, {}, {}) {} }
         }
         picture("camera")
         click("Fast"); click("Accurate")

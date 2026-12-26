@@ -32,7 +32,7 @@ class AnkiDroid(private val context: Context) {
             "AnkiDroid isn't available. Install it, or turn on \"Enable AnkiDroid API\" in its Advanced settings."
         )
         ContextCompat.checkSelfPermission(context, ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED ->
-            AddResult.Failed("Photo Miner needs permission to add cards to AnkiDroid.", Fix.GRANT_PERMISSION)
+            AddResult.Failed("Immersion Tools needs permission to add cards to AnkiDroid.", Fix.GRANT_PERMISSION)
         else -> null
     }
 

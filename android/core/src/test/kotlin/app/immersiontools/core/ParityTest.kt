@@ -1,5 +1,6 @@
 package app.immersiontools.core
 
+import app.immersiontools.core.book.splitProse
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -20,6 +21,10 @@ class ParityTest {
         for (c in cases("split_sentences")) {
             val text = c.getString("text")
             assertEquals(c.getJSONArray("expected").strings(), splitSentences(text).map { text.substring(it.start, it.end) })
+        }
+        for (c in cases("prose_sentences")) {
+            val text = c.getString("text")
+            assertEquals(c.getJSONArray("expected").strings(), splitProse(text).map { text.substring(it.start, it.end) })
         }
         for (c in cases("spanish_words")) {
             assertEquals(c.getJSONArray("expected").strings(), tokenize(c.getString("text"), SPANISH).map { it.text })

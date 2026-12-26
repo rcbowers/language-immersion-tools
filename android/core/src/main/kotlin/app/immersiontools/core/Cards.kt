@@ -10,7 +10,14 @@ data class Span(val start: Int, val end: Int) {
 /** First and last token index, inclusive. */
 typealias Selection = IntRange
 
-data class MiningCard(val word: String, val sentence: String, val translation: String, val wordSpan: Span? = null) {
+/** [source] is where the text is from: the camera, or the file name of a book. */
+data class MiningCard(
+    val word: String,
+    val sentence: String,
+    val translation: String,
+    val wordSpan: Span? = null,
+    val source: String = "camera",
+) {
     /** The card's front. */
     fun frontHtml() = highlightWord(sentence, word, wordSpan)
 }

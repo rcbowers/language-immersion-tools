@@ -64,6 +64,7 @@ fun CameraScreen(
     onPhoto: (Uri, fast: Boolean) -> Unit,
     onGallery: () -> Unit,
     onSettings: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -115,7 +116,7 @@ fun CameraScreen(
 
     CameraLayout(
         language, allowed, busy = taking || opening, fast, light, failure ?: problem,
-        onLanguage, ::shoot, onGallery, onSettings,
+        onLanguage, ::shoot, onGallery, onSettings, onBack,
         onLight = { light = !light; camera.enableTorch(light) },
         onAllow = permission::ask,
     ) { AndroidView({ PreviewView(it).apply { controller = camera } }, Modifier.fillMaxSize()) }
@@ -134,6 +135,7 @@ fun CameraLayout(
     onShoot: (fast: Boolean) -> Unit,
     onGallery: () -> Unit,
     onSettings: () -> Unit,
+    onBack: () -> Unit,
     onLight: () -> Unit,
     onAllow: () -> Unit,
     preview: @Composable () -> Unit,
@@ -143,7 +145,7 @@ fun CameraLayout(
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxWidth().background(Color(0x99000000))) {
-                    Box(Modifier.safeTop()) { MainBar(language, onLanguage, onSettings) }
+                    Box(Modifier.safeTop()) { MainBar(language, onLanguage, onSettings, onBack) }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                     if (!allowed) {
@@ -151,7 +153,7 @@ fun CameraLayout(
                             Icon(painterResource(R.drawable.ic_photo_camera), null, Modifier.size(48.dp))
                             Text("Photograph text to mine it", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                             Text(
-                                "Photo Miner needs your camera. You can also use photos you already have.",
+                                "Immersion Tools needs your camera. You can also use photos you already have.",
                                 style = MaterialTheme.typography.bodyLarge,
                                 textAlign = TextAlign.Center,
                             )

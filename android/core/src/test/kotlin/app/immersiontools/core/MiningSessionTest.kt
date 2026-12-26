@@ -170,4 +170,15 @@ class MiningSessionTest {
         s.setLine("Otra", SPANISH)
         assertTrue(s.state.value.added.isEmpty())
     }
+
+    @Test
+    fun `one word says how common it is`() = run { s ->
+        s.setLine("Voy a casa", SPANISH); advanceUntilIdle()
+        s.tap(2); advanceUntilIdle()
+        assertTrue(s.state.value.use!!.rank!! < 1000)
+        s.extend(1); advanceUntilIdle()
+        assertNull(s.state.value.use)
+        s.tap(2); s.clearSelection(); advanceUntilIdle()
+        assertNull(s.state.value.use)
+    }
 }

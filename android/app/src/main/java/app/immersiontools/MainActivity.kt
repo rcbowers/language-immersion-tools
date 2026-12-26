@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
@@ -46,11 +47,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { CAMERA, PHOTO, TEXT, SETTINGS }
+private enum class Screen { HOME, CAMERA, PHOTO, TEXT, LIBRARY, BOOK, SETTINGS }
+
+private enum class Mode { HOME, PHOTO, READ }
 
 private enum class DeckChoice { CHANGE, THEN_ADD }
 
-/** Decides which screen is shown. Back goes settings > text > photo > camera. */
+/** Some file managers don't know what an EPUB is. */
+private val BOOK_TYPES = arrayOf("application/pdf", "application/epub+zip", "application/octet-stream")
+
+/** Decides which screen is shown. Back goes settings > text > photo > camera > home, or book > library > home. */
 @Composable
 fun App(model: MinerViewModel) {
     val language by model.language.collectAsState()
@@ -58,31 +64,55 @@ fun App(model: MinerViewModel) {
     val mining by model.session.state.collectAsState()
     val downloading by model.downloading.collectAsState()
     val anki by model.anki.collectAsState()
-    val target by remember(language) { model.target(language) }.collectAsState(CardTarget())
+    val reader = model.reader
+    val look by reader.look.collectAsState(ReadingLook())
+    var mode by rememberSaveable { mutableStateOf(Mode.HOME) }
+    val reading = mode == Mode.READ && reader.open != null
+    /** What cards are made of now, and in which language. */
+    val session = if (reading) reader.session.mining else model.session
+    val cardLanguage = reader.open?.takeIf { reading }?.info?.language ?: language
+    val target by remember(cardLanguage) { model.target(cardLanguage) }.collectAsState(CardTarget())
     var inSettings by rememberSaveable { mutableStateOf(false) }
     var settingsLanguage by rememberSaveable { mutableStateOf(language) }
     var choosingDeck by rememberSaveable { mutableStateOf<DeckChoice?>(null) }
 
     val ankiPermission = rememberPermission(ANKI_PERMISSION) { granted ->
         model.refreshAnki()
-        if (granted && !inSettings && choosingDeck == null) model.session.addCard()
+        if (granted && !inSettings && choosingDeck == null) session.addCard()
     }
     val gallery = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(model::openFromGallery) }
     fun openGallery() = gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+    val files = rememberLauncherForActivityResult(OpenDocument()) { it?.let(reader::add) }
     fun openSettings() {
-        settingsLanguage = language
+        settingsLanguage = cardLanguage
         inSettings = true
+    }
+    fun add() {
+        if (target.deck.isEmpty()) choosingDeck = DeckChoice.THEN_ADD else session.addCard()
+    }
+    fun fix(what: Fix) = when (what) {
+        Fix.GRANT_PERMISSION -> ankiPermission.ask()
+        Fix.CHOOSE_DECK -> choosingDeck = DeckChoice.THEN_ADD
+        Fix.OPEN_SETTINGS -> openSettings()
+        Fix.NONE -> Unit
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refreshAnki() } // it may have been set up meanwhile
 
     val screen = when {
         inSettings -> Screen.SETTINGS
+        mode == Mode.HOME -> Screen.HOME
+        reading -> Screen.BOOK
+        mode == Mode.READ -> Screen.LIBRARY
         photo.photo == null -> Screen.CAMERA
         photo.showingText -> Screen.TEXT
         else -> Screen.PHOTO
     }
     val activity = LocalActivity.current
-    val darkIcons = screen != Screen.CAMERA && !isSystemInDarkTheme() // the camera is always black
+    val darkIcons = when (screen) {
+        Screen.CAMERA -> false // always black
+        Screen.BOOK -> !isDarkPage(look)
+        else -> !isSystemInDarkTheme()
+    }
     LaunchedEffect(darkIcons) {
         activity?.window?.let {
             WindowCompat.getInsetsController(it, it.decorView).apply {
@@ -91,19 +121,42 @@ fun App(model: MinerViewModel) {
             }
         }
     }
-    BackHandler(screen != Screen.CAMERA) {
-        when (screen) {
-            Screen.SETTINGS -> inSettings = false
-            Screen.TEXT -> model.showText(false)
-            else -> model.closePhoto()
+    fun back() = when (screen) {
+        Screen.HOME -> Unit
+        Screen.SETTINGS -> inSettings = false
+        Screen.TEXT -> model.showText(false)
+        Screen.PHOTO -> model.closePhoto()
+        Screen.BOOK -> reader.close()
+        Screen.CAMERA, Screen.LIBRARY -> {
+            model.closePhoto()
+            reader.cancel()
+            reader.problem = null
+            mode = Mode.HOME
         }
     }
+    BackHandler(screen != Screen.HOME) { back() }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         AnimatedContent(screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { shown ->
             when (shown) {
+                Screen.HOME -> HomeScreen(
+                    language, reader.books.firstOrNull(), model::setLanguage,
+                    onContinue = { reader.open(it); mode = Mode.READ },
+                    onPhoto = { mode = Mode.PHOTO },
+                    onRead = { mode = Mode.READ },
+                    onSettings = ::openSettings,
+                    modifier = Modifier.safeDrawingPadding(),
+                )
+                Screen.LIBRARY -> LibraryScreen(
+                    reader.books, reader.loading, reader.problem, reader::open,
+                    onAdd = { files.launch(BOOK_TYPES) },
+                    reader::remove, reader::cancel, ::openSettings, ::back, Modifier.safeDrawingPadding(),
+                )
+                Screen.BOOK -> BookScreen(
+                    reader, look, target.deck, downloading, ::add, { choosingDeck = DeckChoice.CHANGE }, ::fix, ::openSettings, ::back,
+                )
                 Screen.CAMERA -> CameraScreen(
-                    language, photo.error, photo.reading, model::setLanguage, { uri, fast -> model.open(uri, fast) }, ::openGallery, ::openSettings
+                    language, photo.error, photo.reading, model::setLanguage, { uri, fast -> model.open(uri, fast) }, ::openGallery, ::openSettings, ::back
                 )
                 Screen.PHOTO -> PhotoScreen(
                     photo, mining.line, language, model::setLanguage,
@@ -122,16 +175,9 @@ fun App(model: MinerViewModel) {
                         model.session::tap, model.session::extend, model.session::selectWords, model.session::clearSelection,
                         editLine = { model.session.setLine(it, mining.language) },
                         model.session::editTranslation, model.session::editGloss,
-                        add = { if (target.deck.isEmpty()) choosingDeck = DeckChoice.THEN_ADD else model.session.addCard() },
+                        add = ::add,
                         chooseDeck = { choosingDeck = DeckChoice.CHANGE },
-                        fix = {
-                            when (it) {
-                                Fix.GRANT_PERMISSION -> ankiPermission.ask()
-                                Fix.CHOOSE_DECK -> choosingDeck = DeckChoice.THEN_ADD
-                                Fix.OPEN_SETTINGS -> openSettings()
-                                Fix.NONE -> Unit
-                            }
-                        },
+                        fix = ::fix,
                     ),
                     Modifier.safeDrawingPadding(),
                 ) {
@@ -156,10 +202,10 @@ fun App(model: MinerViewModel) {
     }
     choosingDeck?.let { choice ->
         DeckDialog(
-            language, target.deck, anki,
+            cardLanguage, target.deck, anki,
             onDeck = {
                 choosingDeck = null
-                model.chooseDeck(language, it, thenAdd = choice == DeckChoice.THEN_ADD)
+                model.chooseDeck(cardLanguage, it, session.takeIf { choice == DeckChoice.THEN_ADD })
             },
             onAllow = ankiPermission::ask,
             onDismiss = { choosingDeck = null },

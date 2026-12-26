@@ -180,7 +180,7 @@ private fun WithPencil(label: String, enabled: Boolean, onEdit: () -> Unit, cont
 }
 
 @Composable
-private fun EditField(value: TextFieldValue, label: String, onChange: (TextFieldValue) -> Unit) {
+internal fun EditField(value: TextFieldValue, label: String, onChange: (TextFieldValue) -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     OutlinedTextField(
@@ -192,7 +192,7 @@ private fun EditField(value: TextFieldValue, label: String, onChange: (TextField
 }
 
 @Composable
-private fun Waiting(downloading: Boolean) {
+internal fun Waiting(downloading: Boolean) {
     Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         Text(
@@ -213,6 +213,7 @@ private fun WordCard(word: String, state: MiningState, downloading: Boolean, ena
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(word, style = MaterialTheme.typography.titleLarge)
+                WordUseText(state)
                 if (state.glossing) Waiting(downloading)
                 else Text(state.gloss.ifEmpty { "No translation" }, style = MaterialTheme.typography.bodyLarge)
             }
@@ -222,9 +223,16 @@ private fun WordCard(word: String, state: MiningState, downloading: Boolean, ena
     }
 }
 
+/** How common the selected word is. */
+@Composable
+internal fun WordUseText(state: MiningState) {
+    val use = state.use ?: return
+    Text(use.description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+}
+
 /** Problems and progress; that a card was added shows on the button itself. */
 @Composable
-private fun StatusMessage(state: MiningState, onFix: (Fix) -> Unit) {
+internal fun StatusMessage(state: MiningState, onFix: (Fix) -> Unit) {
     val status = state.status ?: return
     if (status.kind == StatusKind.OK || state.adding) return
     val (container, content) = when (status.kind) {

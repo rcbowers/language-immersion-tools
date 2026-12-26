@@ -10,10 +10,13 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://maven.ghostscript.com") {
+            content { includeGroup("com.artifex.mupdf") }
+        }
         maven("https://jitpack.io") {
             content { includeGroup("com.github.ankidroid") }
         }
     }
 }
-rootProject.name = "photo-miner"
+rootProject.name = "immersion-tools"
 include(":app", ":core")

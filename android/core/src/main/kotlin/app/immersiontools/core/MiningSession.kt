@@ -33,6 +33,8 @@ data class MiningState(
     val selection: Selection? = null,
     val gloss: String = "",
     val glossing: Boolean = false,
+    /** How common the selected word is; null for several words, or until it is known. */
+    val use: WordUse? = null,
     val adding: Boolean = false,
     val status: Status? = null,
     /** What is in Anki from this line; null stands for the whole sentence. */
@@ -48,6 +50,7 @@ class MiningSession(
     private val translator: Translator,
     private val cards: CardSink,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
+    private val split: (String) -> List<Span> = ::splitSentences,
 ) {
     private val _state = MutableStateFlow(MiningState())
     val state: StateFlow<MiningState> = _state.asStateFlow()
@@ -55,6 +58,7 @@ class MiningSession(
     private var tokenJob: Job? = null
     private var lineJob: Job? = null
     private var glossJob: Job? = null
+    private var useJob: Job? = null
     private var addWhenTranslated = false
     private var anchor = 0
     private val glosses = mutableMapOf<String, String>()
@@ -77,11 +81,31 @@ class MiningSession(
         translateLine()
     }
 
+    /**
+     * Select words of a sentence that has been split into [tokens] already, as in a book. The sentence
+     * itself is only translated by [selectWhole].
+     */
+    fun openWords(line: String, language: String, tokens: List<Token>, words: Selection) {
+        if (_state.value.line != line || _state.value.language != language) {
+            clear()
+            _state.value = MiningState(line, language, tokens)
+        }
+        selectWords(words.first, words.last)
+    }
+
+    /** Make the card about the whole line, and translate that if it isn't yet. */
+    fun selectWhole() {
+        select(null)
+        val now = _state.value
+        if (now.line.isNotEmpty() && now.translation.isBlank() && !now.translating) translateLine()
+    }
+
     /** Forget the line, and any result still on its way. */
     fun clear() {
         tokenJob?.cancel()
         lineJob?.cancel()
         glossJob?.cancel()
+        useJob?.cancel()
         addWhenTranslated = false
         glosses.clear()
         _state.value = MiningState()
@@ -174,9 +198,21 @@ class MiningSession(
     private fun select(selection: Selection?) {
         if (selection == _state.value.selection) return
         glossJob?.cancel()
+        useJob?.cancel()
         addWhenTranslated = false
-        _state.update { it.copy(selection = selection, gloss = "", glossing = false, status = null) }
-        if (selection != null) translateSelection()
+        _state.update { it.copy(selection = selection, gloss = "", glossing = false, use = null, status = null) }
+        if (selection == null) return
+        translateSelection()
+        if (selection.first == selection.last) lookUpUse()
+    }
+
+    private fun lookUpUse() {
+        val now = _state.value
+        val token = now.tokens[now.selection?.first ?: return]
+        useJob = scope.launch {
+            val use = withContext(worker) { WordRanks.use(token, now.language) }
+            _state.update { it.copy(use = use) }
+        }
     }
 
     private fun translateLine() {
@@ -185,7 +221,7 @@ class MiningSession(
         lineJob = scope.launch {
             // One sentence at a time: translators tend to drop sentences from longer input.
             val translation = attempt {
-                splitSentences(now.line).map { translator.translate(now.line.substring(it.start, it.end), now.language) }
+                split(now.line).map { translator.translate(now.line.substring(it.start, it.end), now.language) }
                     .joinToString(" ")
             }
             _state.update { it.copy(translation = translation.orEmpty(), translating = false) }

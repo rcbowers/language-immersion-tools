@@ -26,7 +26,9 @@ interface AnkiStore {
     fun add(noteType: Long, deck: Long, fields: List<String>, tags: Set<String>): Boolean
 }
 
-val CARD_TAGS = setOf("sentence-mining", "language-immersion-tools", "source:camera")
+/** The desktop's tags; Anki doesn't allow spaces in them. */
+fun cardTags(source: String) =
+    setOfNotNull("sentence-mining", "language-immersion-tools", source.trim().replace(Regex("""\s+"""), "_").ifEmpty { null }?.let { "source:$it" })
 
 fun writeCard(store: AnkiStore, card: MiningCard, target: CardTarget): AddResult {
     fun settings(message: String) = AddResult.Failed(message, Fix.OPEN_SETTINGS)
@@ -53,5 +55,5 @@ fun writeCard(store: AnkiStore, card: MiningCard, target: CardTarget): AddResult
     }
     // AnkiDroid adds duplicates without complaint; Anki compares the first field.
     if (fields[0].isNotEmpty() && store.hasDuplicate(type, fields[0])) return AddResult.Duplicate
-    return if (store.add(type, deck, fields, CARD_TAGS)) AddResult.Added else AddResult.Failed("AnkiDroid refused the card.")
+    return if (store.add(type, deck, fields, cardTags(card.source))) AddResult.Added else AddResult.Failed("AnkiDroid refused the card.")
 }

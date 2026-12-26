@@ -9,6 +9,23 @@
     {"text": "Dijo «¡Ven!» y se fue. Costó 3.50 euros", "expected": ["Dijo «¡Ven!»", "y se fue.", "Costó 3.50 euros"]},
     {"text": "どこ？ここだ。「行くよ！」と言った。", "expected": ["どこ？", "ここだ。", "「行くよ！」", "と言った。"]}
   ],
+  "prose_sentences": [
+    {"text": "Llegó el Sr. García. Nadie habló.", "expected": ["Llegó el Sr. García.", "Nadie habló."]},
+    {"text": "Hay aves, p. ej. Loros. Vuelan.", "expected": ["Hay aves, p. ej. Loros.", "Vuelan."]},
+    {"text": "Vive en EE. UU. desde niño. Trabaja.", "expected": ["Vive en EE. UU. desde niño.", "Trabaja."]},
+    {"text": "Compró pan, etc. y volvió. Durmió.", "expected": ["Compró pan, etc. y volvió.", "Durmió."]},
+    {"text": "El autor es J. R. Pérez. Nació aquí.", "expected": ["El autor es J. R. Pérez.", "Nació aquí."]},
+    {"text": "No sé… quizá mañana. Espera… No.", "expected": ["No sé… quizá mañana.", "Espera…", "No."]},
+    {"text": "—¿Vienes? —preguntó Ana. ¡Sí! Vamos.", "expected": ["—¿Vienes? —preguntó Ana.", "¡Sí!", "Vamos."]},
+    {"text": "«No puedo.» Luego calló.", "expected": ["«No puedo.»", "Luego calló."]},
+    {"text": "Nunca queda intacto.3 Por eso dudan.[4] Ninguno miente.",
+     "expected": ["Nunca queda intacto.3", "Por eso dudan.[4]", "Ninguno miente."]},
+    {"text": "Fue «aplastante». [41]", "expected": ["Fue «aplastante». [41]"]},
+    {"text": "Costó 3.14 euros. Era caro.", "expected": ["Costó 3.14 euros.", "Era caro."]},
+    {"text": "1. El hombre llegó. Era tarde.", "expected": ["1. El hombre llegó.", "Era tarde."]},
+    {"text": "今日は雨です。明日は？「はい。」", "expected": ["今日は雨です。", "明日は？", "「はい。」"]},
+    {"text": "Vino el Sr.", "expected": ["Vino el Sr."]}
+  ],
   "spanish_words": [
     {"text": "¿Dónde está el niño?", "expected": ["Dónde", "está", "el", "niño"]},
     {"text": "Un ex-ministro, 98 años; ¡qué pingüino!", "expected": ["Un", "ex-ministro", "98", "años", "qué", "pingüino"]}

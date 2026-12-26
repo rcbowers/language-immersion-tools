@@ -15,12 +15,14 @@ java {
 
 dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation("org.jsoup:jsoup:1.24.1")
     implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
     // The app brings the Android build of this; the tests run the desktop one.
     compileOnly("com.microsoft.onnxruntime:onnxruntime:1.32.0")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.32.0")
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    compileOnly("org.json:json:20250517") // part of Android
     testImplementation("org.json:json:20250517")
 }
 
@@ -51,6 +53,8 @@ val ocrModels by tasks.registering {
 tasks.test {
     dependsOn(ocrModels)
     inputs.dir(rootProject.file("models/ocr"))
+    // Optional, to try real books: a folder with *.epub, and *.json made from PDFs.
+    System.getenv("BOOKS")?.let { systemProperty("books", it) }
     systemProperty("ocr.models", rootProject.file("models/ocr").path)
     maxHeapSize = "1g"
     useJUnitPlatform()

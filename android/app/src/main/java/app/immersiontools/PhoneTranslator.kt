@@ -22,6 +22,7 @@ private const val DOWNLOAD_TIMEOUT_MS = 180_000L
 class PhoneTranslator : Translator, AutoCloseable {
     private val clients = mutableMapOf<String, MlKitTranslator>()
     private val ready = mutableSetOf<String>()
+    private val fetching = mutableSetOf<String>()
     private val preparing = Mutex()
     private val _downloading = MutableStateFlow(false)
     /** Whether a model is being downloaded right now. */
@@ -30,6 +31,13 @@ class PhoneTranslator : Translator, AutoCloseable {
     override suspend fun translate(text: String, language: String): String {
         prepare(language)
         return client(language).translate(text).await()
+    }
+
+    /** Get the model for a language over Wi-Fi, without anything waiting for it, so that it is there when the connection isn't. */
+    fun fetchQuietly(language: String) {
+        if (language in ready || !fetching.add(language)) return
+        client(language).downloadModelIfNeeded(DownloadConditions.Builder().requireWifi().build())
+            .addOnFailureListener { fetching -= language }
     }
 
     /** Get the model for a language onto the phone. ML Kit waits silently when offline, hence the timeout. */

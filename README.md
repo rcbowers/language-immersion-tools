@@ -206,9 +206,9 @@ python immersion_settings.py check              # verify the deck, note type and
 python immersion_settings.py keys               # every setting you can set
 ```
 
-## Android app: Photo Miner
+## Android app
 
-Mines words from photos of printed text into AnkiDroid. It works without the desktop app; see [`android/README.md`](android/README.md).
+Mines words into AnkiDroid from photos of printed text, and from PDFs and EPUBs fitted to the phone's screen. It works without the desktop app; see [`android/README.md`](android/README.md).
 
 ## Troubleshooting
 - **Anki says "Not connected."** Make sure Anki is open and AnkiConnect is installed, then click the badge to check again. 
