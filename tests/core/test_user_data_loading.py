@@ -23,7 +23,7 @@ def test_no_files_gives_defaults(state):
     assert user_data.load_user_data() == user_data.load_user_data()
     data = user_data.load_user_data()
     assert data["preferences"]["learning_language"] == "es"
-    assert data["recent_files"] == [] and data["progress"] == {"completed_pages": {}, "completed_videos": {}}
+    assert data["recent_files"] == [] and data["progress"] == {"completed_pages": {}, "completed_videos": {}, "bookmarks": {}, "layouts": {}}
 
 
 def test_corrupt_primary_file_does_not_crash_and_gives_defaults(state):
@@ -84,9 +84,13 @@ def test_bad_values_are_normalised(state):
         "video_volume": 100,
         "pause_on_click": True,
         "shortcuts": {},
+        "reading_text_size": 100,
+        "reading_font": "book",
+        "reading_spacing": "book",
+        "reading_width": "wide",
     }
     assert data["analytics"] == {"cards_added_total": 7, "cards_added_by_day": {}, "vocabulary_seen": []}
-    assert data["progress"] == {"completed_pages": {}, "completed_videos": {"a.mp4": True}}
+    assert data["progress"] == {"completed_pages": {}, "completed_videos": {"a.mp4": True}, "bookmarks": {}, "layouts": {}}
     assert data["usage_time"] == {"sessions": [], "total_seconds": 0, "last_activity_timestamp": ""}
     assert data["onboarding"] == {"dismissed": False, "started_immersion": False, "setup_done": True}
     assert data["recent_files"] == []

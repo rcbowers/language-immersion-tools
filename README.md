@@ -102,6 +102,9 @@ The **Getting started** checklist walks you through setup:
 | Switch mode: Reading / Video / Screen Miner / Lookup | Ctrl+1 / 2 / 3 / 4, or the **Mode** menu |
 | Load subtitles for the video | Ctrl+L |
 | Find in the document (PDF/EPUB) | Ctrl+F, then Enter / Shift+Enter for next / previous |
+| Contents and bookmarks (PDF/EPUB) | Ctrl+B; Ctrl+D bookmarks the page |
+| Mark the page complete | Ctrl+M |
+| Text size, font and spacing (EPUB) | *Aa* below the page |
 | Previous / next page (PDF) | ← / → |
 | Play / pause, seek 5 s (video) | Space, ← / → |
 | Previous / next subtitle, replay it (video) | Shift+← / Shift+→, R |

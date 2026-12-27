@@ -40,9 +40,8 @@ class PdfWidgetTests(unittest.TestCase):
 
         self.assertEqual(bar.height(), Theme.STATUS_BAR_HEIGHT)
         instruction_text = bar.instruction_label.text()
-        self.assertIn("Ctrl+hover to translate", instruction_text)
-        self.assertIn("Shift+click to end of a phrase", instruction_text)
-        self.assertIn("Ctrl+Space to add to Anki", instruction_text)
+        self.assertIn("Click a word", instruction_text)
+        self.assertIn("Shift+click", instruction_text)
 
     def test_pdf_status_bar_has_no_console_toggle(self):
         bar = PDFStatusBar()

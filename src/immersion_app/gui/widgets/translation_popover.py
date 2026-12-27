@@ -141,13 +141,11 @@ class TranslationPopover(QWidget):
         self.layout().activate()
         self.adjustSize()
 
-    def position_beside_page(self, word_rect: QRect, page_rect: QRect, bounds: QRect,
-                             avoid: QRect | None = None):
+    def position_beside_page(self, word_rect: QRect, page_rect: QRect, bounds: QRect):
         """Place the overlay in the margin on the word's side of the page, level with the word.
 
         All rects are global. With too little margin it sits at the edge of ``bounds``, over the
         page; if it would hide the word there, the other side and then above/below are used.
-        ``avoid`` is a floating panel on the right that must stay uncovered.
         """
         size = self.sizeHint()
         page = page_rect.intersected(bounds)
@@ -160,8 +158,6 @@ class TranslationPopover(QWidget):
         y = max(bounds.y(), min(center.y() - size.height() // 2, last_y))
         for x in (left_x, right_x) if left_is_closer else (right_x, left_x):
             rect = QRect(QPoint(x, y), size)
-            if avoid is not None and rect.intersects(avoid):
-                rect.moveLeft(avoid.x() - self.GAP - size.width())
             if not rect.intersects(word_rect):
                 self.setGeometry(rect)
                 return

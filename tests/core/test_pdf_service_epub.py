@@ -7,9 +7,6 @@ import pymupdf
 from epub_fixtures import make_epub
 
 from immersion_app.core.pdf_service import (
-    EPUB_FONT_SIZE,
-    EPUB_PAGE_HEIGHT,
-    EPUB_PAGE_WIDTH,
     PDFService,
     doc_kind_for_path,
 )
@@ -36,7 +33,7 @@ def test_load_lays_out_epub_on_fixed_size_pages(qapp, make_epub):
     assert service.doc_kind == "epub"
     assert service.is_reflowable
     assert doc.page_count > 2
-    assert service.page_size(0) == (EPUB_PAGE_WIDTH, EPUB_PAGE_HEIGHT)
+    assert service.page_size(0) == (600, 800)
     service.close_document()
     assert not service.is_reflowable
 
@@ -112,7 +109,3 @@ def test_pdf_context_stays_one_line(qapp, tmp_path):
     result = service.render_page(0, 1.0)
 
     assert service.extract_context([result.words[0]], result.line_map) == "Hola mundo. Otra frase"
-
-
-def test_layout_constants_are_sane():
-    assert EPUB_PAGE_WIDTH > 0 and EPUB_PAGE_HEIGHT > EPUB_PAGE_WIDTH and EPUB_FONT_SIZE > 0

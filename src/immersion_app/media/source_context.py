@@ -59,18 +59,16 @@ def extract_pdf_contexts(path: str | Path) -> list[SourceContext]:
 
 
 def extract_epub_contexts(path: str | Path) -> list[SourceContext]:
-    """Extract sentence contexts from an EPUB, grouped by page of the reader's fixed layout."""
+    """Extract sentence contexts from an EPUB, grouped by page of the reader's layout."""
     try:
-        import pymupdf
+        import pymupdf  # noqa: F401
     except ImportError as exc:  # pragma: no cover - declared project dependency
         raise RuntimeError("PyMuPDF is required to read EPUB source documents.") from exc
-    from immersion_app.core.pdf_service import EPUB_FONT_SIZE, EPUB_PAGE_HEIGHT, EPUB_PAGE_WIDTH
+    from immersion_app.core.reading_layout import current_layout
 
     source_path = Path(path)
     contexts: list[SourceContext] = []
-    with pymupdf.open(source_path) as document:
-        if document.is_reflowable:
-            document.layout(width=EPUB_PAGE_WIDTH, height=EPUB_PAGE_HEIGHT, fontsize=EPUB_FONT_SIZE)
+    with current_layout().open(source_path) as document:
         for page_index, page in enumerate(document):
             # Per text block, so headings (which lack end punctuation) don't merge into the next sentence.
             for block in page.get_text("blocks"):

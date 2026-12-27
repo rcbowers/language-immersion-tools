@@ -56,6 +56,7 @@ def _window():
         translation_setup_controller=SimpleNamespace(set_mode=_Calls(), set_deepl_key=_Calls(), bind=lambda dialog: None),
         language_controller=SimpleNamespace(set_learning=_Calls(), set_native=_Calls()),
         shortcuts=SimpleNamespace(apply=_Calls()),
+        reading_controller=SimpleNamespace(set_layout=_Calls()),
         screen_workspace_controller=SimpleNamespace(settings_controller=SimpleNamespace(
             _screen_miner_values=lambda: {"hotkey": "Alt+L", "invisible": False}, apply_own=lambda values: "")),
         _on_prefetch_toggled=_Calls(),
@@ -150,7 +151,9 @@ def _disk(monkeypatch, anki_values=None, **prefs):
         "anki_by_language": {},
         "preferences": {"learning_language": "es", "native_language": "en",
                         "prefetch_enabled": True, "translation_mode": "auto", "auto_send_queue": True, "pause_on_click": True,
-                        "theme_mode": "light", "shortcuts": {}, **prefs},
+                        "theme_mode": "light", "shortcuts": {},
+                        "reading_text_size": 100, "reading_font": "book", "reading_spacing": "book",
+                        "reading_width": "wide", **prefs},
     }
     monkeypatch.setattr(sc, "read_settings", lambda: settings)
     monkeypatch.setattr(sc, "flush_user_data", lambda timeout_ms=0: None)

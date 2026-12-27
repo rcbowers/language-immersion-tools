@@ -18,6 +18,7 @@ from .data_backup import is_damaged, recover
 from .language_config import SUPPORTED_LANGUAGES
 from .language_profiles import get_profile, load_profiles, switch_language
 from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
+from .reading_layout import FONTS, SPACINGS, TEXT_SIZES, WIDTHS, ReadingLayout
 from .shortcut_specs import clean_overrides, parse_overrides
 from .user_data import TRANSLATION_MODES, default_user_data
 
@@ -47,6 +48,10 @@ def _choice(*options: str):
         return text
 
     return parse
+
+
+def _text_size(value) -> int:
+    return int(_choice(*map(str, TEXT_SIZES))(str(value).rstrip("%")))
 
 
 def _theme(value: str) -> str:
@@ -85,6 +90,10 @@ SETTING_SPECS: dict[str, tuple[str, str, object, str]] = {
     "prefetch": ("preferences", "prefetch_enabled", _bool, "Pre-translate pages in the background (on/off)"),
     "auto-send": ("preferences", "auto_send_queue", _bool, "Send waiting cards when Anki opens (on/off)"),
     "pause-on-click": ("preferences", "pause_on_click", _bool, "Pause the video while a translation is open (on/off)"),
+    "text-size": ("preferences", "reading_text_size", _text_size, "Text size of EPUB books in percent"),
+    "font": ("preferences", "reading_font", _choice(*FONTS), "Font of EPUB books"),
+    "line-spacing": ("preferences", "reading_spacing", _choice(*SPACINGS), "Space between the lines of EPUB books"),
+    "page-width": ("preferences", "reading_width", _choice(*WIDTHS), "Width of the text column in EPUB books"),
     "theme": ("preferences", "theme_mode", _theme, "Appearance theme id"),
     "shortcuts": ("preferences", "shortcuts", parse_overrides,
                   "Changed keyboard shortcuts, e.g. 'add-card=Ctrl+D find=Ctrl+G' (all others get their usual keys)"),
@@ -121,7 +130,9 @@ def read_settings(path: Path | None = None) -> dict:
     raw = _read_raw(path)
     defaults = default_user_data()
     prefs = {**defaults["preferences"], **(raw.get("preferences") if isinstance(raw.get("preferences"), dict) else {})}
-    keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode", "shortcuts")
+    keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode", "shortcuts",
+            *ReadingLayout().to_preferences())
+    prefs.update(ReadingLayout.from_preferences(prefs).to_preferences())
     prefs["shortcuts"] = clean_overrides(prefs["shortcuts"])
     return {
         "anki": AnkiSettings.from_dict(raw.get("anki")).to_dict(),

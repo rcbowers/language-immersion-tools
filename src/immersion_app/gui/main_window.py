@@ -31,11 +31,14 @@ from PySide6.QtWidgets import (
 )
 
 from immersion_app.core.language_profiles import activate_profiles
+from immersion_app.core.reading_layout import ReadingLayout, set_current_layout
+from immersion_app.core.saved_places import SavedPlaces
 from immersion_app.core.activity_analytics import ActivityAnalyticsManager
 from immersion_app.core.anki_analytics import AnkiAnalyticsManager
 from immersion_app.core.anki_service import AnkiService
 from immersion_app.core.anki_snapshot import load_snapshot, save_snapshot
 from immersion_app.core.appearance_manager import AppearanceManager, AppearanceMode
+from immersion_app.core.bookmarks import Bookmarks
 from immersion_app.core.completion_tracker import CompletionTracker
 from immersion_app.core.content_browser_manager import ContentBrowserManager
 from immersion_app.core.preview_generator import PreviewGenerator
@@ -73,6 +76,7 @@ from immersion_app.gui.controllers.feedback_controller import FeedbackController
 from immersion_app.gui.controllers.generate_content_controller import GenerateContentController
 from immersion_app.gui.controllers.queue_controller import QueueController
 from immersion_app.gui.controllers.language_controller import LanguageController
+from immersion_app.gui.controllers.reading_controller import ReadingController
 from immersion_app.gui.controllers.settings_controller import SettingsController
 from immersion_app.gui.controllers.shortcut_controller import ShortcutController
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
@@ -91,7 +95,6 @@ from immersion_app.gui.widgets.touch_gestures import TouchGestures, TouchScrolle
 from immersion_app.gui.widgets.find_bar import FindBar
 from immersion_app.gui.controllers.find_controller import FindController
 from immersion_app.gui.widgets.pdf_status_bar import PDFStatusBar
-from immersion_app.gui.widgets.shortcut_panel import ShortcutPanel
 from immersion_app.gui.widgets.transport_bar import TransportBar
 from immersion_app.gui.widgets.welcome_page import WelcomePage
 from immersion_app.gui.theme import Theme
@@ -201,6 +204,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             parent=self,
         )
         self.completion_tracker = CompletionTracker(self.user_data)
+        self.bookmarks = Bookmarks(self.user_data)
+        set_current_layout(ReadingLayout.from_preferences(self.user_data["preferences"]))
         self.content_browser_manager = ContentBrowserManager(self.user_data)
         self.preview_generator = PreviewGenerator(PREVIEW_DIR)
 
@@ -263,7 +268,11 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.anki_analytics,
             parent=self,
         )
-        self.pdf_controller = PDFController(self, self.pdf_service, self.selection, self.mining_controller, self.content_browser_manager)
+        self.pdf_controller = PDFController(
+            self, self.pdf_service, self.selection, self.mining_controller, self.content_browser_manager,
+            SavedPlaces(self.user_data, self.completion_tracker, self.bookmarks))
+        self.reading_controller = ReadingController(
+            self, self.pdf_controller, self.bookmarks, self.completion_tracker)
         self.find_controller = FindController(self, self.pdf_service, self.pdf_controller, self.find_bar)
         self.video_controller = VideoController(self, self.video_service, self.mining_controller, self.content_browser_manager)
         self.subtitle_generation_controller = SubtitleGenerationController(self, self.video_controller, self.thread_pool)
@@ -356,6 +365,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.command_bar.tools_button.space_sentences_requested.connect(
             lambda: self.generate_content_controller.space_out_sentences())
         self.command_bar.tools_button.queue_requested.connect(self._show_queue_dialog)
+        self.command_bar.tools_button.theme_toggle_requested.connect(self.appearance_manager.toggle_mode)
         self.command_bar.recent_file_selected.connect(self._on_recent_file_selected)
         self.command_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         main_layout.addWidget(self.command_bar, stretch=0)
@@ -392,40 +402,10 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.translation_popover.alternative_chosen.connect(self._on_alternative_chosen)
         self.feedback_controller = FeedbackController(self, self.status_state)
 
-        # Create shortcut panel
-        self.shortcut_panel = ShortcutPanel(
-            self.mode_manager,
-            self.completion_tracker,
-            parent=self
-        )
-        self.shortcut_panel.hide()  # Start hidden
-
-        # Connect panel signals
-        self.shortcut_panel.page_completed.connect(self._on_page_completion_toggled)
-        self.shortcut_panel.quick_add_requested.connect(self._add_now)
-        self.shortcut_panel.queue_requested.connect(self._show_queue_dialog)
-        self.shortcut_panel.theme_toggle_requested.connect(
-            self.appearance_manager.toggle_mode
-        )
-        self.shortcut_panel.prefetch_toggle_requested.connect(self._on_prefetch_toggled)
-
         # Load and apply saved prefetch preference
         prefetch_enabled = self.user_data.get("preferences", {}).get("prefetch_enabled", True)
         self.translation_service.set_prefetch_enabled(prefetch_enabled)
-        self.shortcut_panel.set_prefetch_enabled(prefetch_enabled)
 
-        # Connect tracker signals to panel
-        self.completion_tracker.completion_changed.connect(
-            self._on_completion_changed_from_tracker
-        )
-
-        # Connect mode changes to panel visibility
-        self.mode_manager.mode_changed.connect(self._update_shortcut_panel_visibility)
-
-        # Connect appearance changes to panel
-        self.appearance_manager.appearance_changed.connect(
-            self.shortcut_panel.refresh_theme
-        )
 
         self.shortcuts = ShortcutController(
             self, self.shortcut_manager, self.user_data["preferences"].get("shortcuts", {}))
@@ -436,7 +416,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _on_prefetch_toggled(self, enabled: bool):
         self.translation_service.set_prefetch_enabled(enabled)
-        self.shortcut_panel.set_prefetch_enabled(enabled)
         self.user_data["preferences"]["prefetch_enabled"] = enabled
         save_user_data(self.user_data)
 
@@ -459,8 +438,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.find_controller.refresh_highlights()
         if hasattr(self, "feedback_controller"):
             self.feedback_controller.refresh_theme()
-        if hasattr(self, "shortcut_panel"):
-            self.shortcut_panel.refresh_theme()
+        if hasattr(self, "reading_controller"):
+            self.reading_controller.refresh_theme()
         if hasattr(self, "welcome_page"):
             self.welcome_page.refresh_theme()
         if hasattr(self, "lookup_page"):
@@ -530,8 +509,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         """Reposition all floating overlays based on current window geometry."""
         self.feedback_controller.reposition()
         self._place_popover()
-        if hasattr(self, 'shortcut_panel') and self.shortcut_panel.isVisible():
-            self.shortcut_panel.position_on_parent()
 
     def _on_recent_file_selected(self, file_path: str, file_type: str):
         self.workspace_controller.on_recent_file_selected(file_path, file_type)
@@ -822,39 +799,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         if hasattr(self, "analytics_controller"):
             self.analytics_controller.show_dialog()
 
-    def _on_page_completion_toggled(self, file_path: str, page: int, is_checked: bool):
-        """Handle page completion toggle from shortcut panel."""
-        if is_checked:
-            # Mark this page and all previous pages complete
-            for page_index in range(page + 1):
-                self.completion_tracker.mark_page_complete(file_path, page_index)
-        else:
-            self.completion_tracker.unmark_page_complete(file_path, page)
-
-    def _on_completion_changed_from_tracker(self, file_path: str, page: int, is_complete: bool):
-        """Handle completion state changes from tracker (for feedback)."""
-        if is_complete:
-            # Show success toast
-            self.feedback_controller.show_toast(
-                title="Page marked complete!",
-                body=f"Page {page + 1} completed on {datetime.now().strftime('%b %d, %Y')}",
-                variant="added"
-            )
-
-    def _update_shortcut_panel_visibility(self, mode: WorkspaceMode):
-        """Show/hide shortcut panel based on mode."""
-        if mode in (WorkspaceMode.PDF, WorkspaceMode.VIDEO):
-            self.shortcut_panel.show()
-            self.shortcut_panel.position_on_parent()
-            if mode == WorkspaceMode.VIDEO:
-                self.shortcut_panel.set_current_context("", 0, WorkspaceMode.VIDEO)
-        else:
-            self.shortcut_panel.hide()
-
     def _on_queue_count_changed(self, count: int):
         self.welcome_page.launcher.set_queue_count(count)
         self.command_bar.tools_button.set_queue_count(count)
-        self.shortcut_panel.set_queue_count(count)
 
     def _determine_translation_mode(self):
         self.translation_setup_controller = TranslationSetupController(self, self.translation_service, self.thread_pool)
@@ -1003,10 +950,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
                 self.translation_popover.hide()
                 return
             page = QRect(self.pdf_label.mapToGlobal(QPoint(0, 0)), self.pdf_label.size())
-            self.translation_popover.position_beside_page(
-                word_rect, page, bounds,
-                avoid=self.shortcut_panel.geometry() if self.shortcut_panel.isVisible() else None,
-            )
+            self.translation_popover.position_beside_page(word_rect, page, bounds)
         else:
             self.translation_popover.position_near_word(word_rect)
         self.translation_popover.show_animated()

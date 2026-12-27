@@ -9,7 +9,7 @@ from pathlib import Path
 import pymupdf
 from PySide6.QtCore import QObject, QRunnable, Signal
 
-from immersion_app.core.pdf_service import EPUB_FONT_SIZE, EPUB_PAGE_HEIGHT, EPUB_PAGE_WIDTH
+from immersion_app.core.reading_layout import current_layout
 from immersion_app.core.signals import safe_emit
 
 logger = logging.getLogger(__name__)
@@ -69,10 +69,8 @@ class PreviewGenerationTask(QRunnable):
 
     def _generate_pdf_preview(self, preview_path: Path) -> None:
         """Generate a first-page preview for a PDF or EPUB using PyMuPDF."""
-        doc = pymupdf.open(self.file_path)
+        doc = current_layout().open(self.file_path)
         try:
-            if doc.is_reflowable:
-                doc.layout(width=EPUB_PAGE_WIDTH, height=EPUB_PAGE_HEIGHT, fontsize=EPUB_FONT_SIZE)
             # Render first page
             page = doc.load_page(0)
 

@@ -80,7 +80,8 @@ class TestPreviewGenerator(unittest.TestCase):
         self.assertGreater(Path(finished[0]).stat().st_size, 0)
 
     @patch('immersion_app.core.preview_generator.pymupdf')
-    def test_pdf_preview_generation_task(self, mock_fitz):
+    @patch('immersion_app.core.reading_layout.pymupdf')
+    def test_pdf_preview_generation_task(self, mock_fitz, _mock_matrix):
         """PDF preview generation task creates thumbnail."""
         # Create preview directory
         self.preview_dir.mkdir(parents=True)

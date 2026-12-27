@@ -72,6 +72,27 @@ class CompletionTracker(QObject):
         save_user_data(self._user_data)
         self.completion_changed.emit(file_path, page_index, True)
 
+    def mark_complete_up_to(self, file_path: str, page_index: int) -> None:
+        """Mark a page and all before it; one signal and one save."""
+        done = set(self.get_completed_pages(file_path))
+        now = datetime.now().isoformat()
+        new = [{"page": page, "completed_at": now} for page in range(page_index + 1) if page not in done]
+        if new:
+            self.replace(file_path, [*self.entries(file_path), *new])
+            self.completion_changed.emit(file_path, page_index, True)
+
+    def entries(self, file_path: str) -> list[dict]:
+        entries = self._user_data["progress"]["completed_pages"].get(self._normalize_path(file_path), [])
+        return [entry for entry in entries if isinstance(entry.get("page"), int)]
+
+    def replace(self, file_path: str, entries: list[dict]) -> None:
+        completed_pages = self._user_data["progress"]["completed_pages"]
+        if entries:
+            completed_pages[self._normalize_path(file_path)] = sorted(entries, key=lambda entry: entry["page"])
+        else:
+            completed_pages.pop(self._normalize_path(file_path), None)
+        save_user_data(self._user_data)
+
     def unmark_page_complete(self, file_path: str, page_index: int) -> None:
         """Toggle off completion (remove from completed pages)."""
         normalized_path = self._normalize_path(file_path)

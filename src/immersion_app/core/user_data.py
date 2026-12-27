@@ -15,6 +15,7 @@ from .data_backup import BACKUP_INTERVAL, Recovery, back_up, is_damaged, recover
 from .language_profiles import load_profiles
 from .language_config import DEFAULT_LEARNING_LANGUAGE, DEFAULT_NATIVE_LANGUAGE, normalize_language_code
 from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
+from .reading_layout import ReadingLayout
 from .shortcut_specs import clean_overrides
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,7 @@ def default_user_data():
             "video_volume": 100,
             "pause_on_click": True,
             "shortcuts": {},
+            **ReadingLayout().to_preferences(),
         },
         "anki": AnkiSettings().to_dict(),
         "anki_by_language": {},
@@ -127,6 +129,8 @@ def default_user_data():
         "progress": {
             "completed_pages": {},
             "completed_videos": {},
+            "bookmarks": {},  # file -> [{"page", "text", ...}]
+            "layouts": {},  # EPUB -> layout its page numbers are counted in
         },
         "usage_time": {
             "sessions": [],
@@ -190,6 +194,7 @@ def load_user_data():
         "video_volume": _volume(preferences.get("video_volume")),
         "pause_on_click": bool(preferences.get("pause_on_click", True)),
         "shortcuts": clean_overrides(preferences.get("shortcuts")),
+        **ReadingLayout.from_preferences(preferences).to_preferences(),
     }
     payload["anki"] = AnkiSettings.from_dict(payload.get("anki")).to_dict()
     payload["anki_by_language"] = load_profiles(payload.get("anki_by_language"))
@@ -225,6 +230,8 @@ def load_user_data():
     payload["progress"] = {
         "completed_pages": progress.get("completed_pages") if isinstance(progress.get("completed_pages"), dict) else {},
         "completed_videos": progress.get("completed_videos") if isinstance(progress.get("completed_videos"), dict) else {},
+        "bookmarks": progress.get("bookmarks") if isinstance(progress.get("bookmarks"), dict) else {},
+        "layouts": progress.get("layouts") if isinstance(progress.get("layouts"), dict) else {},
     }
 
     # Ensure usage_time section exists

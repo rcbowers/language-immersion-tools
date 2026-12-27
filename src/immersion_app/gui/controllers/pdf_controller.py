@@ -1,20 +1,25 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRect, QTimer, Qt
 from PySide6.QtGui import QImage, QPixmap
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QInputDialog, QLineEdit, QMessageBox
 
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.page_words import SplitWord, text_of, whole_text
 from immersion_app.core.tokenizer import UNSPACED_LANGUAGES
 from immersion_app.core.pdf_render_cache import PdfRenderCache
 from immersion_app.core.perf import perf_span, perf_timed
+from immersion_app.core.pdf_service import PasswordNeeded, ProtectedBook
+from immersion_app.core.reading_layout import PAGE_WIDTH, set_current_layout
 from immersion_app.core.recent_files import add_recent_file
 from immersion_app.core.user_data import save_user_data
 from immersion_app.gui.theme import Theme
 
+
+logger = logging.getLogger(__name__)
 
 SLOW_RENDER_STATUS_DELAY_MS = 150
 MIN_ZOOM = 0.5
@@ -29,12 +34,15 @@ def _trimmed(span: tuple[int, int] | None, sentence: str, word: str) -> tuple[in
 
 
 class PDFController:
-    def __init__(self, window, pdf_service, selection_state, mining_controller, content_browser_manager=None):
+    def __init__(self, window, pdf_service, selection_state, mining_controller, content_browser_manager=None,
+                 saved_places=None):
         self.window = window
         self.pdf_service = pdf_service
         self.selection = selection_state
         self.mining_controller = mining_controller
         self.content_browser_manager = content_browser_manager
+        self.saved_places = saved_places  # converts page numbers when the layout of EPUBs has changed
+        self._place: tuple | None = None  # (page, place) to go back to after several changes of layout
         self.current_pdf_path = ""
         self.current_page_index = 0
         self.zoom_factor = 2.0
@@ -67,12 +75,14 @@ class PDFController:
 
     def load_pdf(self, path: str, initial_page_index: int = 0, initial_location: tuple[int, int] | None = None):
         """Open a PDF or EPUB. ``initial_location`` is a ``(chapter, chapter_page)`` pair that wins over the index (EPUB)."""
-        try:
-            doc = self.pdf_service.load_document(path)
-        except Exception as exc:
-            QMessageBox.critical(self.window, "Document Error", f"Failed to open document:\n{exc}")
+        doc = self._open_document(path)
+        if doc is None:
             return
-        if initial_location is not None:
+        self._place = None
+        if self.saved_places is not None and doc.is_reflowable:
+            with self.pdf_service.document_lock:
+                initial_page_index = self.saved_places.convert(path, doc, initial_page_index, initial_location)
+        elif initial_location is not None:
             located = self.pdf_service.page_for_location(*initial_location)
             if located is not None:
                 initial_page_index = located
@@ -109,6 +119,48 @@ class PDFController:
             )
 
         save_user_data(self.window.user_data)
+
+    def _open_document(self, path: str):
+        """The opened document, or None once the user knows why not."""
+        name, password, question = Path(path).name, "", "is protected. Its password:"
+        while True:
+            try:
+                return self.pdf_service.load_document(path, password)
+            except PasswordNeeded:
+                password, ok = QInputDialog.getText(
+                    self.window, "Password", f"“{name}” {question}", QLineEdit.EchoMode.Password)
+                if not ok:
+                    self.window._set_status(f"“{name}” was not opened: it needs a password.", "warning")
+                    return None
+                question = "did not open with that password. Try again:"
+            except ProtectedBook:
+                message = ("This book has copy protection (DRM), so only the app of the shop it came from can open it.")
+                break
+            except Exception as exc:
+                logger.warning("Could not open %s: %s", path, exc)
+                message = f"This file can't be read. It may be damaged or not really a {Path(path).suffix[1:].upper()} file."
+                break
+        QMessageBox.critical(self.window, "Can't open the file", f"“{name}”\n\n{message}")
+        return None
+
+    def change_layout(self, layout) -> None:
+        """Lay out EPUBs anew and stay at the same words."""
+        if not self.pdf_service.is_reflowable:
+            set_current_layout(layout)
+            return
+        path, page, old_scale = self.current_pdf_path, self.current_page_index, self.pdf_service.text_scale
+        if self._place is None or self._place[0] != page:
+            self._place = page, self.pdf_service.place_of(page)
+        place = self._place[1]
+        self.reset_render_state()
+        set_current_layout(layout)
+        doc = self.pdf_service.load_document(path)
+        with self.pdf_service.document_lock:
+            page = self.saved_places.convert(path, doc, page, place=place)
+        self._place = page, place
+        self.zoom_factor *= self.pdf_service.text_scale / old_scale
+        self.window.command_bar.set_title(Path(path).name, f"{doc.page_count} pages")
+        self.jump_to_page(page + 1)
 
     # ------------------------------------------------------------------ rendering
 
@@ -274,11 +326,9 @@ class PDFController:
                 self.window.usage_tracker.set_pdf_page_index(self.current_page_index)
             self.window._update_source_summary()
             self.window.command_bar.set_page_info(self.current_page_index + 1, result.page_count)
-            self.window.pdf_status_bar.set_zoom_level(self.zoom_factor)
-            if hasattr(self.window, "shortcut_panel") and self.current_pdf_path:
-                self.window.shortcut_panel.set_current_context(self.current_pdf_path, self.current_page_index, WorkspaceMode.PDF)
-                is_complete = self.window.completion_tracker.is_page_complete(self.current_pdf_path, self.current_page_index)
-                self.window.shortcut_panel.update_completion_state(is_complete)
+            self.window.pdf_status_bar.set_zoom_level(self.zoom_factor / self._text_scale())
+            if getattr(self.window, "reading_controller", None) is not None:
+                self.window.reading_controller.refresh()
             words = list(self.window._iter_unique_clean_words(whole_text(word) for word in self.page_word_order))
             self.mining_controller.prefetch_translations(words)
             self.refresh_highlights()
@@ -445,13 +495,18 @@ class PDFController:
             )
         self.window._persist_session()
 
+    def _text_scale(self) -> float:
+        """Zoom at which an EPUB page looks as large as an ordinary one at 100%."""
+        return getattr(self.pdf_service, "text_scale", 1.0)
+
     def set_zoom(self, factor: float, anchor=None):
         """Zoom to ``factor``. ``anchor`` is a point on the page label that should stay where it is on screen."""
         if self.pdf_service.doc is None:
             return
-        factor = max(MIN_ZOOM, min(MAX_ZOOM, factor))
+        scale = self._text_scale()
+        factor = max(MIN_ZOOM * scale, min(MAX_ZOOM * scale, factor))
         if abs(factor - self.zoom_factor) < 0.01:
-            self.window.pdf_status_bar.set_zoom_level(self.zoom_factor)
+            self.window.pdf_status_bar.set_zoom_level(self.zoom_factor / self._text_scale())
             return
         if anchor is not None:
             label = self.window.pdf_label
@@ -462,7 +517,8 @@ class PDFController:
 
     def preview_zoom(self, scale: float):
         """Show the percentage a running pinch would give; the page is rendered once, at the end."""
-        self.window.pdf_status_bar.set_zoom_level(max(MIN_ZOOM, min(MAX_ZOOM, self.zoom_factor * scale)))
+        self.window.pdf_status_bar.set_zoom_level(
+            max(MIN_ZOOM, min(MAX_ZOOM, self.zoom_factor / self._text_scale() * scale)))
 
     def _restore_zoom_anchor(self):
         anchor, self._zoom_anchor = self._zoom_anchor, None
@@ -475,17 +531,17 @@ class PDFController:
 
     def zoom_in(self):
         if self.pdf_service.doc is not None:
-            self.zoom_factor = min(MAX_ZOOM, self.zoom_factor + 0.25)
+            self.zoom_factor = min(MAX_ZOOM * self._text_scale(), self.zoom_factor + 0.25 * self._text_scale())
             self.render_current_page()
 
     def zoom_out(self):
         if self.pdf_service.doc is not None:
-            self.zoom_factor = max(MIN_ZOOM, self.zoom_factor - 0.25)
+            self.zoom_factor = max(MIN_ZOOM * self._text_scale(), self.zoom_factor - 0.25 * self._text_scale())
             self.render_current_page()
 
     def reset_zoom(self):
         if self.pdf_service.doc is not None:
-            self.zoom_factor = 2.0
+            self.zoom_factor = 2.0 * self._text_scale()
             self.render_current_page()
 
     def fit_width(self):
@@ -494,7 +550,10 @@ class PDFController:
         page_width, _page_height = self.pdf_service.page_size(self.current_page_index)
         reading_column = self.window.scroll_area.parent()
         available = max(200, reading_column.width() - 72)
-        self.zoom_factor = max(MIN_ZOOM, min(MAX_ZOOM, (available / page_width) - 0.25))
+        scale = self._text_scale()
+        if self.pdf_service.is_reflowable:
+            page_width = PAGE_WIDTH / scale  # a narrow column stays narrow instead of getting larger text
+        self.zoom_factor = max(MIN_ZOOM * scale, min(MAX_ZOOM * scale, (available / page_width) - 0.25 * scale))
         self.render_current_page()
 
     def selection_anchor_rect(self):

@@ -124,14 +124,6 @@ def test_popup_with_no_margin_uses_the_edge_but_never_hides_the_word(popover):
     assert not popover.geometry().intersects(at_edge)
 
 
-def test_popup_does_not_cover_the_shortcut_panel(popover):
-    panel = QRect(1150, 250, 450, 200)
-    word = QRect(900, 300, 40, 20)
-    popover.position_beside_page(word, PAGE, BOUNDS, avoid=panel)
-    assert not popover.geometry().intersects(panel)
-    assert not popover.geometry().intersects(word)
-
-
 def _open_book(window, qtbot, tmp_path):
     import pymupdf
 

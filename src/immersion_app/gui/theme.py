@@ -286,7 +286,9 @@ class Theme:
     TRANSPORT_BAR_HEIGHT = 38
     STATUS_BAR_HEIGHT = 48
     TOUCH_TARGET = 40  # smallest comfortable size for a finger
-    CHAPTER_RAIL_WIDTH = 48
+    CONTENTS_POPUP_WIDTH = 340
+    CONTENTS_POPUP_HEIGHT = 420
+    POPUP_GAP = 6
     POPOVER_WIDTH = 320
 
     # Screen Miner floating window
@@ -311,9 +313,6 @@ class Theme:
     SNIP_MIN_SIZE = 8  # smaller drags count as a stray click
 
     # Shortcut Panel
-    SHORTCUT_PANEL_WIDTH_PERCENT = 0.10  # 10% of window width
-    SHORTCUT_PANEL_HEIGHT_PERCENT = 0.20  # 20% of window height
-    SHORTCUT_PANEL_MARGIN = 16  # Margin from edges
 
     @classmethod
     def apply_mode(cls, mode: str) -> None:
@@ -633,6 +632,21 @@ class Theme:
                 color: {color};
                 font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
                 font-size: 12.5px;
+            }}
+        """
+
+    @staticmethod
+    def get_popup_style(object_name: str) -> str:
+        """A small window that opens from a button and holds other controls."""
+        return f"""
+            #{object_name} {{
+                background-color: {Theme.SURFACE};
+                border: 1px solid {Theme.BORDER_STRONG};
+            }}
+            #{object_name} QLabel {{
+                color: {Theme.TEXT};
+                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                font-size: 13px;
             }}
         """
 

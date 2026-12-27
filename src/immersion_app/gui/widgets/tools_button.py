@@ -9,6 +9,7 @@ from immersion_app.gui.theme import Theme
 class ToolsButton(QPushButton):
     space_sentences_requested = Signal()
     queue_requested = Signal()
+    theme_toggle_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__("Tools ▾", parent)
@@ -21,6 +22,9 @@ class ToolsButton(QPushButton):
         self.queue_action = self.menu_widget.addAction("")
         self.queue_action.triggered.connect(lambda _checked=False: self.queue_requested.emit())
         self.set_queue_count(0)
+        self.menu_widget.addSeparator()
+        self.theme_action = self.menu_widget.addAction("Switch between light and dark")
+        self.theme_action.triggered.connect(lambda _checked=False: self.theme_toggle_requested.emit())
         self.clicked.connect(lambda: self.menu_widget.popup(self.mapToGlobal(QPoint(0, self.height()))))
         self.refresh_theme()
 

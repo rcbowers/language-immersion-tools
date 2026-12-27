@@ -1,7 +1,7 @@
 """PDF status bar widget for word-state legend and compact controls."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
 from immersion_app.gui.theme import Theme
 
@@ -41,6 +41,10 @@ class PDFStatusBar(QWidget):
     reset_zoom_clicked = Signal()
     anki_status_clicked = Signal()
     translation_mode_clicked = Signal()
+    contents_clicked = Signal()
+    bookmark_clicked = Signal()
+    text_options_clicked = Signal()
+    complete_toggled = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -61,7 +65,35 @@ class PDFStatusBar(QWidget):
         left_layout = QHBoxLayout(left_region)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(6)
+        self.contents_button = QPushButton("Contents")
+        self.contents_button.setToolTip("Contents and bookmarks (Ctrl+B)")
+        self.contents_button.clicked.connect(lambda: self.contents_clicked.emit())
+        self.bookmark_button = QPushButton("☆")
+        self.bookmark_button.setToolTip("Bookmark this page (Ctrl+D)")
+        self.bookmark_button.setAccessibleName("Bookmark this page")
+        self.bookmark_button.clicked.connect(lambda: self.bookmark_clicked.emit())
+        self.text_button = QPushButton("Aa")
+        self.text_button.setToolTip("Text size, font, spacing and width")
+        self.text_button.setAccessibleName("Text options")
+        self.text_button.clicked.connect(lambda: self.text_options_clicked.emit())
+        self.complete_checkbox = QCheckBox("Page complete")
+        self.complete_checkbox.setToolTip("Marks this page and all before it (Ctrl+M)")
+        self.complete_checkbox.clicked.connect(self.complete_toggled)
+        for control in (self.contents_button, self.bookmark_button, self.text_button, self.complete_checkbox):
+            left_layout.addWidget(control, alignment=Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(left_region)
 
+        center_region = QWidget()
+        center_region.setMinimumWidth(0)
+        center_region.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        center_layout = QHBoxLayout(center_region)
+        center_layout.setContentsMargins(0, 0, 0, 0)
+        center_layout.setSpacing(16)
+        center_layout.addStretch()
+        self.legend = QWidget()
+        legend_layout = QHBoxLayout(self.legend)
+        legend_layout.setContentsMargins(0, 0, 0, 0)
+        legend_layout.setSpacing(6)
         legend_items = [
             (Theme.HL_NEW, "New"),
             (Theme.HL_SEEN, "Learning"),
@@ -72,23 +104,16 @@ class PDFStatusBar(QWidget):
             color_box = QLabel()
             color_box.setFixedSize(16, 16)
             color_box.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            left_layout.addWidget(color_box, alignment=Qt.AlignmentFlag.AlignVCenter)
+            legend_layout.addWidget(color_box, alignment=Qt.AlignmentFlag.AlignVCenter)
             self._legend_boxes.append((color_box, color))
 
             text_label = QLabel(label)
-            left_layout.addWidget(text_label, alignment=Qt.AlignmentFlag.AlignVCenter)
+            legend_layout.addWidget(text_label, alignment=Qt.AlignmentFlag.AlignVCenter)
             self._legend_labels.append(text_label)
 
-        left_layout.addStretch()
-        layout.addWidget(left_region, stretch=1)
-
-        center_region = QWidget()
-        center_layout = QHBoxLayout(center_region)
-        center_layout.setContentsMargins(0, 0, 0, 0)
-        center_layout.setSpacing(0)
-
+        center_layout.addWidget(self.legend)
         self.instruction_label = QLabel(
-            "Click word or Ctrl+hover to translate · Shift+click to end of a phrase · Ctrl+Space to add to Anki"
+            "Click a word to translate it · Shift+click for a phrase"
         )
         self.instruction_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.instruction_label.setStyleSheet(f"""
@@ -100,7 +125,9 @@ class PDFStatusBar(QWidget):
             }}
         """)
         center_layout.addWidget(self.instruction_label)
+        center_layout.addStretch()
         layout.addWidget(center_region, stretch=1)
+        self._center_region = center_region
 
         right_region = QWidget()
         right_layout = QHBoxLayout(right_region)
@@ -186,11 +213,35 @@ class PDFStatusBar(QWidget):
         self.zoom_in_button = zoom_in_btn
 
         right_layout.addWidget(zoom_container, alignment=Qt.AlignmentFlag.AlignVCenter)
-        right_layout.addStretch()
-        layout.addWidget(right_region, stretch=1)
+        layout.addWidget(right_region)
 
         self.set_anki_status("Checking…")
         self.refresh_theme()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_center()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._fit_center()
+
+    def _fit_center(self) -> None:
+        """Show the hint, then the legend, only where they fit completely."""
+        outer = self.layout()
+        margins = outer.contentsMargins()
+        sides = sum(outer.itemAt(index).widget().sizeHint().width() for index in (0, 2))
+        room = self.width() - margins.left() - margins.right() - 2 * outer.spacing() - sides
+        legend, hint = self.legend.sizeHint().width(), self.instruction_label.sizeHint().width()
+        self.legend.setVisible(room >= legend)
+        self.instruction_label.setVisible(room >= legend + hint + self._center_region.layout().spacing())
+
+    def set_page_state(self, *, bookmarked: bool, complete: bool, has_text_options: bool) -> None:
+        self.bookmark_button.setText("★" if bookmarked else "☆")
+        self.bookmark_button.setToolTip("Remove the bookmark (Ctrl+D)" if bookmarked else "Bookmark this page (Ctrl+D)")
+        self.complete_checkbox.setChecked(complete)
+        self.text_button.setVisible(has_text_options)
+        self._fit_center()
 
     def _get_badge_style(self) -> str:
         return f"""
@@ -258,6 +309,9 @@ class PDFStatusBar(QWidget):
                 border-top: 1px solid {Theme.BORDER};
             }}
         """)
+        for button in (self.contents_button, self.bookmark_button, self.text_button):
+            button.setStyleSheet(Theme.get_button_style("ghost"))
+        self.complete_checkbox.setStyleSheet(Theme.get_checkbox_style())
         for color_box, color in self._legend_boxes:
             color_box.setStyleSheet(f"""
                 QLabel {{

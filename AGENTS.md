@@ -232,6 +232,12 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Each sentence is a one-cell table: MuPDF ignores `page-break-inside`, but never cuts a cell.
 - `QProgressDialog.setValue()` runs the event loop when the dialog is modal; update its `QProgressBar` instead.
 
+### Layout of EPUBs, places and bookmarks
+
+- `core/reading_layout.py`: open documents that may be EPUBs with `current_layout().open(path)`. MuPDF has one global style sheet and reads it when a document is opened. Larger text is a smaller page at a larger zoom (`PDFService.text_scale`).
+- Page numbers in an EPUB depend on the layout, so each book's saved pages are stored with the layout they were counted in (`progress["layouts"]`). `SavedPlaces.convert` converts position, completed pages and bookmarks when the book is opened in another one. Save new per-page data as a *place* (`PDFService.place_of`) or convert it there too.
+- `ReadingController` runs the bar below the page (`PDFStatusBar`), `ContentsPopup` and `TextOptionsPopup`.
+
 ### Language profiles and shortcuts
 
 - `user_data["anki"]` holds the settings of the language being learned, `anki_by_language` those of the others. Change language only through `LanguageController.set_learning` (`language_profiles.switch_language` swaps the two), and call `activate_profiles` after changing either. `AnkiService` stamps each card with its language.

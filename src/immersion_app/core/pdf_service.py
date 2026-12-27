@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -12,24 +13,33 @@ import pymupdf
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from immersion_app.core.perf import perf_timed
+from immersion_app.core.reading_layout import Place, PlaceFinder, current_layout
 from immersion_app.core.signals import safe_emit
 from immersion_app.core.page_words import SplitWord, same_token, sentence_around, split_page, text_of
 from immersion_app.core.tokenizer import has_unspaced_script
 from immersion_app.core.spaced_text_index import SpacedTextIndex
 
 
-# Reflowable documents (EPUB) are laid out onto fixed-size pages so every downstream consumer
-# (render cache, completion tracking, page navigation) sees ordinary, stable pages.
-EPUB_PAGE_WIDTH = 600.0
-EPUB_PAGE_HEIGHT = 800.0
-EPUB_FONT_SIZE = 11.0
 DOC_KIND_PDF = "pdf"
 DOC_KIND_EPUB = "epub"
 REFLOWABLE_SUFFIXES = {".epub"}
 MAX_SENTENCE_CONTEXT_CHARS = 400
 
-# MuPDF doesn't know furigana and prints it full size between the words.
-pymupdf.mupdf.fz_set_user_css("rt { font-size: 0.5em; vertical-align: super; } rp { display: none; }")
+
+class PasswordNeeded(Exception):
+    """The document is encrypted and the password was missing or wrong."""
+
+
+class ProtectedBook(Exception):
+    """The book has DRM: only the shop's own app can open it."""
+
+
+def _has_drm(path: str) -> bool:
+    try:
+        with zipfile.ZipFile(path) as book:
+            return bool({"META-INF/rights.xml", "META-INF/sinf.xml", "META-INF/license.lcpl"} & set(book.namelist()))
+    except (OSError, zipfile.BadZipFile):
+        return False
 
 
 def doc_kind_for_path(path: str) -> str:
@@ -141,6 +151,7 @@ class PDFService(QObject):
         super().__init__(parent)
         self.doc = None
         self.current_path = ""
+        self._places: PlaceFinder | None = None  # EPUB only
         # Original sentences when the document is a "Space out sentences" copy, else None.
         self._spaced_index: SpacedTextIndex | None = None
         # ``pymupdf.Document`` is not safe for concurrent use: every access goes through this lock.
@@ -151,15 +162,20 @@ class PDFService(QObject):
         self._render_pool = QThreadPool(self)
         self._render_pool.setMaxThreadCount(1)
 
-    def load_document(self, path: str):
-        doc = pymupdf.open(path)
-        if doc.is_reflowable:
-            doc.layout(width=EPUB_PAGE_WIDTH, height=EPUB_PAGE_HEIGHT, fontsize=EPUB_FONT_SIZE)
+    def load_document(self, path: str, password: str = ""):
+        """Raises ``PasswordNeeded``, ``ProtectedBook`` or whatever MuPDF says about a damaged file."""
+        if doc_kind_for_path(path) == DOC_KIND_EPUB and _has_drm(path):
+            raise ProtectedBook(path)
+        doc = current_layout().open(path)
+        if doc.needs_pass and not doc.authenticate(password):
+            doc.close()
+            raise PasswordNeeded(path)
         spaced_index = SpacedTextIndex.load(path) if doc.is_reflowable else None
         self.close_document()
         self._spaced_index = spaced_index
         with self._doc_lock:
             self.doc = doc
+            self._places = PlaceFinder(doc) if doc.is_reflowable else None
             self.current_path = path
             self._page_sizes = {}
         self.document_loaded.emit(path, doc.page_count)
@@ -173,6 +189,27 @@ class PDFService(QObject):
     @property
     def is_reflowable(self) -> bool:
         return self.doc is not None and bool(self.doc.is_reflowable)
+
+    @property
+    def document_lock(self):
+        """Hold it for direct use of ``doc``: pages may be rendering on another thread."""
+        return self._doc_lock
+
+    @property
+    def text_scale(self) -> float:
+        """How much larger than usual the text of an EPUB is laid out."""
+        return current_layout().scale if self.is_reflowable else 1.0
+
+    def place_of(self, page_index: int) -> Place | None:
+        """The start of an EPUB page, independent of the layout."""
+        with self._doc_lock:
+            return self._places.place(page_index) if self._places is not None and self.doc is not None else None
+
+    def first_words(self, page_index: int, count: int = 8) -> str:
+        with self._doc_lock:
+            words = self.doc.load_page(page_index).get_text("text").split() if self.doc is not None else []
+        text = " ".join(words[:count])
+        return text if len(text) <= 80 else text[:80] + "…"
 
     def get_toc(self) -> list[tuple[int, str, int]]:
         """Table of contents as ``(level, title, 0-based page index)`` entries."""
@@ -210,6 +247,7 @@ class PDFService(QObject):
             if had_doc:
                 self.doc.close()
                 self.doc = None
+                self._places = None
                 self._spaced_index = None
                 self.current_path = ""
                 self._page_sizes = {}

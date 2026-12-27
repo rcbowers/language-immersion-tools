@@ -30,9 +30,11 @@ from PySide6.QtWidgets import (
 
 from immersion_app import __version__
 from immersion_app.core.appearance_manager import available_themes
+from immersion_app.core.reading_layout import ReadingLayout
 from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.no_scroll_combo import NoScrollComboBox
 from immersion_app.gui.widgets.shortcut_editor import ShortcutEditor
+from immersion_app.gui.widgets.text_options import TextOptions
 from immersion_app.gui.widgets.touch_gestures import enable_touch_scrolling
 
 
@@ -180,6 +182,7 @@ class SettingsDialog(QDialog):
         for widget, get_style in self._styled:
             widget.setStyleSheet(get_style())
         self.shortcut_editor.refresh_theme()
+        self.text_options.refresh_theme()
 
     def _combo(self, editable: bool = False) -> QComboBox:
         combo = NoScrollComboBox()
@@ -304,6 +307,9 @@ class SettingsDialog(QDialog):
         self.prefetch_checkbox = QCheckBox("Translate the new words of a page ahead of time")
         self.prefetch_checkbox.setToolTip("They are then ready when you click them")
         form.addRow(self.prefetch_checkbox)
+        self.text_options = TextOptions()
+        form.addRow(self.text_options)
+        self._add_note(form, "The text options are for EPUB books. A PDF always looks as it was made; zoom in to enlarge it.")
 
     def _build_video_page(self, form: QFormLayout) -> None:
         self.pause_checkbox = QCheckBox("Pause the video while a translation is open")
@@ -373,6 +379,7 @@ class SettingsDialog(QDialog):
         self.hotkey_edit.setText(values.get("hotkey", ""))
         self._select_data(self.scheme_combo, bool(values.get("invisible")))
         self.shortcut_editor.set_overrides(values.get("shortcuts", {}))
+        self.text_options.set_layout_choice(ReadingLayout.from_preferences(values))
 
     def _show_anki_profile(self, anki: dict) -> None:
         self._set_combo_text(self.deck_combo, anki.get("deck_name", ""))
@@ -459,6 +466,7 @@ class SettingsDialog(QDialog):
             "hotkey": self.hotkey_edit.text().strip(),
             "invisible": self.scheme_combo.currentData(),
             "shortcuts": self.shortcut_editor.overrides(),
+            **self.text_options.layout_choice().to_preferences(),
         }
 
     # ---- helpers ------------------------------------------------------
