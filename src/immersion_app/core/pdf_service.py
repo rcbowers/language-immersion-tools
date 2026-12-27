@@ -13,6 +13,8 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from immersion_app.core.perf import perf_timed
 from immersion_app.core.signals import safe_emit
+from immersion_app.core.page_words import SplitWord, same_token, sentence_around, split_page, text_of
+from immersion_app.core.tokenizer import has_unspaced_script
 from immersion_app.core.spaced_text_index import SpacedTextIndex
 
 
@@ -25,6 +27,9 @@ DOC_KIND_PDF = "pdf"
 DOC_KIND_EPUB = "epub"
 REFLOWABLE_SUFFIXES = {".epub"}
 MAX_SENTENCE_CONTEXT_CHARS = 400
+
+# MuPDF doesn't know furigana and prints it full size between the words.
+pymupdf.mupdf.fz_set_user_css("rt { font-size: 0.5em; vertical-align: super; } rp { display: none; }")
 
 
 def doc_kind_for_path(path: str) -> str:
@@ -65,13 +70,15 @@ class PdfRenderTask(QRunnable):
     """
 
     def __init__(self, service: "PDFService", page_index: int, zoom_factor: float, dark: bool,
-                 request_id: int, generation: int, tag, is_stale: Callable[[], bool], paper: int | None = None):
+                 request_id: int, generation: int, tag, is_stale: Callable[[], bool], paper: int | None = None,
+                 split_language: str = ""):
         super().__init__()
         self.service = service
         self.page_index = page_index
         self.zoom_factor = zoom_factor
         self.dark = dark
         self.paper = paper
+        self.split_language = split_language
         self.request_id = request_id
         self.generation = generation
         self.tag = tag
@@ -83,7 +90,8 @@ class PdfRenderTask(QRunnable):
             if self.is_stale():
                 safe_emit(self.signals.finished, self.request_id, self.generation, self.tag, None)
                 return
-            result = self.service.render_page(self.page_index, self.zoom_factor, self.dark, self.paper)
+            result = self.service.render_page(self.page_index, self.zoom_factor, self.dark, self.paper,
+                                              self.split_language)
         except Exception as exc:
             safe_emit(self.signals.failed, self.request_id, self.generation, self.tag, str(exc))
             return
@@ -220,9 +228,11 @@ class PDFService(QObject):
         return size
 
     def render_async(self, page_index: int, zoom_factor: float, dark: bool, request_id: int, generation: int,
-                     tag, is_stale: Callable[[], bool], priority: int = 0, paper: int | None = None) -> PdfRenderTask:
+                     tag, is_stale: Callable[[], bool], priority: int = 0, paper: int | None = None,
+                     split_language: str = "") -> PdfRenderTask:
         """Queue a render; results arrive on the UI thread via ``page_rendered`` / ``page_render_failed``."""
-        task = PdfRenderTask(self, page_index, zoom_factor, dark, request_id, generation, tag, is_stale, paper)
+        task = PdfRenderTask(self, page_index, zoom_factor, dark, request_id, generation, tag, is_stale, paper,
+                             split_language)
         # Connecting to QObject methods makes Qt queue the delivery onto the UI thread.
         task.signals.finished.connect(self._on_render_finished)
         task.signals.failed.connect(self._on_render_failed)
@@ -260,11 +270,12 @@ class PDFService(QObject):
 
     @perf_timed("pdf_service.render_page")
     def render_page(self, page_index: int, zoom_factor: float, dark: bool = False,
-                    paper: int | None = None) -> PdfRenderResult | None:
+                    paper: int | None = None, split_language: str = "") -> PdfRenderResult | None:
         """Rasterize a page plus its word boxes. Pure page content: no selection/vocabulary highlights.
 
         Safe to call from a worker thread. ``dark`` inverts the page colours.
         ``paper`` (0xRRGGBB) replaces the page's white (black once inverted); the text keeps its colour.
+        ``split_language`` (Japanese or Chinese) splits lines without spaces into words.
         """
         with self._doc_lock:
             if self.doc is None:
@@ -277,10 +288,15 @@ class PDFService(QObject):
             if paper is not None:
                 pix.tint_with(paper if dark else 0x000000, 0xFFFFFF if dark else paper)
             words = page.get_text("words")
+            raw = None
+            if split_language and any(has_unspaced_script(word[4]) for word in words):
+                raw = page.get_text("rawdict", flags=pymupdf.TEXTFLAGS_WORDS)
             page_count = self.doc.page_count
             rect = page.rect
             self._page_sizes[page_index] = (float(rect.width), float(rect.height))
             width, height, stride, samples = pix.width, pix.height, pix.stride, bytes(pix.samples)
+        if raw is not None:
+            words = split_page(raw, split_language)
         word_order = sorted(words, key=lambda w: (int(w[5]), int(w[6]), int(w[7]), float(w[1]), float(w[0])))
         return PdfRenderResult(
             page_index=page_index,
@@ -302,7 +318,7 @@ class PDFService(QObject):
             key = (int(word[5]), int(word[6]))
             line_map.setdefault(key, []).append(word)
         for key in line_map:
-            line_map[key].sort(key=lambda item: item[0])
+            line_map[key].sort(key=lambda item: item.number if isinstance(item, SplitWord) else item[0])
         return line_map
 
     def word_key(self, word: tuple):
@@ -339,17 +355,40 @@ class PDFService(QObject):
 
     def resolve_selected_words(self, hit_word: tuple, shift_pressed: bool, anchor_key: tuple | None, page_word_order: list[tuple], page_word_index: dict[tuple, int]):
         hit_key = self.word_key(hit_word)
-        if not shift_pressed or anchor_key is None:
-            return [hit_word], hit_key
-        anchor_index = page_word_index.get(anchor_key)
         hit_index = page_word_index.get(hit_key)
+        if not shift_pressed or anchor_key is None:
+            anchor_key = hit_key
+        anchor_index = page_word_index.get(anchor_key)
         if anchor_index is None or hit_index is None:
             return [hit_word], hit_key
         start_idx = min(anchor_index, hit_index)
         end_idx = max(anchor_index, hit_index)
+        # A word that runs over a line end is selected whole.
+        while start_idx > 0 and same_token(page_word_order[start_idx - 1], page_word_order[start_idx]):
+            start_idx -= 1
+        while end_idx + 1 < len(page_word_order) and same_token(page_word_order[end_idx + 1], page_word_order[end_idx]):
+            end_idx += 1
         return page_word_order[start_idx : end_idx + 1], anchor_key
 
     def extract_context(self, selected_words: list[tuple], line_map: dict[tuple[int, int], list[tuple]]) -> str:
+        """The sentence (or line) the selection is in."""
+        return self.context_and_span(selected_words, line_map)[0]
+
+    def context_and_span(self, selected_words: list[tuple], line_map: dict[tuple[int, int], list[tuple]]
+                         ) -> tuple[str, tuple[int, int] | None]:
+        """The context, and in Japanese and Chinese where in it the selection is."""
+        if not selected_words or not isinstance(selected_words[0], SplitWord):
+            return self._spaced_language_context(selected_words, line_map), None
+        if self._spaced_index is not None and (sentence := self._spaced_sentence(selected_words[0], line_map)):
+            return sentence, None
+        block = selected_words[0].block
+        paragraph = [word for key in sorted(k for k in line_map if k[0] == block) for word in line_map[key]]
+        sentence, start = sentence_around(selected_words, paragraph)
+        if len(sentence) > MAX_SENTENCE_CONTEXT_CHARS:
+            return text_of(line_map[(block, selected_words[0].line)]), None
+        return sentence, (start, start + len(text_of(selected_words)))
+
+    def _spaced_language_context(self, selected_words, line_map) -> str:
         if not selected_words:
             return ""
         line_key = (int(selected_words[0][5]), int(selected_words[0][6]))

@@ -6,7 +6,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
-from immersion_app.media.subtitle_parser import SRTParser
+from immersion_app.core.tokenizer import UNSPACED_LANGUAGES, tokenize
+from immersion_app.media.subtitle_parser import SRTParser, SRTSubtitle, SubtitleWord
 
 
 _SEEK_TOLERANCE_MS = 50
@@ -21,6 +22,7 @@ class VideoService(QObject):
         self.subtitle_parser: SRTParser | None = None
         self.current_srt_path = ""
         self.subtitle_offset_ms = subtitle_offset_ms
+        self.language = ""
 
     def load_subtitles(self, srt_path: str):
         self.subtitle_parser = SRTParser.from_file(srt_path)
@@ -33,11 +35,29 @@ class VideoService(QObject):
         self.current_srt_path = ""
         self.subtitles_cleared.emit()
 
+    def set_language(self, language: str):
+        """The language subtitles are in, which decides how lines are split into words."""
+        self.language = language
+
+    def _split_words(self, subtitle: SRTSubtitle) -> None:
+        """Split a line without spaces when it is first shown (the parser splits at spaces)."""
+        language = self.language if self.language in UNSPACED_LANGUAGES else ""
+        if subtitle.split_for == language:
+            return
+        subtitle.split_for = language
+        if language:
+            subtitle.words = [SubtitleWord(t.text, t.start, t.end) for t in tokenize(subtitle.text, language)]
+        else:
+            subtitle.words = SRTParser._extract_words(subtitle.text)
+
     def subtitle_at_position(self, position_ms: int):
         if self.subtitle_parser is None:
             return None
         lookup_position = max(0, position_ms - self.subtitle_offset_ms)
-        return self.subtitle_parser.get_subtitle_at_time(lookup_position)
+        subtitle = self.subtitle_parser.get_subtitle_at_time(lookup_position)
+        if subtitle is not None:
+            self._split_words(subtitle)
+        return subtitle
 
     def neighbour_start(self, position_ms: int, step: int) -> int | None:
         """Where the next (``step`` 1) or previous (-1) line starts in the video, or ``None``."""

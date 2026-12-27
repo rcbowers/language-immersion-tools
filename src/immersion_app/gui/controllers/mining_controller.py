@@ -114,6 +114,7 @@ class MiningController(QObject):
             source_type=self._source_type(),
             location=self.window.current_source_location,
             tags=[tag] if tag else [],
+            word_span=self.selection.word_span,
         )
 
     def queue_payload(self):

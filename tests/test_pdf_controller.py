@@ -22,8 +22,8 @@ class _PdfService:
     def resolve_selected_words(self, hit_word, shift_pressed, anchor_key, page_word_order, page_word_index):
         return [hit_word], hit_word
 
-    def extract_context(self, selected_words, line_map):
-        return "hola mundo"
+    def context_and_span(self, selected_words, line_map):
+        return "hola mundo", None
 
     def merge_highlight_bboxes(self, selected_words):
         # Pure geometry helper: reuse the real implementation.

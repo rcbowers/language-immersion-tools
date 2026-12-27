@@ -1,7 +1,7 @@
 """Split a subtitle line into clickable words, keeping each word's offsets.
 
 Spaced languages use a regex, Japanese uses MeCab (``fugashi`` + ``unidic-lite``)
-and anything else written without spaces falls back to one token per character.
+and Chinese uses ``rjieba``. Without those packages, one token per character.
 """
 
 from __future__ import annotations
@@ -20,8 +20,10 @@ _WORD = re.compile(r"\w+(?:['’\-]\w+)*")
 # French/Italian elision: l'école is two words (l' + école).
 _ELIDED_WORD = re.compile(r"\w+['’](?=\w)|\w+(?:-\w+)*")
 _CHARACTER = re.compile(r"\w")
+_UNSPACED_SCRIPT = re.compile("[\u3005-\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]")
 
 _tagger = None
+_to_simplified = None
 _tagger_lock = threading.Lock()
 
 
@@ -54,17 +56,51 @@ def _japanese(line: str) -> list[Token]:
             position = start + len(surface)
             if not _CHARACTER.search(surface):
                 continue  # punctuation
+            if surface.isdecimal() and tokens and tokens[-1].end == start and tokens[-1].text.isdecimal():
+                number = tokens.pop()  # MeCab reports every digit
+                tokens.append(Token(number.start, position, number.text + surface))
+                continue
             lemma = getattr(word.feature, "orthBase", None) or ""
             tokens.append(Token(start, position, surface, lemma if lemma != "*" else ""))
     return tokens
 
 
+def _simplified(line: str) -> str:
+    """``line`` in Simplified characters, one for one: the splitter knows few Traditional words."""
+    global _to_simplified
+    if _to_simplified is None:
+        from opencc import OpenCC
+
+        _to_simplified = OpenCC("t2s")
+    converted = _to_simplified.convert(line)
+    return converted if len(converted) == len(line) else line
+
+
+def _chinese(line: str) -> list[Token]:
+    import rjieba
+
+    tokens: list[Token] = []
+    position = 0
+    with _tagger_lock:
+        words = rjieba.cut(_simplified(line))
+    for word in words:
+        start, position = position, position + len(word)
+        if _CHARACTER.search(word):
+            tokens.append(Token(start, position, line[start:position]))
+    return tokens
+
+
+def has_unspaced_script(text: str) -> bool:
+    """Whether ``text`` has kana or Chinese characters."""
+    return _UNSPACED_SCRIPT.search(text) is not None
+
+
 def tokenize(line: str, language: str) -> tuple[Token, ...]:
-    if language == "ja":
+    if language in UNSPACED_LANGUAGES:
         try:
-            return tuple(_japanese(line))
+            return tuple(_japanese(line) if language == "ja" else _chinese(line))
         except (ImportError, RuntimeError) as exc:
-            logger.warning("Japanese tokenizer unavailable, splitting by character: %s", exc)
+            logger.warning("Word splitter for %r unavailable, splitting by character: %s", language, exc)
     if language in UNSPACED_LANGUAGES:
         pattern = _CHARACTER
     else:

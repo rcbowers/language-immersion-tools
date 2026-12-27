@@ -292,6 +292,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self._apply_theme(refresh_pdf=False)
         self.transport_bar.set_generation_note(self.subtitle_generation_controller.explain_missing())
         self.video_controller.apply_playback_preferences()
+        self.video_controller.set_language(self.learning_language)
         self._startup_overlay = _StartupOverlay(self)
         self._startup_overlay.show()
         QTimer.singleShot(0, self._deferred_startup)
@@ -1233,6 +1234,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.screen_workspace_controller.controller.clear_line()
         self.mining_controller.set_languages(self.learning_language, self.native_language)
         self.user_data["preferences"]["learning_language"] = self.learning_language
+        self.video_controller.set_language(self.learning_language)
+        self.pdf_controller.render_current_page()  # its words depend on the language
         save_user_data(self.user_data)
         self._set_status(f"Learning language: {get_language_label(self.learning_language)}")
         self._update_getting_started()

@@ -89,6 +89,7 @@ class SRTSubtitle:
     end_ms: int
     text: str
     words: list[SubtitleWord]
+    split_for: str = ""  # the language its words were split for; empty: at spaces
 
 
 class SRTParser:

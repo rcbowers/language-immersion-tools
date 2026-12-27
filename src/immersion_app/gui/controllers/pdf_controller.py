@@ -7,6 +7,8 @@ from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QMessageBox
 
 from immersion_app.core.mode import WorkspaceMode
+from immersion_app.core.page_words import SplitWord, text_of, whole_text
+from immersion_app.core.tokenizer import UNSPACED_LANGUAGES
 from immersion_app.core.pdf_render_cache import PdfRenderCache
 from immersion_app.core.perf import perf_span, perf_timed
 from immersion_app.core.recent_files import add_recent_file
@@ -18,6 +20,12 @@ SLOW_RENDER_STATUS_DELAY_MS = 150
 MIN_ZOOM = 0.5
 MAX_ZOOM = 4.0
 TAP_SNAP_PX = 16  # a finger tap this close to a word still selects it
+
+
+def _trimmed(span: tuple[int, int] | None, sentence: str, word: str) -> tuple[int, int] | None:
+    """``span`` without the punctuation at its ends that ``word`` doesn't have."""
+    start = sentence.find(word, span[0]) if span else -1
+    return (start, start + len(word)) if start >= 0 else None
 
 
 class PDFController:
@@ -119,10 +127,15 @@ class PDFController:
         """(dark, paper colour) of the active theme."""
         return self._is_dark(), Theme.paper_rgb(self.window.appearance_manager.current_mode)
 
+    def _split_language(self) -> str:
+        """The learning language if it is written without spaces, else empty."""
+        language = getattr(self.window, "learning_language", "")
+        return language if language in UNSPACED_LANGUAGES else ""
+
     def _cache_key(self, page_index: int):
         dark, paper = self._colors()
         return PdfRenderCache.make_key(
-            self.current_pdf_path, page_index, self.zoom_factor, dark, paper
+            self.current_pdf_path, page_index, self.zoom_factor, dark, paper, self._split_language()
         )
 
     @perf_timed("pdf_controller.render_current_page")
@@ -153,7 +166,7 @@ class PDFController:
             return generation != self._generation or request_id != self._request_id
 
         self.pdf_service.render_async(page_index, zoom, dark, request_id, generation, tag, is_stale, priority=1,
-                                      paper=paper)
+                                      paper=paper, split_language=self._split_language())
         # Keep the previous page on screen; only tell the user if the render is actually slow.
         QTimer.singleShot(SLOW_RENDER_STATUS_DELAY_MS, lambda: self._notify_if_still_rendering(request_id))
 
@@ -167,6 +180,7 @@ class PDFController:
         dark, paper = colors = self._colors()
         zoom = self.zoom_factor
         generation = self._generation
+        split_language = self._split_language()
         for page_index in (self.current_page_index + 1, self.current_page_index - 1):
             if not 0 <= page_index < page_count:
                 continue
@@ -176,10 +190,11 @@ class PDFController:
             self._inflight.add(tag)
 
             def is_stale(zoom=zoom, colors=colors, generation=generation) -> bool:
-                return generation != self._generation or zoom != self.zoom_factor or colors != self._colors()
+                return (generation != self._generation or zoom != self.zoom_factor or colors != self._colors()
+                        or split_language != self._split_language())
 
             self.pdf_service.render_async(page_index, zoom, dark, -1, generation, tag, is_stale, priority=0,
-                                          paper=paper)
+                                          paper=paper, split_language=split_language)
 
     def _on_page_rendered(self, request_id, generation, tag, result):
         self._inflight.discard(tag)
@@ -218,10 +233,10 @@ class PDFController:
         """Per-page, vocabulary-independent word rects + normalised text (computed once per applied page)."""
         clean = self.window._clean_word
         geometry = []
-        for x0, y0, x1, y1, text, *_rest in self.page_words:
-            cleaned = clean(text)
+        for word in self.page_words:
+            cleaned = clean(whole_text(word))
             if cleaned:
-                geometry.append((self._zoomed_rect(x0, y0, x1, y1), cleaned.lower()))
+                geometry.append((self._zoomed_rect(*word[:4]), cleaned.lower()))
         self._word_geometry = geometry
 
     def refresh_highlights(self):
@@ -264,7 +279,7 @@ class PDFController:
                 self.window.shortcut_panel.set_current_context(self.current_pdf_path, self.current_page_index, WorkspaceMode.PDF)
                 is_complete = self.window.completion_tracker.is_page_complete(self.current_pdf_path, self.current_page_index)
                 self.window.shortcut_panel.update_completion_state(is_complete)
-            words = list(self.window._iter_unique_clean_words(word[4] for word in self.page_word_order))
+            words = list(self.window._iter_unique_clean_words(whole_text(word) for word in self.page_word_order))
             self.mining_controller.prefetch_translations(words)
             self.refresh_highlights()
             if getattr(self.window, "find_controller", None) is not None:
@@ -298,17 +313,20 @@ class PDFController:
         cleaned_words = [self.window._clean_word(selected[4]) for selected in selected_words if self.window._clean_word(selected[4])]
         if not cleaned_words:
             return ""
-        display_word = " ".join(cleaned_words)
+        unspaced = all(isinstance(word, SplitWord) for word in selected_words)
+        display_word = self.window._clean_word(text_of(selected_words)) if unspaced else " ".join(cleaned_words)
         # For phrases, join raw PDF tokens (which retain attached punctuation like "Bueno,")
         # so the translation model receives properly punctuated input.
-        if len(selected_words) == 1:
+        if unspaced or len(selected_words) == 1:
             translation_text = display_word
         else:
             translation_text = " ".join(w[4] for w in selected_words).strip()
         self.selection.pdf.anchor_key = anchor_key
+        sentence, span = self.pdf_service.context_and_span(selected_words, self.page_line_words)
         self.selection.set_pdf_selection(
             word=display_word,
-            sentence=self.pdf_service.extract_context(selected_words, self.page_line_words),
+            sentence=sentence,
+            word_span=_trimmed(span, sentence, display_word),
             selected_words=list(selected_words),
             highlight_bboxes=self.pdf_service.merge_highlight_bboxes(selected_words),
         )
@@ -368,19 +386,13 @@ class PDFController:
         hit_word = self.pdf_service.word_at_point(self.page_word_order, x_pdf, y_pdf)
         if hit_word is None:
             return
-        word_text = self.window._clean_word(hit_word[4])
+        word_text = self.window._clean_word(whole_text(hit_word))
         if not word_text or word_text == self.selection.word:
             return
-        self.selection.pdf.anchor_key = self.pdf_service.word_key(hit_word)
-        self.selection.set_pdf_selection(
-            word=word_text,
-            sentence=self.pdf_service.extract_context([hit_word], self.page_line_words),
-            selected_words=[hit_word],
-            highlight_bboxes=self.pdf_service.merge_highlight_bboxes([hit_word]),
+        selected_words, anchor_key = self.pdf_service.resolve_selected_words(
+            hit_word, False, None, self.page_word_order, self.page_word_index
         )
-        self.window.current_source_location = f"Page {self.current_page_index + 1}"
-        self.refresh_highlights()
-        self.mining_controller.request_translation(word_text)
+        self.mining_controller.request_translation(self._select_words(selected_words, anchor_key))
 
     def jump_to_page(self, page_number: int):
         if self.pdf_service.doc is None or not (1 <= page_number <= self.pdf_service.doc.page_count):

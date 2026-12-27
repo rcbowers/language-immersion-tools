@@ -21,8 +21,9 @@ class PdfRenderCache:
         self._total_bytes = 0
 
     @staticmethod
-    def make_key(path: str, page_index: int, zoom_factor: float, dark: bool, paper: int | None = None) -> tuple:
-        return (path, int(page_index), round(float(zoom_factor), 3), bool(dark), paper)
+    def make_key(path: str, page_index: int, zoom_factor: float, dark: bool, paper: int | None = None,
+                 split_language: str = "") -> tuple:
+        return (path, int(page_index), round(float(zoom_factor), 3), bool(dark), paper, split_language)
 
     def __len__(self) -> int:
         return len(self._items)

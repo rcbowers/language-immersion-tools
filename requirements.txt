@@ -12,3 +12,8 @@ googletrans==4.0.2
 # googletrans 4.x requires the modern httpx/httpcore transport API. Do not pin
 # httpcore separately: pip resolves the compatible version through httpx.
 httpx>=0.27.2,<1.0
+# Splitting Japanese (unidic-lite is a 250 MB dictionary) and Chinese into words
+fugashi>=1.3.0
+unidic-lite>=1.0.8
+rjieba>=0.2.0
+opencc-python-reimplemented>=0.1.7

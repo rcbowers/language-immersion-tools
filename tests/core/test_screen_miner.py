@@ -3,6 +3,8 @@
 import gc
 import time
 
+import sys
+
 import pytest
 
 from immersion_app.core import anki, anki_service
@@ -39,7 +41,9 @@ def test_japanese_words_carry_dictionary_forms():
     assert gloss_query(line, tokens, (verb, verb), "ja") == "見る"
 
 
-def test_chinese_falls_back_to_characters():
+def test_chinese_is_split_into_words(monkeypatch):
+    assert _words("你好，朋友。", "zh") == ["你好", "朋友"]
+    monkeypatch.setitem(sys.modules, "rjieba", None)  # not installed
     assert _words("你好。", "zh") == ["你", "好"]
 
 

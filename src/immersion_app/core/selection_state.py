@@ -66,6 +66,7 @@ class SelectionState(QObject):
         self.sentence = sentence
         self.translation = translation
         self.alternatives: list[str] = []
+        self.word_span: tuple[int, int] | None = None  # where the word is in the sentence, if known
         self.pdf = pdf or PdfSelectionState()
         self.video = video or VideoSelectionState()
 
@@ -74,27 +75,32 @@ class SelectionState(QObject):
         self.sentence = ""
         self.translation = ""
         self.alternatives = []
+        self.word_span = None
         self.pdf.clear()
         self.video.clear()
         self.selection_changed.emit()
         self.translation_changed.emit(self.translation)
 
-    def set_pdf_selection(self, *, word: str, sentence: str, selected_words: list[tuple], highlight_bboxes: list[tuple]):
+    def set_pdf_selection(self, *, word: str, sentence: str, selected_words: list[tuple], highlight_bboxes: list[tuple],
+                          word_span: tuple[int, int] | None = None):
         self.word = word
         self.sentence = sentence
         self.translation = ""
         self.alternatives = []
+        self.word_span = word_span
         self.pdf.selected_words = list(selected_words)
         self.pdf.highlight_bboxes = list(highlight_bboxes)
         self.video.clear()
         self.selection_changed.emit()
         self.translation_changed.emit(self.translation)
 
-    def set_video_selection(self, *, word: str, sentence: str, selected_indices: list[int], anchor: tuple[int, int] | None):
+    def set_video_selection(self, *, word: str, sentence: str, selected_indices: list[int], anchor: tuple[int, int] | None,
+                            word_span: tuple[int, int] | None = None):
         self.word = word
         self.sentence = sentence
         self.translation = ""
         self.alternatives = []
+        self.word_span = word_span
         self.video.selected_indices = list(selected_indices)
         self.video.anchor = anchor
         self.pdf.clear()
@@ -134,6 +140,7 @@ class SelectionState(QObject):
         self.sentence = ""
         self.translation = ""
         self.alternatives = []
+        self.word_span = None
         self.pdf.clear()
         self.video.clear()
         self.cleared.emit()

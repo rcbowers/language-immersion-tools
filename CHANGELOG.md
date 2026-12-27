@@ -5,6 +5,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Reading and Video: Japanese and Chinese (Simplified and Traditional) are split into words, so you can click a word instead of a whole line. Phrases, highlights and words that run over a line end work too, and cards get the full sentence. The word splitters now come with the app.
 - Video: clicking a word pauses the video, and closing the translation continues it. Turn this off with *Settings → Pause the video while a translation is open*.
 - Video: subtitles in `.vtt`, `.ass` and `.ssa` files, also as Lookup sources.
 - Video: Shift+Left and Shift+Right (or ⏮ and ⏭) jump to the previous and next subtitle, and R replays the current one.
@@ -48,6 +49,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- Reading: furigana in Japanese EPUBs is shown small behind its word instead of full size in the text.
+- Reading and Video: a card marks only the word you clicked, not every place it occurs in the sentence (in Reading, for Japanese and Chinese).
 - Esc also leaves fullscreen.
 - *Generate subtitles* is greyed out and says what is missing when Whisper or FFmpeg isn't installed.
 - A card is kept in the queue when its deck or note type is missing in Anki, instead of being refused.

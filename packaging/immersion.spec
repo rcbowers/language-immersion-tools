@@ -4,12 +4,17 @@
 # generation (Whisper) are source-install extras and are excluded on purpose.
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+
 ROOT = Path(SPECPATH).parent
 SRC = ROOT / "src"
 
 datas = [
     (str(SRC / "immersion_app" / "gui" / "fonts"), "immersion_app/gui/fonts"),
     (str(ROOT / "LICENSE"), "."),
+    # Word splitters for Japanese and Chinese; they are imported only when needed.
+    *collect_data_files("unidic_lite"),
+    *collect_data_files("opencc"),
 ]
 icon = ROOT / "packaging" / "icon.ico"
 
@@ -17,7 +22,8 @@ a = Analysis(
     [str(ROOT / "packaging" / "launcher.py")],
     pathex=[str(SRC)],
     datas=datas,
-    hiddenimports=["googletrans", "httpx", "h2", "hyperframe", "hpack"],
+    binaries=collect_dynamic_libs("fugashi"),
+    hiddenimports=["googletrans", "httpx", "h2", "hyperframe", "hpack", "fugashi", "unidic_lite", "rjieba", "opencc"],
     excludes=[
         "torch", "transformers", "ctranslate2", "whisper", "sentencepiece", "sacremoses",
         "matplotlib", "spacy", "tkinter", "pytest",
