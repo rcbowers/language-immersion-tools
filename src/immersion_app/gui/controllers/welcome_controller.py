@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject
 
+from immersion_app.core.capture_support import capture_problem
 from immersion_app.core.recent_files import describe_recent_file, get_recent_files
 from immersion_app.core.samples import sample_path, sample_title
 from immersion_app.core.user_data import save_user_data
@@ -18,6 +19,7 @@ class WelcomeController(QObject):
         self.window = window
         self.page = page
         launcher, checklist, setup = page.launcher, page.getting_started_panel, page.setup_panel
+        launcher.set_capture_problem(capture_problem())
         launcher.continue_requested.connect(self.continue_last)
         launcher.video_requested.connect(lambda: window.workspace_controller.open_content_dialog("video"))
         launcher.document_requested.connect(lambda: window.workspace_controller.open_content_dialog("document"))

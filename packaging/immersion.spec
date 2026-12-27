@@ -2,14 +2,25 @@
 # Build with:  pyinstaller packaging/immersion.spec --noconfirm
 # Only the core app is frozen, including offline translation with downloaded packs. PyTorch and subtitle
 # generation (Whisper) are source-install extras and are excluded on purpose.
+import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 SRC = ROOT / "src"
 
+# Screen Miner's text recognition: RapidOCR keeps its models in its own folder and would
+# otherwise download them there, which an installed app may not write to.
+sys.path.insert(0, str(SRC))
+from immersion_app.integrations.ocr_backends import NeuralOcr  # noqa: E402
+
+NeuralOcr().load_all()
+ocr_modules = [name for name in collect_submodules("rapidocr", on_error="ignore")
+               if not any(engine in name for engine in ("pytorch", "paddle", "openvino", "tensorrt", "mnn"))]
+
 datas = [
+    *collect_data_files("rapidocr"),
     (str(SRC / "immersion_app" / "gui" / "fonts"), "immersion_app/gui/fonts"),
     (str(SRC / "immersion_app" / "samples"), "immersion_app/samples"),
     (str(ROOT / "LICENSE"), "."),
@@ -24,7 +35,7 @@ a = Analysis(
     pathex=[str(SRC)],
     datas=datas,
     binaries=collect_dynamic_libs("fugashi") + collect_dynamic_libs("ctranslate2"),
-    hiddenimports=["googletrans", "httpx", "h2", "hyperframe", "hpack", "fugashi", "unidic_lite", "rjieba", "opencc", "ctranslate2", "sentencepiece"],
+    hiddenimports=["googletrans", "httpx", "h2", "hyperframe", "hpack", "fugashi", "unidic_lite", "rjieba", "opencc", "ctranslate2", "sentencepiece", *ocr_modules],
     excludes=[
         "torch", "transformers", "whisper", "sacremoses",
         "matplotlib", "spacy", "tkinter", "pytest",

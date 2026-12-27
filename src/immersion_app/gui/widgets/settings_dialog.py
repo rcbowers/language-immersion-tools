@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from immersion_app import __version__
+from immersion_app.core.capture_support import capture_problem
 from immersion_app.core.appearance_manager import available_themes
 from immersion_app.core.reading_layout import ReadingLayout
 from immersion_app.gui.theme import Theme
@@ -318,6 +319,9 @@ class SettingsDialog(QDialog):
     def _build_screen_miner_page(self, form: QFormLayout) -> None:
         self.hotkey_edit = QLineEdit()
         self.hotkey_edit.setToolTip("Captures text on the screen from any window while Screen Miner is open")
+        if problem := capture_problem():
+            self.hotkey_edit.setEnabled(False)
+            self.hotkey_edit.setToolTip(problem)
         self._style(self.hotkey_edit, Theme.get_input_style)
         form.addRow("Capture shortcut", self.hotkey_edit)
         self.scheme_combo = self._combo()

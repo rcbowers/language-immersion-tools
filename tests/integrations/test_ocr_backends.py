@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from immersion_app.integrations import ocr_backends
 from immersion_app.integrations.ocr_backends import (
     OcrError,
     ScreenOcr,
@@ -39,7 +40,11 @@ def test_parse_removes_spaces_between_japanese_characters():
 def test_missing_binary_and_language_are_explained(monkeypatch):
     monkeypatch.delenv("TESSERACT_CMD", raising=False)
     monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.setattr(ocr_backends.sys, "platform", "linux")
     with pytest.raises(OcrError, match="apt install tesseract-ocr"):
+        TesseractOcr()._binary()
+    monkeypatch.setattr(ocr_backends.sys, "platform", "win32")
+    with pytest.raises(OcrError, match="Paste or type it"):
         TesseractOcr()._binary()
     with pytest.raises(OcrError, match="No OCR language"):
         TesseractOcr().recognize(b"", "xx")

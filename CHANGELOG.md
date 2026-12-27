@@ -5,6 +5,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Screen Miner works on Windows: capture text with a key from any window, and the installer includes the text recognition. On Wayland and macOS, where capturing can't work, the start page and Screen Miner say so and offer pasting and typing.
 - *?* at the top right (or F1) lists the shortcuts and gestures of the current mode, with a search box.
 - The desktop app works without a mouse: Alt+← and Alt+→ select words in Reading and Video (add Shift for a phrase; Alt+↑ and Alt+↓ change line in Reading), Tab shows a ring around the current button, and Enter presses it.
 - Reading: *Aa* below an EPUB changes the text size, font, line spacing and page width. Your place, bookmarks and completed pages stay at the same words.

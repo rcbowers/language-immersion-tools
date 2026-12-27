@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 
 logger = logging.getLogger(__name__)
@@ -96,6 +97,8 @@ class TesseractOcr:
     def _binary(self) -> str:
         command = self._command or os.environ.get("TESSERACT_CMD") or shutil.which("tesseract")
         if not command:
+            if not sys.platform.startswith("linux"):
+                raise OcrError("The text couldn't be read. Paste or type it instead.")
             raise OcrError("Tesseract is not installed. Run: sudo apt install tesseract-ocr")
         return command
 
@@ -222,6 +225,11 @@ class NeuralOcr:
                            "Rec.model_type": ModelType[size]}
             self._engines[model] = RapidOCR(params=params)  # downloads the models on first use
         return self._engines[model]
+
+    def load_all(self) -> None:
+        """Get the models of every language, so the installer can include them."""
+        for model in set(_NEURAL_MODELS.values()):
+            self._engine(model)
 
     @staticmethod
     def _read_line(engine, image) -> tuple[str, float]:

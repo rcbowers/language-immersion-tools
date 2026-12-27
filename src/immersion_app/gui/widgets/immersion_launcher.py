@@ -101,6 +101,11 @@ class ImmersionLauncher(QWidget):
         self.continue_button.set_text(f"Continue: {name}", position)
         self.continue_button.setVisible(bool(name))
 
+    def set_capture_problem(self, problem: str) -> None:
+        """Say on the Screen Miner card what won't work here."""
+        if problem:
+            self.screen_button.set_text(_MODE_NAMES[WorkspaceMode.SCREEN], f"Copy or type text from another app. {problem}")
+
     def set_queue_count(self, count: int):
         self.queue_button.setText(f"Cards waiting for Anki ({count})")
         self.queue_button.setVisible(count > 0)

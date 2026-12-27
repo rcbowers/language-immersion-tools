@@ -156,6 +156,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Lookup uses `lookup_service.py`, `lookup_state.py`, `lookup_recent.py`, `lookup_tasks.py`, `word_suggestions.py`, `LookupController` and `LookupPanel`. Reference translations are separate from card drafts, and reading position determines the nearest match.
 - Screen Miner uses `ScreenWorkspaceController` for the floating window and hotkey lifecycle, `ScreenMinerController` for capture/mining, `screen_miner_service.py` for context and card building, `screen_miner_state.py`, `screen_miner_settings.py`, `tokenizer.py` and `integrations/ocr_backends.py`. Only hotkey, geometry and the invisible color scheme have their own settings file.
 - OCR is `ScreenOcr`: `NeuralOcr` (RapidOCR, for pixel fonts) with `TesseractOcr` as fallback. Keep the detector's `limit_type=max`; the default takes seconds on small captures.
+- `GlobalHotkey` uses `RegisterHotKey` on Windows and an X11 grab on Linux. `core/capture_support.capture_problem()` says where capturing can't work; ask it, not `sys.platform`. The PyInstaller spec downloads the OCR models (`NeuralOcr.load_all`) and bundles them.
 - `immerse <mode>` is parsed in `app.parse_args` and opened by `gui/controllers/startup.py`. Collapsed state lives in `ScreenMinerState.collapsed`; `ScreenMinerTab` is the edge tab.
 - Worker signals connect to methods of long-lived QObjects. The offline queue has short write locks and a separate batch processing lock, so cards appended during processing are preserved.
 

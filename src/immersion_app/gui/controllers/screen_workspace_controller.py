@@ -2,6 +2,7 @@
 
 from PySide6.QtCore import QObject
 
+from immersion_app.core.capture_support import capture_problem
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.screen_miner_settings import PASTE_HOTKEY, ScreenMinerSettings
 from immersion_app.core.screen_miner_state import ScreenMinerState
@@ -65,6 +66,11 @@ class ScreenWorkspaceController(QObject):
             return
         self.window.set_invisible(self.settings.invisible)
         self.controller.clear_line()
+        problem = capture_problem()
+        self.window.set_capture_problem(problem)
+        if problem:  # the keys that work from any window can't work there either
+            self.window.set_hotkey("")
+            return
         error = self.hotkey.start(self.settings.hotkey)
         self.window.set_hotkey("" if error else self.settings.hotkey)
         paste_error = self.paste_hotkey.start(PASTE_HOTKEY)

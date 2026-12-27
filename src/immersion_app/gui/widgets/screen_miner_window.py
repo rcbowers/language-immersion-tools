@@ -50,6 +50,7 @@ class ScreenMinerWindow(QWidget):
         super().__init__(parent)
         self.state = state
         self._hotkey = ""
+        self._capture_problem = ""
         self._invisible = False
         self._hovered = False
         self._was_concealed = False
@@ -209,6 +210,13 @@ class ScreenMinerWindow(QWidget):
         self._hotkey = hotkey
         self.render_state()
 
+    def set_capture_problem(self, problem: str) -> None:
+        """Without screen capture, only pasting and typing are offered."""
+        self._capture_problem = problem
+        self.lasso_button.setEnabled(not problem)
+        self.lasso_button.setToolTip(problem or "Drag over text on screen (L)")
+        self.render_state()
+
     def set_invisible(self, invisible: bool) -> None:
         """Transparent, frameless window that shows only the text until the mouse is over it."""
         if invisible == self._invisible:
@@ -325,6 +333,7 @@ class ScreenMinerWindow(QWidget):
         self.placeholder.setText(
             "Waiting for text to translate"
             if self.concealed
+            else f"{self._capture_problem} Paste (Ctrl+V) or type (T) text instead." if self._capture_problem
             else f"Press Capture{hotkey}, then drag over a subtitle. Or paste (Ctrl+V) or type (T) text."
         )
         self.placeholder.setVisible(not has_line and not state.editing)

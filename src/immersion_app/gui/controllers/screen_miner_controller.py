@@ -7,6 +7,7 @@ import logging
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QThreadPool
 from PySide6.QtGui import QCursor, QGuiApplication, QPixmap
 
+from immersion_app.core.capture_support import capture_problem
 from immersion_app.core.lookup_tasks import LookupTask
 from immersion_app.core.screen_miner_service import build_card, gloss_query, translation_blocks
 from immersion_app.core.screen_miner_state import ScreenMinerState
@@ -86,6 +87,9 @@ class ScreenMinerController(QObject):
     def start_lasso(self) -> None:
         """Freeze the screen under the cursor and let the user drag over it."""
         if self._overlay is not None:
+            return
+        if problem := capture_problem():
+            self.state.set_status(f"{problem} Paste or type the text instead.", "warning")
             return
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         screenshot = screen.grabWindow(0)  # before anything covers the subtitle
