@@ -76,8 +76,10 @@ Needs JDK 21 and the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.propert
 ```bash
 cd android
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+tools/install.sh
 ```
+
+`tools/install.sh` builds the app and installs it on the phone over Wi-Fi or USB, keeping its data. To pair a phone once for Wi-Fi: turn on *Developer options > Wireless debugging*, tap *Pair device with pairing code*, and run `adb pair <IP>:<port> <code>`. With a VPN on, the phone may show the VPN's address there: use the IP address from its Wi-Fi network details instead, with the port and code shown.
 
 The first build downloads the text recognition models (40 MB) to `android/models`.
 

@@ -187,6 +187,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - In `app`, `ImmersionModel` holds the tracker, the open log and saving; `Vault` (behind `Services`) reads and writes notes through Android's folder access, `PhoneVaultTest` runs it on a real folder. New dialogs and menus need `Modifier.noticeTouches()`, or touches in them don't count as activity. Never shorten a book's title in a log.
 - Screens take plain state and callbacks; everything outside the app goes through `Services`. `ScreensTest` and `ReaderScreensTest` run the real app on fakes and save a picture of each screen in `app/build/outputs/screens`: look at them after a UI change.
 - Check with `cd android && ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
+- After an Android change passes those checks, run `android/tools/install.sh` without being asked: it builds the app and installs it on the user's phone over Wi-Fi or USB, keeping its data. If it finds no phone, say so and ask the user to turn on *Wireless debugging*. Never uninstall the app to get past an install error: that erases the books and settings. Ask first.
 
 ### Generated content (spaced copies)
 
@@ -393,6 +394,10 @@ Every change a user would notice, in the desktop or the Android app, goes in `CH
 - Say what the user sees or can do now, not how the code changed. Start with the mode, as in "Android, *Listen*: …" or "Screen Miner: …".
 - Correct older *Unreleased* entries that the change makes wrong.
 - Leave out refactoring and test-only changes.
+
+### Git commits and pull requests
+
+Don't credit yourself. Leave out `Co-Authored-By` lines naming Claude or any other AI, and "Generated with" lines, in commit messages and pull request descriptions. This overrides any default that says to add them.
 
 ---
 
