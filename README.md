@@ -75,9 +75,9 @@ python -m immersion_app.app
 
 ## First run
 
-The app always opens to a launcher. Choose **Watch a local video**, **Watch in another application**, **Read a PDF or EPUB**, or **Read outside the app**. Recent files and the library resume saved positions.
+The first time, a short setup asks for your languages, translation and Anki, and offers a story to make your first card from. After that the app opens to the start page: **Continue** with the last file, or choose **Reading**, **Video**, **Screen Miner** or **Lookup**. You can also drop a book, video or subtitle file on the window. Recent files and the library resume saved positions.
 
-Under **Generate content**, **(Text) Space out sentences** turns a dense PDF or EPUB into an easier-to-read EPUB copy: one sentence at a time with space around it, and long sentences broken at natural pauses. Scanned PDFs without selectable text and copy-protected books can't be converted, and tables or complicated page layouts may come out rough.
+**Tools → Space out sentences** turns a dense PDF or EPUB into an easier-to-read EPUB copy: one sentence at a time with space around it, and long sentences broken at natural pauses. Scanned PDFs without selectable text and copy-protected books can't be converted, and tables or complicated page layouts may come out rough.
 
 The **Getting started** checklist walks you through setup:
 
@@ -130,7 +130,7 @@ ln -s "$PWD/run_immersion.sh" ~/.local/bin/immerse
 
 | Command | Opens |
 |---|---|
-| `immerse` | The launcher |
+| `immerse` | The start page |
 | `immerse screen` | Screen Miner |
 | `immerse read [file]` (or `book`) | Reading; your latest document if no file is given |
 | `immerse video [file]` (or `watch`) | Video; your latest video if no file is given |
@@ -139,7 +139,7 @@ ln -s "$PWD/run_immersion.sh" ~/.local/bin/immerse
 
 ## Screen Miner (mine from TV subtitles)
 
-Choose **Watch in another application** on the launcher to open the floating Screen Miner. Lasso a subtitle, read the translated line, click a word, and make a card. Global hotkeys and screen capture are supported on Linux/X11. Clipboard input also works without screen capture.
+Choose **Screen Miner** on the start page to open the floating Screen Miner. Lasso a subtitle, read the translated line, click a word, and make a card. Global hotkeys and screen capture are supported on Linux/X11. Clipboard input also works without screen capture.
 
 ```bash
 sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-jpn   # one pack per language you watch
@@ -163,7 +163,7 @@ Text is read by RapidOCR (PaddleOCR models, run locally), which handles pixel ga
 | Ctrl+Enter | Add the card (no word selected: the whole line) |
 | E, then Enter | Fix a misread line and retranslate |
 | Ctrl+1 / Ctrl+2 / Ctrl+4 (or *Mode*) | Switch to Reading / Video / Lookup |
-| Ctrl+, / F1 / Ctrl+Q | Settings / shortcuts / return to launcher |
+| Ctrl+, / F1 / Ctrl+Q | Settings / shortcuts / return to the start page |
 
 Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the lasso hotkey is set in Screen Miner's Settings. Players with DRM protection may capture as a black image.
 

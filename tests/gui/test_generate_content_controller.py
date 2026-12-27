@@ -1,4 +1,4 @@
-"""The launcher's "Space out sentences" flow."""
+"""The Tools menu's "Space out sentences" flow."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QPushButton, QWidget
 from epub_fixtures import make_epub  # noqa: F401
 
 from immersion_app.gui.controllers import generate_content_controller as module
-from immersion_app.gui.widgets.immersion_launcher import ImmersionLauncher
+from immersion_app.gui.widgets.tools_button import ToolsButton
 
 
 @pytest.fixture
@@ -33,12 +33,13 @@ def setup(qtbot, monkeypatch):
     pool.waitForDone(5000)
 
 
-def test_launcher_button(qtbot):
-    launcher = ImmersionLauncher()
-    qtbot.addWidget(launcher)
-    assert "Generate content" in [heading.text() for heading in launcher.headings]
-    with qtbot.waitSignal(launcher.space_sentences_requested):
-        launcher.space_sentences_button.click()
+def test_tools_menu(qtbot):
+    tools = ToolsButton()
+    qtbot.addWidget(tools)
+    with qtbot.waitSignal(tools.space_sentences_requested):
+        tools.space_action.trigger()
+    tools.set_queue_count(3)
+    assert "(3)" in tools.queue_action.text()
 
 
 def test_copy_opens_in_the_reader(qtbot, setup, tmp_path, make_epub):

@@ -196,6 +196,13 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - `PDFService.context_and_span()` gives the sentence and the word's place in it; `SelectionState.word_span` takes it to the card. Subtitle lines are split by `VideoService` when they are first shown.
 - Tests: `tests/book_files.py` writes small Japanese and Chinese EPUBs and PDFs.
 
+### Start page and first run
+
+- `WelcomePage` (widget) and `WelcomeController` own the start page. `user_data["onboarding"]["setup_done"]` decides whether a new user sees `SetupPanel`; a loaded settings file without that key belongs to an existing user. Window tests need a settings file, or they start in the setup.
+- `core/samples.py` turns `samples/<language>.html` into an EPUB in the data folder. A new language needs a story there: public domain worldwide, not only in the US.
+- `WorkspaceController.open_path()` opens any document or video where it was left. `FileDropController` handles dropped files.
+- Text that wraps inside centred or stacked layouts needs `WrappedLabel`, or it is cut off.
+
 ### Reading mode: page colour, popover and touch
 
 - Pages are tinted with `Theme.paper_rgb(mode)` (the palette's `SURFACE`). Core gets it as a plain `paper` int, and it is part of the render cache key.
@@ -220,7 +227,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 
 ### Generated content (spaced copies)
 
-- `GenerateContentController` runs the launcher's *Generate content* actions. `core/spaced_text_service.py` writes the copy, `core/pdf_text_extractor.py` rebuilds paragraphs from a PDF, and `core/sentence_splitter.py` splits sentences (`prose=True` for book text; subtitles use the default) and steps.
+- `GenerateContentController` runs the *Tools* menu's *Space out sentences*. `core/spaced_text_service.py` writes the copy, `core/pdf_text_extractor.py` rebuilds paragraphs from a PDF, and `core/sentence_splitter.py` splits sentences (`prose=True` for book text; subtitles use the default) and steps.
 - A copy carries its original sentences in `META-INF/immersion-spaced.json`. `PDFService.extract_context` looks sentences up there (`core/spaced_text_index.py`), because MuPDF reports every step as its own block.
 - Each sentence is a one-cell table: MuPDF ignores `page-break-inside`, but never cuts a cell.
 - `QProgressDialog.setValue()` runs the event loop when the dialog is modal; update its `QProgressBar` instead.

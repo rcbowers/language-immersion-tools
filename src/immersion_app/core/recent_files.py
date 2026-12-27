@@ -1,7 +1,6 @@
 """Recent files management for the immersion app."""
 
 from datetime import datetime
-from pathlib import Path
 import os
 
 MAX_RECENT_FILES = 5
@@ -99,6 +98,13 @@ def remove_recent_file(user_data: dict, file_path: str) -> None:
     ]
 
     user_data["recent_files"] = recent_files
+
+
+def describe_recent_file(entry: dict) -> tuple[str, str]:
+    """(name, "Page 12 · 2 hours ago")."""
+    position = format_position_metadata(
+        entry.get("type", ""), entry.get("page_index", 0), entry.get("video_position_ms", 0))
+    return entry.get("name", "Unknown"), f"{position} · {format_time_ago(entry.get('last_opened', ''))}"
 
 
 def format_time_ago(timestamp_iso: str) -> str:

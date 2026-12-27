@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.mode_switch_button import ModeSwitchButton
+from immersion_app.gui.widgets.tools_button import ToolsButton
 
 
 class TitleWidget(QWidget):
@@ -142,6 +143,10 @@ class CommandBar(QWidget):
         self.open_button.clicked.connect(self.open_requested.emit)
         layout.addWidget(self.open_button)
 
+        self.tools_button = ToolsButton()
+        self.tools_button.setFixedHeight(28)
+        layout.addWidget(self.tools_button)
+
         layout.addSpacing(8)
 
         # Title and subtitle
@@ -150,7 +155,7 @@ class CommandBar(QWidget):
 
         # Close button (hidden until a file is loaded)
         self.close_button = QPushButton("×")
-        self.close_button.setToolTip("Return to launcher")
+        self.close_button.setToolTip("Close this and return to the start page")
         self.close_button.setFixedSize(24, 24)
         self.close_button.setStyleSheet(Theme.get_button_style("ghost"))
         self.close_button.setVisible(False)
@@ -237,6 +242,7 @@ class CommandBar(QWidget):
         self.title_widget.refresh_theme()
         self.stats_chip.refresh_theme()
         self.mode_button.refresh_theme()
+        self.tools_button.refresh_theme()
         self.translation_label.setStyleSheet(Theme.get_label_style("caption"))
         self.recent_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.open_button.setStyleSheet(Theme.get_button_style("secondary"))

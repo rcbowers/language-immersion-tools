@@ -62,7 +62,7 @@ class LookupPanel(QWidget):
         layout.setSpacing(Theme.DIALOG_SPACING)
 
         header = QHBoxLayout()
-        self.title_label = QLabel("Lookup Mode")
+        self.title_label = QLabel("Lookup")
         header.addWidget(self.title_label)
         header.addStretch(1)
         self.back_button = QPushButton("Back")

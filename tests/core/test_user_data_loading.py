@@ -87,8 +87,14 @@ def test_bad_values_are_normalised(state):
     assert data["analytics"] == {"cards_added_total": 7, "cards_added_by_day": {}, "vocabulary_seen": []}
     assert data["progress"] == {"completed_pages": {}, "completed_videos": {"a.mp4": True}}
     assert data["usage_time"] == {"sessions": [], "total_seconds": 0, "last_activity_timestamp": ""}
-    assert data["onboarding"] == {"dismissed": False, "started_immersion": False}
+    assert data["onboarding"] == {"dismissed": False, "started_immersion": False, "setup_done": True}
     assert data["recent_files"] == []
+
+
+def test_only_new_users_get_the_setup(state):
+    assert user_data.load_user_data()["onboarding"]["setup_done"] is False
+    state.primary.write_text(json.dumps({"recent_files": []}), encoding="utf-8")
+    assert user_data.load_user_data()["onboarding"]["setup_done"] is True
 
 
 def test_unknown_top_level_keys_survive_loading(state):

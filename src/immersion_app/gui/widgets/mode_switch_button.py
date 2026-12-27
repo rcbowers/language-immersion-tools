@@ -13,7 +13,7 @@ MODE_CHOICES = (
     (WorkspaceMode.VIDEO, "Video", "Ctrl+2"),
     (WorkspaceMode.SCREEN, "Screen Miner", "Ctrl+3"),
     (WorkspaceMode.LOOKUP, "Lookup", "Ctrl+4"),
-    (WorkspaceMode.WELCOME, "Launcher", ""),
+    (WorkspaceMode.WELCOME, "Start page", ""),
 )
 
 

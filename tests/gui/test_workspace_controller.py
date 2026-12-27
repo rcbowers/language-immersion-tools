@@ -44,7 +44,7 @@ def _make(user_data=None):
         mode_manager=modes,
         usage_tracker=SimpleNamespace(on_video_closed=_Calls()),
         command_bar=SimpleNamespace(set_title=_Calls(), set_file_loaded=_Calls(), set_page_info=_Calls()),
-        welcome_recent_files_list=SimpleNamespace(refresh=_Calls()),
+        welcome_controller=SimpleNamespace(refresh=_Calls()),
         _clear_selection_state=_Calls(),
         _persist_session=_Calls(),
         current_source_name="Book",
@@ -126,7 +126,7 @@ def test_missing_recent_file_is_removed_and_user_told(tmp_path, _no_disk_or_dial
     assert len(_no_disk_or_dialogs.errors) == 1  # told, not crashed
     assert "no longer exists" in _no_disk_or_dialogs.errors[0][0][2]
     assert len(_no_disk_or_dialogs.saved) == 1
-    assert len(window.welcome_recent_files_list.refresh) == 1
+    assert len(window.welcome_controller.refresh) == 1
     assert not pdf.load_pdf and not video.load_video
 
 

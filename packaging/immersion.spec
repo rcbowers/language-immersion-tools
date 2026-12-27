@@ -11,6 +11,7 @@ SRC = ROOT / "src"
 
 datas = [
     (str(SRC / "immersion_app" / "gui" / "fonts"), "immersion_app/gui/fonts"),
+    (str(SRC / "immersion_app" / "samples"), "immersion_app/samples"),
     (str(ROOT / "LICENSE"), "."),
     # Word splitters for Japanese and Chinese; they are imported only when needed.
     *collect_data_files("unidic_lite"),

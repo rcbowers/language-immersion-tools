@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QScrollArea
 from PySide6.QtCore import Signal, Qt
 from PySide6.QtGui import QCursor
 
-from ...core.recent_files import get_recent_files, format_time_ago, format_position_metadata
+from ...core.recent_files import describe_recent_file, get_recent_files
 from ..theme import Theme
 from .touch_gestures import enable_touch_scrolling, is_click
 
@@ -35,17 +35,7 @@ class WelcomeRecentFileItem(QWidget):
         self.filename_label.setWordWrap(False)
         self.filename_label.setTextFormat(Qt.PlainText)
 
-        # Metadata row (position + time)
-        page_index = self.file_data.get("page_index", 0)
-        video_position_ms = self.file_data.get("video_position_ms", 0)
-        position_text = format_position_metadata(self.file_type, page_index, video_position_ms)
-
-        timestamp_iso = self.file_data.get("last_opened", "")
-        time_text = format_time_ago(timestamp_iso)
-
-        metadata_text = f"{position_text} · {time_text}"
-
-        self.metadata_label = QLabel(metadata_text)
+        self.metadata_label = QLabel(describe_recent_file(self.file_data)[1])
 
         layout.addWidget(self.filename_label)
         layout.addWidget(self.metadata_label)
@@ -95,12 +85,13 @@ class WelcomeRecentFileItem(QWidget):
 
 
 class WelcomeRecentFilesList(QWidget):
-    """Recent files list for welcome screen."""
+    """The files opened before the last one."""
     file_selected = Signal(str, str)  # (file_path, file_type)
 
     def __init__(self, user_data: dict):
         super().__init__()
         self.user_data = user_data
+        self.count = 0
         self._setup_ui()
 
     def _setup_ui(self):
@@ -139,32 +130,14 @@ class WelcomeRecentFilesList(QWidget):
             if child.widget():
                 child.widget().deleteLater()
 
-        # Get recent files
-        recent_files = get_recent_files(self.user_data, validate_exists=True)
-
-        if recent_files:
-            # Add each recent file
-            for file_data in recent_files:
-                item = WelcomeRecentFileItem(file_data)
-                item.clicked.connect(self.file_selected.emit)
-                self.list_layout.addWidget(item)
-
-            # Add stretch at the bottom
-            self.list_layout.addStretch()
-        else:
-            # Show empty state
-            empty_label = QLabel("No recent files yet\nOpen a PDF, EPUB or video to get started")
-            empty_label.setAlignment(Qt.AlignCenter)
-            empty_label.setStyleSheet(f"""
-                QLabel {{
-                    color: {Theme.TEXT_MUTED};
-                    font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
-                    font-size: 13px;
-                    line-height: 1.5;
-                    padding: 40px 20px;
-                }}
-            """)
-            self.list_layout.addWidget(empty_label)
+        # The first one is the launcher's Continue button.
+        files = get_recent_files(self.user_data, validate_exists=True)[1:]
+        self.count = len(files)
+        for file_data in files:
+            item = WelcomeRecentFileItem(file_data)
+            item.clicked.connect(self.file_selected.emit)
+            self.list_layout.addWidget(item)
+        self.list_layout.addStretch()
 
     def refresh_theme(self):
         self.scroll_area.setStyleSheet(f"""

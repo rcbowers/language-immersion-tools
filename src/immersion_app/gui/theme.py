@@ -248,7 +248,13 @@ class Theme:
     QUEUE_DIALOG_HEIGHT = 440
     CARD_EDIT_DIALOG_WIDTH = 460
     TEXT_EDIT_PADDING = 22  # frame and margins around the lines of a text box
-    LAUNCHER_BUTTON_WIDTH = 230
+    LAUNCHER_CARD_WIDTH = 340
+    LAUNCHER_CARD_HEIGHT = 84
+    LAUNCHER_CARD_PADDING = (16, 10, 16, 10)
+    LAUNCHER_ICON_SIZE = 32
+    SETUP_PANEL_WIDTH = 560
+    SETUP_PANEL_MARGIN = 28
+    WELCOME_MARGINS = (16, 20, 16, 16)
     STATUS_MESSAGE_MAX_WIDTH = 640
     STATUS_MESSAGE_PADDING = (16, 10, 16, 10)
     LOOKUP_REFERENCE_HEIGHT = 140
@@ -481,6 +487,49 @@ class Theme:
         return ""
 
     @staticmethod
+    def get_card_button_style() -> str:
+        """A large button with an icon, a name and a description."""
+        return f"""
+            QPushButton {{
+                background-color: {Theme.SURFACE};
+                border: 1px solid {Theme.BORDER_STRONG};
+                border-radius: 10px;
+            }}
+            QPushButton:hover, QPushButton:focus {{
+                border-color: {Theme.ACCENT};
+            }}
+            QPushButton:hover, QPushButton:pressed {{
+                background-color: {Theme.SURFACE_ALT};
+            }}
+        """
+
+    @staticmethod
+    def get_card_label_style(title: bool = False) -> str:
+        return f"""
+            QLabel {{
+                background: transparent;
+                color: {Theme.TEXT if title else Theme.TEXT_SOFT};
+                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                font-size: {"15px" if title else Theme.FONT_SIZE_SUBHEAD};
+                font-weight: {Theme.FONT_WEIGHT_SEMIBOLD if title else Theme.FONT_WEIGHT_REGULAR};
+            }}
+        """
+
+    @staticmethod
+    def get_panel_style(object_name: str) -> str:
+        """A framed box on the page."""
+        return f"""
+            #{object_name} {{
+                background-color: {Theme.SURFACE};
+                border: 1px solid {Theme.BORDER_STRONG};
+                border-radius: 10px;
+            }}
+            #{object_name} QWidget {{
+                background-color: transparent;
+            }}
+        """
+
+    @staticmethod
     def get_checkbox_style() -> str:
         """Styled checkbox for completion tracking."""
         return f"""
@@ -681,7 +730,7 @@ class Theme:
         Get stylesheet for label variants.
 
         Args:
-            variant: "body", "heading", "caption", "muted"
+            variant: "body", "title", "heading", "section", "caption", "muted"
 
         Returns:
             CSS stylesheet string
@@ -693,6 +742,26 @@ class Theme:
                     font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
                     font-size: {Theme.FONT_SIZE_HEADING};
                     font-weight: {Theme.FONT_WEIGHT_SEMIBOLD};
+                }}
+            """
+        elif variant == "title":
+            return f"""
+                QLabel {{
+                    color: {Theme.TEXT};
+                    font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                    font-size: {Theme.FONT_SIZE_TITLE};
+                    font-weight: {Theme.FONT_WEIGHT_SEMIBOLD};
+                }}
+            """
+        elif variant == "section":
+            return f"""
+                QLabel {{
+                    color: {Theme.TEXT_MUTED};
+                    font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                    font-size: {Theme.FONT_SIZE_CAPTION};
+                    font-weight: {Theme.FONT_WEIGHT_MEDIUM};
+                    text-transform: uppercase;
+                    letter-spacing: 0.5px;
                 }}
             """
         elif variant == "caption":

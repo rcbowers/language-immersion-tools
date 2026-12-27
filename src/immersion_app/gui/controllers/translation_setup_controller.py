@@ -124,6 +124,9 @@ class TranslationSetupController(QObject):
     def _on_notice_closed(self, _result: int) -> None:
         self._notice.deleteLater()
         self._notice = None
+        self.google_was_explained()
+
+    def google_was_explained(self) -> None:
         self._preferences["google_notice_shown"] = True
         save_user_data(self.window.user_data)
         self.service.online_prefetcher.set_allowed(True)

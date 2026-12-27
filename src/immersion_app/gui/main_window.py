@@ -14,7 +14,6 @@ from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
-    QFrame,
     QApplication,
     QFileDialog,
     QHBoxLayout,
@@ -46,6 +45,7 @@ from immersion_app.core.language_config import (
     DEFAULT_LEARNING_LANGUAGE,
     DEFAULT_NATIVE_LANGUAGE,
     get_language_label,
+    list_language_codes,
     normalize_language_code,
 )
 from immersion_app.core.lookup_state import LookupState
@@ -77,22 +77,23 @@ from immersion_app.gui.controllers.settings_controller import SettingsController
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
 from immersion_app.gui.controllers.subtitle_generation_controller import SubtitleGenerationController
 from immersion_app.gui.controllers.translation_setup_controller import TranslationSetupController
+from immersion_app.gui.controllers.file_drop_controller import FileDropController
+from immersion_app.gui.controllers.welcome_controller import WelcomeController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
-from immersion_app.gui.widgets.getting_started_panel import GettingStartedPanel
 from immersion_app.gui.widgets.lookup_panel import LookupPanel
-from immersion_app.gui.widgets.immersion_launcher import ImmersionLauncher
 from immersion_app.gui.widgets.pdf_clickable_label import ClickablePdfLabel as PdfClickableLabelWidget
 from immersion_app.gui.widgets.subtitle_widget import ClickableSubtitleLabel
 from immersion_app.gui.controllers.mode_switch_controller import ModeSwitchController
 from immersion_app.gui.widgets.command_bar import CommandBar
 from immersion_app.gui.widgets.mode_switch_button import MODE_CHOICES
 from immersion_app.gui.widgets.translation_popover import TranslationPopover
-from immersion_app.gui.widgets.touch_gestures import TouchGestures, TouchScroller, enable_touch_scrolling
+from immersion_app.gui.widgets.touch_gestures import TouchGestures, TouchScroller
 from immersion_app.gui.widgets.find_bar import FindBar
 from immersion_app.gui.controllers.find_controller import FindController
 from immersion_app.gui.widgets.pdf_status_bar import PDFStatusBar
 from immersion_app.gui.widgets.shortcut_panel import ShortcutPanel
 from immersion_app.gui.widgets.transport_bar import TransportBar
+from immersion_app.gui.widgets.welcome_page import WelcomePage
 from immersion_app.gui.theme import Theme
 from immersion_app.media.subtitle_parser import SUBTITLE_SUFFIXES
 
@@ -287,6 +288,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.anki_analytics.stats_changed.connect(self._on_anki_analytics_changed)
         self.anki_analytics.stats_changed.connect(self.activity_analytics.refresh)
         self._determine_translation_mode()
+        self.welcome_controller = WelcomeController(self, self.welcome_page)
+        self.file_drop_controller = FileDropController(self)
         self._refresh_anki_status()
         self.anki_service.start_watching()
         self._apply_theme(refresh_pdf=False)
@@ -302,7 +305,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.workspace_controller.remember_last_session()
         self.command_bar.set_current_mode(self.mode_manager.current_mode)
         self.command_bar.set_welcome_mode(self.mode_manager.current_mode == WorkspaceMode.WELCOME)
-        self._update_getting_started()
+        self.welcome_controller.refresh()
         self.queue_controller.refresh()
         self._update_command_bar_stats()
         self._startup_overlay.deleteLater()
@@ -349,6 +352,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.command_bar.previous_page_requested.connect(self._prev_page)
         self.command_bar.next_page_requested.connect(self._next_page)
         self.command_bar.page_jump_requested.connect(self._jump_to_page)
+        self.command_bar.tools_button.space_sentences_requested.connect(
+            lambda: self.generate_content_controller.space_out_sentences())
+        self.command_bar.tools_button.queue_requested.connect(self._show_queue_dialog)
         self.command_bar.recent_file_selected.connect(self._on_recent_file_selected)
         self.command_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         main_layout.addWidget(self.command_bar, stretch=0)
@@ -357,7 +363,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.workspace_stack = QStackedWidget()
         self.workspace_stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.workspace_stack.setMinimumHeight(400)
-        self.welcome_page = self._build_welcome_page()
+        languages = [(code, get_language_label(code)) for code in list_language_codes()]
+        self.welcome_page = WelcomePage(self.user_data, languages, self.content_browser_manager, self.preview_generator)
         self.pdf_page = self._build_pdf_page()
         self.video_page = self._build_video_page()
         self.workspace_stack.addWidget(self.welcome_page)
@@ -454,7 +461,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         if hasattr(self, "shortcut_panel"):
             self.shortcut_panel.refresh_theme()
         if hasattr(self, "welcome_page"):
-            self._refresh_welcome_page_theme()
+            self.welcome_page.refresh_theme()
         if hasattr(self, "lookup_page"):
             self.lookup_page.refresh_theme()
         if hasattr(self, "pdf_page"):
@@ -467,63 +474,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.queue_controller.refresh_theme()
         if self.doc and refresh_pdf:
             self._render_current_page()
-
-    def _refresh_welcome_page_theme(self):
-        self.welcome_page.setStyleSheet(f"QWidget {{ background-color: {Theme.BG}; }}")
-        self.welcome_title_label.setStyleSheet(f"""
-            QLabel {{
-                color: {Theme.TEXT};
-                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
-                font-size: {Theme.FONT_SIZE_TITLE};
-                font-weight: {Theme.FONT_WEIGHT_SEMIBOLD};
-                margin-bottom: 12px;
-            }}
-        """)
-        self.welcome_subtitle_label.setStyleSheet(f"""
-            QLabel {{
-                color: {Theme.TEXT_SOFT};
-                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
-                font-size: 15px;
-                font-weight: {Theme.FONT_WEIGHT_REGULAR};
-                margin-bottom: 8px;
-            }}
-        """)
-        self.welcome_recent_heading.setStyleSheet(f"""
-            QLabel {{
-                color: {Theme.TEXT_MUTED};
-                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
-                font-size: 11px;
-                font-weight: {Theme.FONT_WEIGHT_MEDIUM};
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-                margin-bottom: 8px;
-            }}
-        """)
-        self.welcome_recent_files_list.refresh()
-        self.welcome_recent_files_list.refresh_theme()
-        self.getting_started_panel.refresh_theme()
-        self.welcome_browser_heading.setStyleSheet(f"""
-            QLabel {{
-                color: {Theme.TEXT_MUTED};
-                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
-                font-size: 11px;
-                font-weight: {Theme.FONT_WEIGHT_MEDIUM};
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-                margin-bottom: 8px;
-            }}
-        """)
-        self.content_browser_grid.refresh_theme()
-        self.launcher.refresh_theme()
-        self.welcome_shortcuts_label.setStyleSheet(f"""
-            QLabel {{
-                color: {Theme.TEXT_MUTED};
-                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
-                font-size: 12px;
-                font-weight: {Theme.FONT_WEIGHT_REGULAR};
-                margin-top: 4px;
-            }}
-        """)
 
     def _refresh_pdf_page_theme(self):
         self.pdf_page.setStyleSheet(f"QWidget {{ background-color: {Theme.BG}; }}")
@@ -760,9 +710,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def _on_recent_file_selected(self, file_path: str, file_type: str):
         self.workspace_controller.on_recent_file_selected(file_path, file_type)
 
-    def _on_browser_content_selected(self, file_path: str):
-        self.workspace_controller.open_library_item(file_path)
-
     def _wire_lookup_mode(self):
         """Connect the Lookup panel's signals to its controller (no logic lives here)."""
         self.lookup_controller = LookupController(
@@ -785,9 +732,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             lambda: panel.set_recent_sources(self.lookup_controller.recent_sources())
         )
 
-    def _open_lookup_mode(self):
-        self.lookup_controller.enter()
-
     def _on_mode_changed_internal(self, mode: WorkspaceMode):
         """
         Internal mode change handler - SINGLE PLACE for mode changes.
@@ -805,11 +749,10 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.command_bar.set_welcome_mode(mode == WorkspaceMode.WELCOME)
         if mode == WorkspaceMode.WELCOME:
             self.workspace_stack.setCurrentWidget(self.welcome_page)
-            self.welcome_recent_files_list.refresh()
             self.command_bar.set_title("No document loaded")
             self.command_bar.set_file_loaded(False)
             self.command_bar.set_page_info(0, 0)
-            self._update_getting_started()
+            self.welcome_controller.refresh()
         elif mode == WorkspaceMode.PDF:
             self.workspace_stack.setCurrentWidget(self.pdf_page)
             if self.doc:
@@ -819,7 +762,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.command_bar.set_page_info(0, 0)
         elif mode == WorkspaceMode.LOOKUP:
             self.workspace_stack.setCurrentWidget(self.lookup_page)
-            self.command_bar.set_title("Lookup Mode")
+            self.command_bar.set_title("Lookup")
             self.command_bar.set_file_loaded(False)
             self.command_bar.set_page_info(0, 0)
             self.lookup_page.set_recent_sources(self.lookup_controller.recent_sources())
@@ -849,127 +792,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _open_settings(self):
         self.settings_controller.show_dialog()
-
-    # ---- first-run checklist ---------------------------------------------
-    def _dismiss_getting_started(self):
-        self.user_data.setdefault("onboarding", {})["dismissed"] = True
-        save_user_data(self.user_data)
-        self._update_getting_started()
-
-    def _update_getting_started(self):
-        panel = self.getting_started_panel
-        guide = self.anki_setup_controller.guide
-        panel.set_anki_state(guide.level, guide.detail, guide.button)
-        panel.set_languages(
-            f"Learning {get_language_label(self.learning_language)}, translating into {get_language_label(self.native_language)}."
-        )
-        has_recent = bool(self.user_data.get("recent_files"))
-        panel.set_has_opened_content(has_recent or bool(self.user_data.get("onboarding", {}).get("started_immersion")))
-        self.welcome_recent_container.setVisible(has_recent)
-        dismissed = bool(self.user_data.get("onboarding", {}).get("dismissed"))
-        panel.setVisible(not dismissed and not panel.is_complete())
-
-    def _build_welcome_page(self):
-        """Build modern welcome page with themed styling."""
-        page = QWidget()
-        page.setStyleSheet(f"QWidget {{ background-color: {Theme.BG}; }}")
-
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(8)
-
-        # Title
-        self.welcome_title_label = QLabel("How do you want to immerse?")
-        self.welcome_title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.welcome_title_label)
-
-        # Subtitle
-        self.welcome_subtitle_label = QLabel("Choose your content and start mining vocabulary")
-        self.welcome_subtitle_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.welcome_subtitle_label)
-
-        layout.addSpacing(8)
-        self.launcher = ImmersionLauncher()
-        self.launcher.video_requested.connect(lambda: self.workspace_controller.open_content_dialog("video"))
-        self.launcher.document_requested.connect(lambda: self.workspace_controller.open_content_dialog("document"))
-        self.launcher.screen_requested.connect(lambda: self.screen_workspace_controller.enter())
-        self.launcher.lookup_requested.connect(self._open_lookup_mode)
-        self.launcher.queue_requested.connect(self._show_queue_dialog)
-        self.launcher.space_sentences_requested.connect(lambda: self.generate_content_controller.space_out_sentences())
-        self.welcome_lookup_button = self.launcher.lookup_button
-        layout.addWidget(self.launcher, alignment=Qt.AlignmentFlag.AlignHCenter)
-
-        # Keyboard shortcuts hint
-        self.welcome_shortcuts_label = QLabel("Ctrl+O to open · Ctrl+, for Settings")
-        self.welcome_shortcuts_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.welcome_shortcuts_label)
-
-
-        # First-run checklist (hidden once complete or dismissed)
-        self.getting_started_panel = GettingStartedPanel()
-        self.getting_started_panel.settings_requested.connect(self._open_settings)
-        self.getting_started_panel.anki_fix_requested.connect(lambda: self.anki_setup_controller.fix())
-        self.getting_started_panel.open_requested.connect(self._open_content_dialog)
-        self.getting_started_panel.dismissed.connect(self._dismiss_getting_started)
-        layout.addWidget(self.getting_started_panel, alignment=Qt.AlignmentFlag.AlignHCenter)
-
-        layout.addSpacing(12)
-
-        # Recent files section (hidden until something has been opened)
-        from immersion_app.gui.widgets.welcome_recent_files import WelcomeRecentFilesList
-        recent_container = QWidget()
-        self.welcome_recent_container = recent_container
-        recent_layout = QVBoxLayout(recent_container)
-        recent_layout.setContentsMargins(0, 0, 0, 0)
-        recent_layout.setSpacing(4)
-
-        # Section heading
-        self.welcome_recent_heading = QLabel("Recent")
-        self.welcome_recent_heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        recent_layout.addWidget(self.welcome_recent_heading)
-
-        # Recent files list widget
-        self.welcome_recent_files_list = WelcomeRecentFilesList(self.user_data)
-        self.welcome_recent_files_list.file_selected.connect(self._on_recent_file_selected)
-        recent_layout.addWidget(self.welcome_recent_files_list)
-
-        layout.addWidget(recent_container)
-        layout.addSpacing(16)
-
-        # Content browser section
-        from immersion_app.gui.widgets.content_browser_grid import ContentBrowserGrid
-        browser_container = QWidget()
-        browser_layout = QVBoxLayout(browser_container)
-        browser_layout.setContentsMargins(0, 0, 0, 0)
-        browser_layout.setSpacing(4)
-
-        # Section heading
-        self.welcome_browser_heading = QLabel("Library")
-        self.welcome_browser_heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        browser_layout.addWidget(self.welcome_browser_heading)
-
-        # Content browser grid widget
-        self.content_browser_grid = ContentBrowserGrid(
-            self.content_browser_manager,
-            self.preview_generator
-        )
-        self.content_browser_grid.content_selected.connect(self._on_browser_content_selected)
-        browser_layout.addWidget(self.content_browser_grid, stretch=1)
-
-        layout.addWidget(browser_container, stretch=2)
-        # Leftover height goes to the bottom, not between the sections.
-        layout.addStretch(1)
-
-        layout.addSpacing(8)
-
-        # Scroll rather than squash when the window is short.
-        scroll = QScrollArea()
-        enable_touch_scrolling(scroll)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setWidget(page)
-        return scroll
 
     def _init_legacy_widgets(self):
         """
@@ -1204,7 +1026,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.shortcut_panel.hide()
 
     def _on_queue_count_changed(self, count: int):
-        self.launcher.set_queue_count(count)
+        self.welcome_page.launcher.set_queue_count(count)
+        self.command_bar.tools_button.set_queue_count(count)
         self.shortcut_panel.set_queue_count(count)
 
     def _determine_translation_mode(self):
@@ -1239,7 +1062,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.pdf_controller.render_current_page()  # its words depend on the language
         save_user_data(self.user_data)
         self._set_status(f"Learning language: {get_language_label(self.learning_language)}")
-        self._update_getting_started()
+        self.welcome_controller.refresh()
 
     def _set_native_language(self, code):
         self.native_language = normalize_language_code(code, DEFAULT_NATIVE_LANGUAGE)
@@ -1250,7 +1073,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.user_data["preferences"]["native_language"] = self.native_language
         save_user_data(self.user_data)
         self._set_status(f"Native language: {get_language_label(self.native_language)}")
-        self._update_getting_started()
+        self.welcome_controller.refresh()
 
     def _reset_translation_cache(self):
         self.translation_service.clear_cache()
@@ -1489,7 +1312,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _on_anki_guide_changed(self, guide):
         self.pdf_status_bar.set_anki_status(guide.label, guide.detail, clickable=guide.action is not None)
-        self._update_getting_started()
 
     def _on_anki_vocabulary_loaded(self, words):
         save_snapshot(words)

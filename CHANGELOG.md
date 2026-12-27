@@ -5,6 +5,9 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- New users get a short setup: languages, translation and Anki (which can be skipped), then a story to make a first card from. There is a public-domain story for every language.
+- Start page: *Continue* reopens your last file where you left it, and the four modes have an icon and one line that says what they are for.
+- Drop a book, a video or a subtitle file on the window to open it.
 - *Settings → Translation*: download an offline language pack (about 80 MB) with one click; no PyTorch needed, and it works in the Windows installer. Packs exist from every language into English and for most pairs between Spanish, French, Italian and English.
 - *Settings → Translation*: choose *Automatic*, *Offline only* or *Online only* (`translation` in `immersion_settings.py`).
 - *Settings → Translation*: with your own DeepL key, DeepL is used instead of Google Translate, only for what you click.
@@ -53,6 +56,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- *Space out sentences* and *Cards waiting for Anki* are in a new *Tools* menu at the top. Waiting cards also appear on the start page while there are any.
+- The start page is called that everywhere (it was also called *Launcher*), and its choices have the same names as in the *Mode* menu.
 - Reading: furigana in Japanese EPUBs is shown small behind its word instead of full size in the text.
 - Reading and Video: a card marks only the word you clicked, not every place it occurs in the sentence (in Reading, for Japanese and Chinese).
 - Esc also leaves fullscreen.

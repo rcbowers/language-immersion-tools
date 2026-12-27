@@ -45,6 +45,8 @@ class _FakeAvailabilityTranslationService(TranslationService):
 @pytest.fixture
 def window(qtbot, tmp_path, monkeypatch):
     state_path = tmp_path / "state" / "user.json"
+    state_path.parent.mkdir()
+    state_path.write_text(json.dumps({"recent_files": []}), encoding="utf-8")  # not a new user: no setup
     monkeypatch.setattr(user_data, "USER_STATE_PATH", state_path)
     monkeypatch.setattr(user_data, "LEGACY_USER_STATE_PATH", tmp_path / "legacy.json")
     monkeypatch.setattr(mw, "AnkiService", _OfflineAnkiService)
@@ -103,7 +105,7 @@ def test_start_page_says_what_anki_needs_without_cutting_it_off(qtbot, window, s
     _wait_for_startup(qtbot, window)
     window.anki_service.setup_status = status
     window.anki_setup_controller._on_status_changed(status)
-    row = window.getting_started_panel.anki_step
+    row = window.welcome_page.getting_started_panel.anki_step
     assert row.button.isVisible() is bool(button) and row.button.text() == button
     qtbot.waitUntil(lambda: row.text.height() >= row.text.heightForWidth(row.text.width()), timeout=2000)
     assert ("Create deck" == button) == ("Deck missing" in window.pdf_status_bar.anki_status_label.text())
@@ -137,7 +139,7 @@ def test_saved_translation_mode_is_used_at_startup(qtbot, tmp_path, monkeypatch)
 def test_lookup_mode_opens_from_landing_page_and_returns(qtbot, window):
     window.show()
     _wait_for_startup(qtbot, window)
-    window.welcome_lookup_button.click()
+    window.welcome_page.launcher.lookup_button.click()
     assert window.mode_manager.current_mode == WorkspaceMode.LOOKUP
     assert window.workspace_stack.currentWidget() is window.lookup_page
     window.lookup_page.back_button.click()
@@ -158,8 +160,8 @@ def test_launcher_routes_local_modes(qtbot, window, monkeypatch):
     _wait_for_startup(qtbot, window)
     choices = []
     monkeypatch.setattr(window.workspace_controller, "open_content_dialog", choices.append)
-    window.launcher.video_button.click()
-    window.launcher.document_button.click()
+    window.welcome_page.launcher.video_button.click()
+    window.welcome_page.launcher.document_button.click()
     assert choices == ["video", "document"]
 
 
@@ -174,7 +176,7 @@ def test_screen_miner_shares_services_and_returns_to_launcher(qtbot, window, mon
     monkeypatch.setattr(screen.paste_hotkey, "start", lambda key: paste_hotkeys.append(key) or "")
     monkeypatch.setattr(screen.paste_hotkey, "stop", lambda: paste_hotkeys.append("stopped"))
     monkeypatch.setattr(type(screen.settings), "save", lambda self: None)
-    window.launcher.screen_button.click()
+    window.welcome_page.launcher.screen_button.click()
     assert window.mode_manager.current_mode == WorkspaceMode.SCREEN
     assert screen.window.isVisible() and not window.isVisible()
     assert screen.controller.anki_service is window.anki_service
@@ -184,7 +186,7 @@ def test_screen_miner_shares_services_and_returns_to_launcher(qtbot, window, mon
     assert window.isVisible() and not screen.window.isVisible()
     assert hotkeys == [screen.settings.hotkey, "stopped"]
     assert paste_hotkeys == ["Ctrl+Alt+V", "stopped"]
-    window.launcher.screen_button.click()
+    window.welcome_page.launcher.screen_button.click()
     screen.window.close()
     assert window.isVisible() and not screen.window.isVisible()
 
@@ -224,6 +226,9 @@ def test_saved_document_is_offered_on_launcher_without_opening(qtbot, tmp_path, 
         entry = window.user_data["recent_files"][0]
         assert entry["path"] == str(book)
         assert (entry["page_index"], entry["chapter"], entry["chapter_page"]) == (4, 2, 1)
+        button = window.welcome_page.launcher.continue_button
+        assert button.isVisible() and button.title_label.text() == "Continue: book.epub"
+        assert button.description_label.text().startswith("Page 5")
     finally:
         window._block_detector.stop()
 

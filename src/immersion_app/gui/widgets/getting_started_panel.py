@@ -1,7 +1,7 @@
 """First-run checklist shown on the welcome screen.
 
 Pure presentation: shows the state of each setup step and emits signals for
-the actions. The main window decides when to show it and feeds it state.
+the actions. ``WelcomeController`` decides when to show it and feeds it state.
 """
 
 from __future__ import annotations
@@ -12,29 +12,10 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.wrapped_label import WrappedLabel
 
 _STATE_GLYPHS = {"ok": "✓", "warning": "!", "error": "✕", "pending": "○", "checking": "…"}
 _STATE_STYLES = {"ok": "ok", "warning": "warning", "error": "error", "pending": "muted", "checking": "muted"}
-
-
-class _WrappedLabel(QLabel):
-    """Asks for the height its text needs at the width it has, also in a layout that centres its parent."""
-
-    def __init__(self):
-        super().__init__()
-        self.setTextFormat(Qt.TextFormat.RichText)
-        self.setWordWrap(True)
-
-    def fit(self) -> None:
-        self.setMinimumHeight(self.heightForWidth(self.width()))
-
-    def setText(self, text: str) -> None:
-        super().setText(text)
-        self.fit()
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self.fit()
 
 
 class _StepRow(QWidget):
@@ -50,7 +31,7 @@ class _StepRow(QWidget):
         self.glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._title = title
         self._detail = ""
-        self.text = _WrappedLabel()
+        self.text = WrappedLabel(text_format=Qt.TextFormat.RichText)
         self.button = QPushButton(button_text)
         self.button.setFixedSize(104, 32)
         layout.addWidget(self.glyph, alignment=Qt.AlignmentFlag.AlignVCenter)
@@ -85,9 +66,8 @@ class _StepRow(QWidget):
 
 
 class GettingStartedPanel(QFrame):
-    settings_requested = Signal()
     anki_fix_requested = Signal()  # do what the Anki step's button says
-    open_requested = Signal()
+    sample_requested = Signal()
     dismissed = Signal()
 
     def __init__(self, parent: QWidget | None = None):
@@ -112,12 +92,9 @@ class GettingStartedPanel(QFrame):
 
         self.anki_step = _StepRow("Connect Anki", "Settings…")
         self.anki_step.button.clicked.connect(self.anki_fix_requested.emit)
-        self.language_step = _StepRow("Choose your languages", "Change…")
-        self.language_step.button.clicked.connect(self.settings_requested.emit)
-        self.open_step = _StepRow("Choose an immersion mode", "Open…")
-        self.open_step.button.hide()
-        self.open_step.button.clicked.connect(self.open_requested.emit)
-        for step in (self.anki_step, self.language_step, self.open_step):
+        self.card_step = _StepRow("Make your first card", "Open story")
+        self.card_step.button.clicked.connect(self.sample_requested.emit)
+        for step in (self.anki_step, self.card_step):
             layout.addWidget(step)
 
         self.refresh_theme()
@@ -128,30 +105,18 @@ class GettingStartedPanel(QFrame):
         self.anki_step.set_state(state, detail, button)
         self.anki_step.button.setVisible(bool(button))
 
-    def set_languages(self, summary: str) -> None:
-        self.language_step.set_state("ok", summary)
-
-    def set_has_opened_content(self, opened: bool) -> None:
-        self.open_step.set_state(
-            "ok" if opened else "pending",
-            "" if opened else "Choose one of the four options above",
-        )
+    def set_has_made_card(self, made: bool) -> None:
+        self.card_step.set_state(
+            "ok" if made else "pending",
+            "" if made else "Open a book, a video or our short story, click a word you don't know, then press Add.")
+        self.card_step.button.setVisible(not made)
 
     def is_complete(self) -> bool:
-        return all(step.state == "ok" for step in (self.anki_step, self.language_step, self.open_step))
+        return self.anki_step.state == "ok" and self.card_step.state == "ok"
 
     def refresh_theme(self) -> None:
-        self.setStyleSheet(f"""
-            #GettingStartedPanel {{
-                background-color: {Theme.SURFACE};
-                border: 1px solid {Theme.BORDER_STRONG};
-                border-radius: 10px;
-            }}
-            #GettingStartedPanel QWidget {{
-                background-color: transparent;
-            }}
-        """)
+        self.setStyleSheet(Theme.get_panel_style("GettingStartedPanel"))
         self.heading.setStyleSheet(Theme.get_label_style("heading"))
         self.hide_button.setStyleSheet(Theme.get_button_style("ghost"))
-        for step in (self.anki_step, self.language_step, self.open_step):
+        for step in (self.anki_step, self.card_step):
             step.refresh_theme()

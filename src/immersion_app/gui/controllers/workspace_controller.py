@@ -12,6 +12,11 @@ from immersion_app.core.user_data import save_user_data
 
 
 DOCUMENT_SUFFIXES = (".pdf", ".epub")
+VIDEO_SUFFIXES = (".mp4", ".mkv", ".avi", ".mov", ".webm")
+
+
+def _pattern(suffixes) -> str:
+    return " ".join(f"*{suffix}" for suffix in suffixes)
 
 
 def _entry_location(entry: dict | None) -> tuple[int, int] | None:
@@ -29,12 +34,15 @@ class WorkspaceController:
 
     def open_content_dialog(self, kind=None, parent=None):
         filters = {
-            "video": "Video files (*.mp4 *.mkv *.avi *.mov *.webm)",
-            "document": "Documents (*.pdf *.epub)",
+            "video": f"Video files ({_pattern(VIDEO_SUFFIXES)})",
+            "document": f"Documents ({_pattern(DOCUMENT_SUFFIXES)})",
         }
         path, _ = QFileDialog.getOpenFileName(parent or self.window, "Open source", "", filters.get(kind, self.window.SUPPORTED_CONTENT_FILTER))
-        if not path:
-            return
+        if path:
+            self.open_path(path)
+
+    def open_path(self, path: str) -> None:
+        """Open a document or video, where it was left if it was open before."""
         file_type = "pdf" if Path(path).suffix.lower() in DOCUMENT_SUFFIXES else "video"
         normalized = os.path.normcase(os.path.abspath(path))
         if any(os.path.normcase(os.path.abspath(entry.get("path", ""))) == normalized
@@ -87,8 +95,7 @@ class WorkspaceController:
             )
             remove_recent_file(self.window.user_data, file_path)
             save_user_data(self.window.user_data)
-            if hasattr(self.window, "welcome_recent_files_list"):
-                self.window.welcome_recent_files_list.refresh()
+            self.window.welcome_controller.refresh()
             return
         recent_files = get_recent_files(self.window.user_data, validate_exists=False)
         file_entry = None
@@ -171,7 +178,7 @@ class WorkspaceController:
             keys = ("video_position_ms", "srt_path", "subtitle_offset_ms")
             self.window.content_browser_manager.update_last_position(path, {key: position[key] for key in keys if key in position})
         save_user_data(data)
-        self.window.welcome_recent_files_list.refresh()
+        self.window.welcome_controller.refresh()
 
     @perf_timed("workspace_controller.restore_last_session")
     def restore_last_session(self):

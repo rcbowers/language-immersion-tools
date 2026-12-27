@@ -1,0 +1,32 @@
+"""Dropdown button for things that don't belong to one mode."""
+
+from PySide6.QtCore import QPoint, Signal
+from PySide6.QtWidgets import QMenu, QPushButton
+
+from immersion_app.gui.theme import Theme
+
+
+class ToolsButton(QPushButton):
+    space_sentences_requested = Signal()
+    queue_requested = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__("Tools ▾", parent)
+        self.menu_widget = QMenu(self)
+        self.menu_widget.setToolTipsVisible(True)
+        self.space_action = self.menu_widget.addAction("Space out sentences…")
+        self.space_action.setToolTip(
+            "Make a copy of a PDF or EPUB with space between the sentences, to read dense text one sentence at a time")
+        self.space_action.triggered.connect(lambda _checked=False: self.space_sentences_requested.emit())
+        self.queue_action = self.menu_widget.addAction("")
+        self.queue_action.triggered.connect(lambda _checked=False: self.queue_requested.emit())
+        self.set_queue_count(0)
+        self.clicked.connect(lambda: self.menu_widget.popup(self.mapToGlobal(QPoint(0, self.height()))))
+        self.refresh_theme()
+
+    def set_queue_count(self, count: int) -> None:
+        self.queue_action.setText(f"Cards waiting for Anki ({count})…" if count else "Cards waiting for Anki…")
+
+    def refresh_theme(self) -> None:
+        self.setStyleSheet(Theme.get_button_style("secondary"))
+        self.menu_widget.setStyleSheet(Theme.get_menu_style())

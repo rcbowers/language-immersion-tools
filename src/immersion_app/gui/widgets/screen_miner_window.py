@@ -42,7 +42,7 @@ SHORTCUT_HELP = (
     ("Ctrl+,", "Settings"),
     ("F1", "This help"),
     ("Ctrl+1 / 2 / 4", "Switch to Reading / Video / Lookup"),
-    ("Ctrl+Q", "Return to launcher"),
+    ("Ctrl+Q", "Return to the start page"),
 )
 
 

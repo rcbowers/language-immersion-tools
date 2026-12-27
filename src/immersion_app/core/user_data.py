@@ -100,6 +100,7 @@ def default_user_data():
         "onboarding": {
             "dismissed": False,
             "started_immersion": False,
+            "setup_done": False,
         },
         "last_session": {
             "content_type": "",
@@ -159,6 +160,7 @@ def load_user_data():
             logger.warning(f"Invalid user data format in {path}, expected dict")
             continue
         payload.update(loaded)
+        payload["onboarding"] = loaded.get("onboarding")  # not the defaults, which are for new users
         loaded_from = path
         break
 
@@ -189,6 +191,8 @@ def load_user_data():
     payload["onboarding"] = {
         "dismissed": bool(onboarding.get("dismissed", False)),
         "started_immersion": bool(onboarding.get("started_immersion", False)),
+        # Users from before there was a setup don't need it.
+        "setup_done": bool(onboarding.get("setup_done", loaded_from is not None)),
     }
     payload["analytics"] = payload.get("analytics") or {
         "cards_added_total": 0,
