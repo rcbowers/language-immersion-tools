@@ -14,9 +14,13 @@ class Finger:
         self.widget = widget
 
     def _send(self, action, points):
-        sequence = QTest.touchEvent(self.widget, _device, False)
+        # Name the window: otherwise Qt looks it up by screen position, and touches beyond the
+        # small simulated screen are lost.
+        top = self.widget.window()
+        handle = top.windowHandle()
+        sequence = QTest.touchEvent(handle, _device, False)
         for index, point in enumerate(points):
-            getattr(sequence, action)(index, QPoint(*point), self.widget)
+            getattr(sequence, action)(index, self.widget.mapTo(top, QPoint(*point)), handle)
         sequence.commit()
 
     def press(self, *points):
