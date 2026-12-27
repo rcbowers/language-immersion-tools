@@ -19,11 +19,14 @@ class MiningSessionTest {
     private val added = mutableListOf<MiningCard>()
     private var result: AddResult = AddResult.Added
 
+    private val translated = mutableListOf<String>()
+
     private fun TestScope.session() = MiningSession(
         CoroutineScope(StandardTestDispatcher(testScheduler)),
         { text, _ -> asked += text; waiting[text]?.await() ?: "<$text>" },
         { card, _ -> added += card; result },
         StandardTestDispatcher(testScheduler),
+        onTranslated = { translated += it },
     )
 
     private fun run(test: suspend TestScope.(MiningSession) -> Unit) = runTest { test(session()) }
@@ -180,5 +183,18 @@ class MiningSessionTest {
         assertNull(s.state.value.use)
         s.tap(2); s.clearSelection(); advanceUntilIdle()
         assertNull(s.state.value.use)
+    }
+
+    @Test
+    fun `words that got a translation are reported, whole sentences aren't`() = run { s ->
+        s.setLine("Voy a casa", SPANISH); advanceUntilIdle()
+        assertEquals(emptyList(), translated)
+        s.tap(2); advanceUntilIdle(); s.selectWords(1, 2); advanceUntilIdle()
+        s.tap(2); advanceUntilIdle() // known already
+        assertEquals(listOf("casa", "a casa"), translated)
+        hold("Voy").completeExceptionally(java.io.IOException("offline"))
+        s.tap(0); advanceUntilIdle()
+        hold("a"); s.tap(1); advanceUntilIdle(); s.clear(); advanceUntilIdle() // given up
+        assertEquals(listOf("casa", "a casa"), translated)
     }
 }

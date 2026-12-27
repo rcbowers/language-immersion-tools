@@ -28,15 +28,36 @@ Reads PDFs and EPUBs with their text fitted to the screen.
 
 ### Listen
 
-1. Tap the top or bottom of the page and press ▶, then tap the word to start from, or press *Top of page*. The word being said is highlighted and the pages turn by themselves.
-2. Tap the page or the pause button to pause. Then you can tap words to translate and add them as usual; close the translation to get the listening panel back.
-3. *Keep playing* goes on from the start of the interrupted sentence. *Start elsewhere* lets you tap another word, *Back to where I was* returns to the page from before you began, and *Stop here* stays. Speed, voice and a sleep timer are there too.
+1. Press ▶ in the corner of the page to start with the first sentence that begins on it, or tap a word and press *Start audio here* to start with its sentence. The word being said is highlighted and the pages turn by themselves.
+2. Tap the page or the pause button to pause. *Translate sentence* translates the one you just heard, and you can tap words to translate and add them as usual; close the translation to get the listening panel back.
+3. *Keep playing* goes on from the start of the interrupted sentence. *Start elsewhere* lets you tap another sentence, *Back to where I was* returns to the page from before you began, and *Stop here* stays. Speed, voice and a sleep timer are there too.
 
 It goes on with the screen off, with controls on the lock screen. The voice is the phone's own, without a connection; install more in the phone's text-to-speech settings. Some voices don't tell which word they are at: then the whole sentence is highlighted, and the page turns at the next sentence.
 
 The screen stays on while a book is open.
 
 Scanned PDFs without text, and books with a password or DRM, can't be opened. Tables and formulas in PDFs may come out jumbled. Copies made by the desktop app's *Generate content* work too.
+
+## Log immersion
+
+The app keeps track of the time you spend in it, the pages you view, the words you translate and the cards you add. *Log immersion*, on the home page and in a book's top bar, writes this up for a note in your Obsidian vault.
+
+1. The first time, press *Choose folder* and pick the folder of your vault on the phone.
+2. Correct the text as you like. If there is also something from yesterday or in the other language, choose at the top; each is saved by itself.
+3. Press *Save*. What is in the boxes is added to the note, and the next log starts from here. *Cancel* leaves everything to be logged later.
+
+What counts:
+
+- **Time** is all the time the app is on the screen, except visits of up to 10 seconds. It stops 2 minutes after the last touch, unless a book is being read aloud, and goes on with the next touch.
+- **Pages** count after 8 seconds on the screen, so pages you skip don't. EPUBs have no fixed pages; theirs are estimates.
+- **Listening** with the screen off is counted separately. It can be put together with reading, or left out.
+- Only today and yesterday can be logged.
+
+*Settings* has all of this, and for each language the note, the place in it and the text. The name of the note can have the date in it, such as `Daily/{date:yyyy-MM-dd}.md`; *Placeholders* lists what the text can contain.
+
+With *Also add to a table*, each book also gets a row in a table of your choice, in any note. The app suggests what goes in each column by its name. It finds the table by the label or heading above it and its column names: if you change those, choose the table again. Listening can have another table.
+
+Nothing else in a note is changed. Before each change the app keeps a copy of the note in its own files (the last 50). It doesn't sync the vault; Obsidian Sync, Git or similar does that.
 
 ## Translation
 
@@ -66,4 +87,4 @@ Photos are read by the PaddleOCR models (Apache-2.0) with ONNX Runtime. `core/..
 
 PDFs are read with MuPDF (AGPL-3.0) and EPUBs with jsoup (MIT). `core/.../book` turns both into the same list of paragraphs, and divides them into pages. To compare it with the desktop app on real books, see `real books` in `PdfTest`.
 
-`core` holds the logic, without Android; `app` holds the screens, camera, ML Kit and AnkiDroid.
+`core` holds the logic, without Android; `app` holds the screens, camera, ML Kit, AnkiDroid and the Obsidian vault.

@@ -44,6 +44,7 @@ data class MiningState(
 /**
  * One line being mined: its translation, the selected word(s) and the card. Behaves like the desktop's
  * `ScreenMinerController`. All calls and [scope] must use the same single thread (the main one).
+ * [onTranslated] is told the selected words that got a translation.
  */
 class MiningSession(
     private val scope: CoroutineScope,
@@ -51,6 +52,7 @@ class MiningSession(
     private val cards: CardSink,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
     private val split: (String) -> List<Span> = ::splitSentences,
+    private val onTranslated: (String) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(MiningState())
     val state: StateFlow<MiningState> = _state.asStateFlow()
@@ -239,7 +241,10 @@ class MiningSession(
         _state.update { it.copy(glossing = true) }
         glossJob = scope.launch {
             val gloss = attempt { translator.translate(query, now.language) }
-            if (!gloss.isNullOrBlank()) glosses[query] = gloss
+            if (!gloss.isNullOrBlank()) {
+                glosses[query] = gloss
+                onTranslated(joinLines(selectedText(now.line, now.tokens, now.selection), now.language))
+            }
             _state.update { it.copy(gloss = gloss.orEmpty(), glossing = false) }
             resumeAdd(gloss)
         }

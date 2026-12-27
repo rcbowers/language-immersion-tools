@@ -10,6 +10,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import app.immersiontools.core.CardTarget
 import app.immersiontools.core.SPANISH
 import app.immersiontools.core.book.SpeechStyle
+import app.immersiontools.core.log.LogTarget
+import app.immersiontools.core.log.ScreenOff
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -32,6 +34,23 @@ data class ReadingLook(
         val SIZES = 13..35
     }
 }
+
+/** What counts as immersion, and the vault it is logged in. */
+data class ImmersionOptions(
+    /** Time stops counting after this long without activity; null for never. */
+    val idleMinutes: Int? = 2,
+    val screenOff: ScreenOff = ScreenOff.SEPARATE,
+    /** The address of the folder; blank if none has been chosen. */
+    val vault: String = "",
+) {
+    companion object {
+        val IDLE = listOf(1, 2, 5, 10, null)
+    }
+}
+
+private val IDLE_MINUTES = intPreferencesKey("immersion.idle_minutes") // 0 for never
+private val SCREEN_OFF = stringPreferencesKey("immersion.screen_off")
+private val VAULT = stringPreferencesKey("immersion.vault")
 
 private val TEXT_SIZE = intPreferencesKey("reading.text_size")
 private val SERIF = booleanPreferencesKey("reading.serif")
@@ -83,6 +102,37 @@ class Settings(private val context: Context) {
 
     suspend fun setVoice(language: String, voice: String) {
         context.store.edit { it[key(language, "voice")] = voice }
+    }
+
+    val immersion: Flow<ImmersionOptions> = context.store.data.map(::immersion)
+
+    suspend fun setImmersion(change: (ImmersionOptions) -> ImmersionOptions) {
+        context.store.edit {
+            val options = change(immersion(it))
+            it[IDLE_MINUTES] = options.idleMinutes ?: 0
+            it[SCREEN_OFF] = options.screenOff.name
+            it[VAULT] = options.vault
+        }
+    }
+
+    private fun immersion(saved: Preferences): ImmersionOptions {
+        val defaults = ImmersionOptions()
+        return ImmersionOptions(
+            if (saved[IDLE_MINUTES] == null) defaults.idleMinutes else saved[IDLE_MINUTES]?.takeIf { it > 0 },
+            ScreenOff.entries.firstOrNull { it.name == saved[SCREEN_OFF] } ?: defaults.screenOff,
+            saved[VAULT] ?: defaults.vault,
+        )
+    }
+
+    /** Where each language's log goes. */
+    val logTargets: Flow<Map<String, LogTarget>> = context.store.data.map { saved -> LANGUAGES.associateWith { logTarget(saved, it) } }
+
+    fun logTarget(language: String): Flow<LogTarget> = context.store.data.map { logTarget(it, language) }
+
+    private fun logTarget(saved: Preferences, language: String) = LogTarget.fromJson(saved[key(language, "log")].orEmpty())
+
+    suspend fun setLogTarget(language: String, target: LogTarget) {
+        context.store.edit { it[key(language, "log")] = target.toJson() }
     }
 
     fun target(language: String): Flow<CardTarget> = context.store.data.map { saved ->

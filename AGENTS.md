@@ -183,6 +183,8 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Books: `core/.../book` parses EPUBs (`Epub.kt`) and PDFs (`Pdf.kt`, a port of `pdf_text_extractor.py`; `Prose.kt` ports `split_sentences(prose=True)`) into a `Book` of blocks. `BookFile` caches it: raise its `VERSION` when parsing changes. `paginate` fills pages, `ReadingSession` picks words and drives a `MiningSession`. In `app`, `ReaderModel` holds the library and place, `BookLayout` measures text, `BookScreen` draws pages and handles touch.
 - Listening: `Narrator` (core) holds the state and hands sentences from `Script` to a `Speaker`; ignore anything the speaker says about an utterance that was given up. `PhoneSpeaker` is Android's text-to-speech plus audio focus, `ListeningService` the lock screen. `ReaderModel.follow()` moves the page with the voice, `goTo()` pauses it.
 - Places in a book are characters, not pages. `LaidText` corrects character positions in justified lines, which Android reports as if they weren't justified: use it for hit-testing and highlights.
+- Immersion log: `core/.../log`. `ActivityTracker` is told what happens (screen, touch, page, voice, card) and works out times from the clock it is given; `ActivityFile` keeps the unlogged activity. A draft covers the items `close()` returns, and `markDone()` removes them once every `Part` (note, table, listening table) is written, so a retry never writes twice. `Draft.kt` fills the template, `Notes.kt` and `Tables.kt` edit Markdown as text in, text out and may only insert.
+- In `app`, `ImmersionModel` holds the tracker, the open log and saving; `Vault` (behind `Services`) reads and writes notes through Android's folder access, `PhoneVaultTest` runs it on a real folder. New dialogs and menus need `Modifier.noticeTouches()`, or touches in them don't count as activity. Never shorten a book's title in a log.
 - Screens take plain state and callbacks; everything outside the app goes through `Services`. `ScreensTest` and `ReaderScreensTest` run the real app on fakes and save a picture of each screen in `app/build/outputs/screens`: look at them after a UI change.
 - Check with `cd android && ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
 
@@ -379,9 +381,18 @@ tests/
 After implementing features:
 
 - [ ] Update this document if you discovered new patterns
-- [ ] Add entry under *Unreleased* in `CHANGELOG.md`
+- [ ] Update `CHANGELOG.md` (see below)
 - [ ] Ensure tests are passing
 - [ ] Update `architecture_design_readme.md` if architectural decisions were made
+
+### Maintaining the changelog
+
+Every change a user would notice, in the desktop or the Android app, goes in `CHANGELOG.md` as part of the same piece of work, without being asked:
+
+- Put it under *Unreleased*, in *Added*, *Changed*, *Fixed* or *Removed*.
+- Say what the user sees or can do now, not how the code changed. Start with the mode, as in "Android, *Listen*: …" or "Screen Miner: …".
+- Correct older *Unreleased* entries that the change makes wrong.
+- Leave out refactoring and test-only changes.
 
 ---
 

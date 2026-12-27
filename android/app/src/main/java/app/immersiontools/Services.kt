@@ -22,6 +22,8 @@ interface Services : AutoCloseable {
     val translator: Translator
     val downloading: StateFlow<Boolean>
     val speaker: Speaker
+    /** The Obsidian notes that logs are written to. */
+    val vault: Vault
     /** Show on the lock screen what is being listened to; null when it is over. */
     fun showListening(listening: Listening?)
     suspend fun loadPhoto(uri: Uri): Bitmap
@@ -40,6 +42,7 @@ class PhoneServices(private val context: Context) : Services {
     override val translator = OnlineFirst(GoogleTranslator(), offline, onOnline = offline::fetchQuietly)
     override val downloading = offline.downloading
     override val speaker = PhoneSpeaker(context)
+    override val vault = PhoneVault(context)
     override fun showListening(listening: Listening?) = ListeningService.show(context, listening)
     override suspend fun loadPhoto(uri: Uri) = withContext(Dispatchers.IO) { loadPhoto(context, uri) }
     override suspend fun readPage(photo: Bitmap, language: String, fast: Boolean, onProgress: (Float) -> Unit) =

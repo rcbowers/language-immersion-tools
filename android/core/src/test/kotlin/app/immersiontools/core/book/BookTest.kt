@@ -156,4 +156,13 @@ class BookTest {
         val tall = LaidBlock(listOf(LaidLine(0f, 90f, 0)), 0f)
         assertEquals(3, paginate(0..2, 50f) { if (it == 1) tall else lines(1) }.size)
     }
+
+    @Test
+    fun `the pages on a screen`() {
+        val book = Book("b", List(5) { TextBlock("x".repeat(100)) }, emptyList(), emptyList(), pages = List(5) { Position(it) })
+        assertEquals(2..2, book.pagesBetween(Position(1), Position(1, 50))) // the first part of page 2
+        assertEquals(2..2, book.pagesBetween(Position(1, 50), Position(2, 50))) // page 3 goes on after it
+        assertEquals(2..3, book.pagesBetween(Position(1, 50), Position(3)))
+        assertEquals(4..5, book.pagesBetween(Position(3, 10), Position(5))) // the end of the book
+    }
 }

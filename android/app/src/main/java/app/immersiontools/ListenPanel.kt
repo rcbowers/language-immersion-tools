@@ -46,7 +46,7 @@ import app.immersiontools.core.book.SpeechStyle
 
 private val SLEEP = listOf(null, 10, 20, 30, 45, 60)
 
-/** Below the page until a word is tapped to start from. */
+/** Below the page until a sentence is tapped to start from. */
 @Composable
 fun StartPrompt(onTopOfPage: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     Surface(modifier.fillMaxWidth().pointerInput(Unit) {}, shadowElevation = 8.dp) {
@@ -88,6 +88,9 @@ fun ListenPanel(model: ReaderModel, now: Narration, language: String, modifier: 
                     Icon(painterResource(R.drawable.ic_play), null, Modifier.padding(end = 8.dp))
                     Text("Keep playing", style = MaterialTheme.typography.titleMedium)
                 }
+                if (now.passage != null) {
+                    OutlinedButton(model::translateSpoken, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Translate sentence") }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(model::chooseStart, Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) { Text("Start elsewhere", maxLines = 2) }
                     OutlinedButton(model::returnFromListening, Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) { Text("Back to where I was", maxLines = 2) }
@@ -118,7 +121,7 @@ private fun <T> Menu(label: String, options: List<T>, name: (T) -> String, onCho
             Text(label)
             Icon(painterResource(R.drawable.ic_arrow_drop_down), null)
         }
-        DropdownMenu(open, { open = false }) {
+        DropdownMenu(open, { open = false }, Modifier.noticeTouches()) {
             for (option in options) DropdownMenuItem({ Text(name(option)) }, { open = false; onChoose(option) })
         }
     }

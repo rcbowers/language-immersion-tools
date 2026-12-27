@@ -18,6 +18,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReadingSessionTest {
     private val asked = mutableListOf<String>()
+    private val translated = mutableListOf<String>()
     private val added = mutableListOf<MiningCard>()
     private val text = "Llegó a EE. UU. de noche.\nNo durmió. Al fin, amaneció."
     private val book = Book("b", listOf(TextBlock("Otro párrafo."), TextBlock(text)), emptyList(), emptyList())
@@ -28,6 +29,7 @@ class ReadingSessionTest {
             { text, _ -> asked += text; "<$text>" },
             { card, _ -> added += card; AddResult.Added },
             StandardTestDispatcher(testScheduler),
+            onTranslated = { translated += it },
         )
         session.open(book, SPANISH)
         test(session)
@@ -51,6 +53,17 @@ class ReadingSessionTest {
         s.pickWords(); advanceUntilIdle()
         assertEquals("<noche>", s.mining.state.value.gloss)
         assertEquals(2, asked.size)
+    }
+
+    @Test
+    fun `a whole sentence can be picked at once`() = run { s ->
+        s.tapSentence(1, text.indexOf("No")); advanceUntilIdle()
+        assertTrue(s.picked.value!!.whole)
+        assertEquals("No durmió.", s.sentence())
+        assertEquals("<No durmió.>", s.mining.state.value.translation)
+        assertEquals(emptyList(), translated) // no word was tapped
+        s.pickWords(); advanceUntilIdle()
+        assertEquals("No", s.words())
     }
 
     @Test

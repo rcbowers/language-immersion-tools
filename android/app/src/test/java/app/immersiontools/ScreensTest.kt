@@ -81,6 +81,7 @@ class ScreensTest {
         }
         override val downloading = MutableStateFlow(false)
         override val speaker = FakeSpeaker()
+        override val vault = FakeVault()
         var listening: Listening? = null
         override fun showListening(listening: Listening?) { this.listening = listening }
         override suspend fun loadPhoto(uri: Uri) = draw().first
@@ -338,5 +339,15 @@ class ScreensTest {
         busy = true
         ui.waitForIdle(); picture("camera_busy"); click("Accurate")
         assertEquals(listOf(true, false), shots)
+    }
+
+    @Test
+    fun `photos count for the log`() {
+        File(RuntimeEnvironment.getApplication().filesDir, "immersion").deleteRecursively()
+        start(); openPhoto(); openSentence(); select("balsa"); click("Add “balsa”")
+        phone.result = AddResult.Duplicate; select("deriva"); click("Add “deriva”")
+        val photos = model.immersion.tracker.record.value.single().tally.materials.values.single()
+        assertEquals(listOf("balsa"), photos.added)
+        assertEquals(listOf("balsa", "deriva"), photos.translated)
     }
 }

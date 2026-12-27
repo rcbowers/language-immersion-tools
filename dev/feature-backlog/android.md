@@ -34,7 +34,8 @@ Ideas for the app in `android/`, most useful first. From a review on 2026-12-26.
 
 ## Later
 
-- Study time, as on the desktop.
+- Totals and goals for the immersion time that is now logged to Obsidian, as on the desktop.
+- Look at, and take back, the copies of notes that the app keeps before it changes them.
 - Reading places shared with the desktop app.
 
 ## Not planned

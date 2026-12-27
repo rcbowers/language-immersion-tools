@@ -13,6 +13,7 @@ import app.immersiontools.core.book.Library
 import app.immersiontools.core.book.Match
 import app.immersiontools.core.book.Narration
 import app.immersiontools.core.book.Narrator
+import app.immersiontools.core.book.Page
 import app.immersiontools.core.book.Position
 import app.immersiontools.core.book.ReadingSession
 import app.immersiontools.core.book.SpeechException
@@ -22,6 +23,8 @@ import app.immersiontools.core.book.Stage
 import app.immersiontools.core.book.TextBlock
 import app.immersiontools.core.book.readEpub
 import app.immersiontools.core.book.readPdf
+import app.immersiontools.core.log.Material
+import app.immersiontools.core.log.Place
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +49,7 @@ class ReaderModel(
     private val settings: Settings,
     private val library: Library,
     private val language: () -> String,
+    private val immersion: ImmersionModel,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     var books by mutableStateOf<List<BookInfo>>(emptyList())
@@ -64,9 +68,18 @@ class ReaderModel(
     var found by mutableStateOf<Match?>(null)
         private set
 
-    val session = ReadingSession(scope, services.translator, { card, language ->
-        services.add(card.copy(source = open?.info?.fileName.orEmpty()), settings.target(language).first())
-    })
+    val session = ReadingSession(
+        scope, services.translator,
+        { card, language ->
+            val place = place
+            val result = services.add(card.copy(source = open?.info?.fileName.orEmpty()), settings.target(language).first())
+            if (place != null) immersion.tracker.addCard(place, card, result)
+            result
+        },
+        onTranslated = { words -> place?.let { immersion.tracker.translateWord(it, words) } },
+    )
+    /** The open book, for counting time and words. */
+    val place: Place? get() = open?.info?.let { Place(it.language, Material(it.id, it.title)) }
     /** Reads the open book aloud. */
     val narrator = Narrator(scope, services.speaker) { language -> settings.speech(language).first() }
     /** The voices for the open book; empty until [findVoices]. */
@@ -95,8 +108,15 @@ class ReaderModel(
                     saved = sentence
                 }
                 showListening(now)
+                val playing = place?.takeIf { now.stage == Stage.PLAYING }
+                immersion.play(playing, now.passage?.takeIf { playing != null }?.let { open?.book?.pageAt(it.place) })
             }
         }
+    }
+
+    /** The pages of the open book on the screen; null when something covers them. */
+    fun showPages(pages: IntRange?) {
+        open?.let { immersion.tracker.showPages(it.info.id, pages) }
     }
 
     /** Move with the voice. Unlike [goTo] this doesn't stop it. */
@@ -120,6 +140,26 @@ class ReaderModel(
         session.clear()
         found = null
         narrator.choose(position)
+    }
+
+    /** Read aloud from the sentence at [place]. */
+    fun listenFrom(place: Position) {
+        session.clear()
+        found = null
+        narrator.start(place, position)
+    }
+
+    /** Read aloud from the first sentence that starts on [page]. */
+    fun listenFrom(page: Page) {
+        session.clear()
+        found = null
+        narrator.startPage(page.start, page.end, position)
+    }
+
+    /** Translate the sentence that was interrupted. */
+    fun translateSpoken() {
+        val passage = narrator.state.value.passage ?: return
+        session.tapSentence(passage.block, passage.sentence.start)
     }
 
     /** Stop listening, and go back to the page from before. */
