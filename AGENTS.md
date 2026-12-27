@@ -200,6 +200,11 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 
 ## 🔄 Implementation Workflow
 
+### Trying a change
+
+- `scripts/try_worktree.sh` runs the app from the checkout it is in, on a copy of the user's data (`--fresh`: empty profile, `--no-offline`: no offline translation models). Use it, never the plain app, to try unmerged code. Anki is still the user's real one.
+- CI: `tests.yml` runs on every push to `dev` and `master`; `android.yml` only when something the Android build reads has changed.
+
 ### Standard Feature Addition
 
 1. **Understand existing code**

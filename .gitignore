@@ -23,3 +23,6 @@ dist/
 # Benchmark output
 dev/perf/
 *.egg-info/
+
+# Trial profiles made by scripts/try_worktree.sh
+.try-data/
