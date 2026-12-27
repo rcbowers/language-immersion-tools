@@ -139,6 +139,8 @@ def test_tapping_a_word_translates_it_and_blank_space_clears(window):
 
 
 def test_finger_drag_scrolls_without_selecting(window, qtbot):
+    window.pdf_controller.set_zoom(2.0)  # at "fit width" a wide window pushes the word out of view
+    _settle(qtbot, window)
     finger = Finger(window.pdf_label)
     bar = window.scroll_area.verticalScrollBar()
     assert bar.maximum() > 100 and bar.value() == 0
