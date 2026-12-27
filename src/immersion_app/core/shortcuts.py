@@ -30,6 +30,7 @@ class ShortcutManager(QObject):
     - global: Always active (Ctrl+O, Ctrl+1/2, Escape, etc.)
     - pdf: Only active in PDF mode (arrows, zoom)
     - video: Only active in video mode (space)
+    - lookup: Only active in Lookup
     """
 
     def __init__(self):
@@ -38,6 +39,7 @@ class ShortcutManager(QObject):
             'global': ShortcutGroup('global'),
             'pdf': ShortcutGroup('pdf'),
             'video': ShortcutGroup('video'),
+            'lookup': ShortcutGroup('lookup'),
         }
 
     def add_shortcut(self, group: str, action: QAction):
@@ -50,3 +52,4 @@ class ShortcutManager(QObject):
         self._groups['global'].set_enabled(True)
         self._groups['pdf'].set_enabled(mode == WorkspaceMode.PDF)
         self._groups['video'].set_enabled(mode == WorkspaceMode.VIDEO)
+        self._groups['lookup'].set_enabled(mode == WorkspaceMode.LOOKUP)

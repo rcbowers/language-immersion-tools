@@ -74,7 +74,7 @@ class LookupController(QObject):
     def load_source(self, path: str):
         path = path.strip().strip('"')
         if not path:
-            self.state.set_error("Enter or browse to a source file first.")
+            self.state.set_error("Choose a book, subtitles or a web page first.")
             return
         self._source_request += 1
         self._lookup_request += 1

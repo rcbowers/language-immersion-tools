@@ -96,7 +96,7 @@ class LookupState(QObject):
         self._message = message
 
     def begin_source_load(self) -> None:
-        self._set_status(LookupStatus.LOADING_SOURCE, "Loading source…")
+        self._set_status(LookupStatus.LOADING_SOURCE, "Opening…")
         self.changed.emit()
 
     def set_source(self, source: SourceInfo | None) -> None:

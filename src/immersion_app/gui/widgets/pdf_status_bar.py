@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.shortcut_tip import set_tip
 
 
 class ClickableStatusLabel(QLabel):
@@ -20,6 +21,10 @@ class ClickableStatusLabel(QLabel):
         self.setCursor(
             Qt.CursorShape.PointingHandCursor if clickable else Qt.CursorShape.ArrowCursor
         )
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus if clickable else Qt.FocusPolicy.NoFocus)
+
+    def activate(self):
+        self.clicked.emit()
 
     def mousePressEvent(self, event):
         if self._clickable and (event is None or event.button() == Qt.MouseButton.LeftButton):
@@ -66,18 +71,17 @@ class PDFStatusBar(QWidget):
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(6)
         self.contents_button = QPushButton("Contents")
-        self.contents_button.setToolTip("Contents and bookmarks (Ctrl+B)")
+        set_tip(self.contents_button, "Contents and bookmarks ({contents})")
         self.contents_button.clicked.connect(lambda: self.contents_clicked.emit())
         self.bookmark_button = QPushButton("☆")
-        self.bookmark_button.setToolTip("Bookmark this page (Ctrl+D)")
-        self.bookmark_button.setAccessibleName("Bookmark this page")
+        set_tip(self.bookmark_button, "Bookmark this page ({bookmark})")
         self.bookmark_button.clicked.connect(lambda: self.bookmark_clicked.emit())
         self.text_button = QPushButton("Aa")
         self.text_button.setToolTip("Text size, font, spacing and width")
         self.text_button.setAccessibleName("Text options")
         self.text_button.clicked.connect(lambda: self.text_options_clicked.emit())
         self.complete_checkbox = QCheckBox("Page complete")
-        self.complete_checkbox.setToolTip("Marks this page and all before it (Ctrl+M)")
+        set_tip(self.complete_checkbox, "Marks this page and all before it ({complete-page})")
         self.complete_checkbox.clicked.connect(self.complete_toggled)
         for control in (self.contents_button, self.bookmark_button, self.text_button, self.complete_checkbox):
             left_layout.addWidget(control, alignment=Qt.AlignmentFlag.AlignVCenter)
@@ -111,6 +115,8 @@ class PDFStatusBar(QWidget):
             legend_layout.addWidget(text_label, alignment=Qt.AlignmentFlag.AlignVCenter)
             self._legend_labels.append(text_label)
 
+        self.legend.setToolTip("New: not in your Anki deck yet\nLearning: already on a card in your Anki deck\n"
+                               "Selected: the word or phrase you picked")
         center_layout.addWidget(self.legend)
         self.instruction_label = QLabel(
             "Click a word to translate it · Shift+click for a phrase"
@@ -180,14 +186,14 @@ class PDFStatusBar(QWidget):
         zoom_out_btn = QPushButton("-")
         zoom_out_btn.setFixedSize(Theme.TOUCH_TARGET, Theme.TOUCH_TARGET)
         zoom_out_btn.setStyleSheet(self._get_zoom_button_style())
-        zoom_out_btn.setToolTip("Zoom out (Ctrl+-)")
+        set_tip(zoom_out_btn, "Zoom out ({zoom-out})")
         zoom_out_btn.clicked.connect(self.zoom_out_clicked.emit)
         zoom_layout.addWidget(zoom_out_btn)
 
         zoom_in_btn = QPushButton("+")
         zoom_in_btn.setFixedSize(Theme.TOUCH_TARGET, Theme.TOUCH_TARGET)
         zoom_in_btn.setStyleSheet(self._get_zoom_button_style())
-        zoom_in_btn.setToolTip("Zoom in (Ctrl++)")
+        set_tip(zoom_in_btn, "Zoom in ({zoom-in})")
         zoom_in_btn.clicked.connect(self.zoom_in_clicked.emit)
         zoom_layout.addWidget(zoom_in_btn)
 
@@ -205,7 +211,7 @@ class PDFStatusBar(QWidget):
                 background-color: {Theme.SURFACE_ALT};
             }}
         """)
-        fit_width_btn.setToolTip("Fit to width (Ctrl+0)")
+        set_tip(fit_width_btn, "Fit to width ({fit-width})")
         fit_width_btn.clicked.connect(self.fit_width_clicked.emit)
         zoom_layout.addWidget(fit_width_btn)
         self.fit_width_button = fit_width_btn
@@ -238,7 +244,7 @@ class PDFStatusBar(QWidget):
 
     def set_page_state(self, *, bookmarked: bool, complete: bool, has_text_options: bool) -> None:
         self.bookmark_button.setText("★" if bookmarked else "☆")
-        self.bookmark_button.setToolTip("Remove the bookmark (Ctrl+D)" if bookmarked else "Bookmark this page (Ctrl+D)")
+        set_tip(self.bookmark_button, "Remove the bookmark ({bookmark})" if bookmarked else "Bookmark this page ({bookmark})")
         self.complete_checkbox.setChecked(complete)
         self.text_button.setVisible(has_text_options)
         self._fit_center()

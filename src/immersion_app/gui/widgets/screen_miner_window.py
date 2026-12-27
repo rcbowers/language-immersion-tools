@@ -26,25 +26,6 @@ from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.mode_switch_button import MODE_CHOICES, ModeSwitchButton
 from immersion_app.gui.widgets.ruby_line import RubyLine
 
-SHORTCUT_HELP = (
-    ("{hotkey}", "Lasso text on screen (works from any window)"),
-    ("L", "Lasso text on screen"),
-    (PASTE_HOTKEY, "Paste the clipboard text (works from any window)"),
-    ("Ctrl+V", "Paste text instead of capturing it"),
-    ("T, then Enter", "Type text to translate (Shift+Enter: new line)"),
-    ("Delete", "Clear the line"),
-    ("Click / Left, Right", "Select a word"),
-    ("Shift+Click / Shift+Left, Right", "Extend to a phrase"),
-    ("Ctrl+Enter", "Add card (no word selected: the whole line)"),
-    ("E, then Enter", "Fix the recognised text"),
-    ("H", "Hide to a tab on the screen edge (click it to come back)"),
-    ("Esc", "Cancel editing / clear the selection / remove the line"),
-    ("Ctrl+,", "Settings"),
-    ("F1", "This help"),
-    ("Ctrl+1 / 2 / 4", "Switch to Reading / Video / Lookup"),
-    ("Ctrl+Q", "Return to the start page"),
-)
-
 
 class ScreenMinerWindow(QWidget):
     lasso_requested = Signal()
@@ -104,7 +85,7 @@ class ScreenMinerWindow(QWidget):
         layout.setSpacing(Theme.DIALOG_SPACING)
 
         header = QHBoxLayout()
-        self.lasso_button = self._button("⛶ Lasso", "Drag over text on screen (L)", self.lasso_requested)
+        self.lasso_button = self._button("⛶ Capture", "Drag over text on screen (L)", self.lasso_requested)
         self.paste_button = self._button(
             "Paste", f"Use the text on the clipboard (Ctrl+V, or {PASTE_HOTKEY} from any window)", self.paste_requested
         )
@@ -344,7 +325,7 @@ class ScreenMinerWindow(QWidget):
         self.placeholder.setText(
             "Waiting for text to translate"
             if self.concealed
-            else f"Press Lasso{hotkey}, then drag over a subtitle. Or paste (Ctrl+V) or type (T) text."
+            else f"Press Capture{hotkey}, then drag over a subtitle. Or paste (Ctrl+V) or type (T) text."
         )
         self.placeholder.setVisible(not has_line and not state.editing)
         self.ruby_line.set_content(

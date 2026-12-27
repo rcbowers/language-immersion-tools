@@ -5,6 +5,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- *?* at the top right (or F1) lists the shortcuts and gestures of the current mode, with a search box.
+- The desktop app works without a mouse: Alt+← and Alt+→ select words in Reading and Video (add Shift for a phrase; Alt+↑ and Alt+↓ change line in Reading), Tab shows a ring around the current button, and Enter presses it.
 - Reading: *Aa* below an EPUB changes the text size, font, line spacing and page width. Your place, bookmarks and completed pages stay at the same words.
 - Reading: *Contents* (Ctrl+B) lists the chapters and your bookmarks; ☆ (Ctrl+D) bookmarks the page.
 - Reading: PDFs with a password can be opened, and the app explains when a book has copy protection or a file is damaged.
@@ -61,6 +63,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- Lookup: the page starts as one box. The translation, example sentence and their buttons appear when there is something to show.
+- Activity: plainer wording, days below the chart, and no empty boxes before you have studied. Tooltips show the shortcuts you chose, and Screen Miner's *Lasso* button is now called *Capture*.
 - Reading and Video: the floating *Shortcuts* panel is gone. *Page complete* is in the bar below the page, the waiting cards and the light/dark switch are under *Tools*, and translating pages ahead is in Settings, *Reading*. The hint below the page is no longer cut off in small windows.
 - Settings are sorted into pages: General, Languages, Anki, Translation, Reading, Video, Screen Miner, Shortcuts and Data. Technical options are under *Advanced*, and Screen Miner's options are now in the main window's Settings too.
 - *Space out sentences* and *Cards waiting for Anki* are in a new *Tools* menu at the top. Waiting cards also appear on the start page while there are any.

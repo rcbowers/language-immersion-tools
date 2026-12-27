@@ -6,13 +6,15 @@ from PySide6.QtCore import QObject
 from PySide6.QtGui import QAction, QKeySequence
 
 from immersion_app.core.mode import WorkspaceMode
-from immersion_app.core.shortcut_specs import SHORTCUTS, all_keys
+from immersion_app.core.shortcut_specs import SHORTCUTS, all_keys, set_current
+from immersion_app.gui.widgets.shortcut_tip import refresh_tips
 
 
 class ShortcutController(QObject):
     def __init__(self, window, manager, overrides: dict[str, str]):
         """``manager`` (``ShortcutManager``) switches the shortcuts of a mode on and off."""
         super().__init__(window)
+        self.window = window
         handlers = self._handlers(window)
         self.actions: dict[str, QAction] = {}
         for spec in SHORTCUTS:
@@ -26,6 +28,8 @@ class ShortcutController(QObject):
     def apply(self, overrides: dict[str, str]) -> None:
         for name, keys in all_keys(overrides).items():
             self.actions[name].setShortcut(QKeySequence(keys, QKeySequence.SequenceFormat.PortableText))
+        set_current(overrides)
+        refresh_tips(self.window)
 
     @staticmethod
     def _handlers(window) -> dict:
@@ -38,6 +42,7 @@ class ShortcutController(QObject):
             "mode-screen": switch(WorkspaceMode.SCREEN),
             "mode-lookup": switch(WorkspaceMode.LOOKUP),
             "close": window._on_escape,
+            "help": lambda: window.help_controller.show(),
             "add-card": window._add_now,
             "queue-card": window._add_to_queue,
             "edit-card": window._edit_card,
@@ -47,6 +52,12 @@ class ShortcutController(QObject):
             "fullscreen": window._toggle_fullscreen,
             "fullscreen-2": window._toggle_fullscreen,
             "quick-add": window._add_now,
+            "next-word": lambda: window.pdf_controller.step_word(1),
+            "previous-word": lambda: window.pdf_controller.step_word(-1),
+            "word-below": lambda: window.pdf_controller.step_word(1, by_line=True),
+            "word-above": lambda: window.pdf_controller.step_word(-1, by_line=True),
+            "extend-right": lambda: window.pdf_controller.step_word(1, extend=True),
+            "extend-left": lambda: window.pdf_controller.step_word(-1, extend=True),
             "previous-page": window._prev_page,
             "next-page": window._next_page,
             "contents": lambda: window.reading_controller.show_contents(),
@@ -56,6 +67,10 @@ class ShortcutController(QObject):
             "zoom-in": window._zoom_in,
             "zoom-out": window._zoom_out,
             "fit-width": window._fit_width,
+            "video-next-word": lambda: window.video_controller.step_word(1),
+            "video-previous-word": lambda: window.video_controller.step_word(-1),
+            "video-extend-right": lambda: window.video_controller.step_word(1, extend=True),
+            "video-extend-left": lambda: window.video_controller.step_word(-1, extend=True),
             "play-pause": window._toggle_play_pause,
             "back": lambda: window._seek_relative(-5000),
             "forward": lambda: window._seek_relative(5000),
@@ -66,4 +81,10 @@ class ShortcutController(QObject):
             "subtitles-later": lambda: window._adjust_subtitle_offset(500),
             "larger": window._zoom_in,
             "smaller": window._zoom_out,
+            "previous-match": lambda: window.lookup_controller.step_candidate(-1),
+            "next-match": lambda: window.lookup_controller.step_candidate(1),
+            "start-earlier": lambda: window.lookup_controller.adjust_window("start_backward"),
+            "start-later": lambda: window.lookup_controller.adjust_window("start_forward"),
+            "end-earlier": lambda: window.lookup_controller.adjust_window("end_backward"),
+            "end-later": lambda: window.lookup_controller.adjust_window("end_forward"),
         }

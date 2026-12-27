@@ -3,10 +3,11 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRect, QTimer, Qt
+from PySide6.QtCore import QPoint, QPointF, QRect, QTimer, Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QInputDialog, QLineEdit, QMessageBox
 
+from immersion_app.core import word_steps
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.page_words import SplitWord, text_of, whole_text
 from immersion_app.core.tokenizer import UNSPACED_LANGUAGES
@@ -347,9 +348,42 @@ class PDFController:
             self.mining_controller.clear_selection()
             self.refresh_highlights()
             return
+        self._pick_word(hit_word, bool(modifiers & Qt.KeyboardModifier.ShiftModifier))
+
+    def step_word(self, delta: int, *, extend: bool = False, by_line: bool = False):
+        """Select the next word with the keyboard; the first time, the first word on screen."""
+        words = self.page_word_order
+        if not words:
+            return
+
+        def usable(index):
+            return bool(self.window._clean_word(words[index][4]))
+
+        selected = [self.page_word_index[self.pdf_service.word_key(word)] for word in self.selection.pdf.selected_words
+                    if self.pdf_service.word_key(word) in self.page_word_index]
+        current = word_steps.caret(selected, self.page_word_index.get(self.selection.pdf.anchor_key))
+        if current is None:
+            viewport = self.window.scroll_area.viewport()
+            top = self.window.pdf_label.mapFrom(viewport, viewport.rect().topLeft()).y() / self.zoom_factor
+            first = next((index for index, word in enumerate(words) if word[1] >= top), 0)
+            target = word_steps.step(first - 1, 1, len(words), usable)
+        elif by_line:
+            target = word_steps.step_line(words, current, delta, usable)
+        else:
+            target = word_steps.step(current, delta, len(words), usable)
+        if target is None:
+            return
+        self._pick_word(words[target], extend)
+        x0, y0, x1, y1 = words[target][:4]
+        middle = QPoint(int((x0 + x1) / 2 * self.zoom_factor), int((y0 + y1) / 2 * self.zoom_factor))
+        area = self.window.scroll_area
+        middle = self.window.pdf_label.mapTo(area.widget(), middle)
+        area.ensureVisible(middle.x(), middle.y(), Theme.WORD_STEP_MARGIN, Theme.WORD_STEP_MARGIN)
+
+    def _pick_word(self, hit_word, extend: bool):
         selected_words, anchor_key = self.pdf_service.resolve_selected_words(
             hit_word,
-            bool(modifiers & Qt.KeyboardModifier.ShiftModifier),
+            extend,
             self.selection.pdf.anchor_key,
             self.page_word_order,
             self.page_word_index,

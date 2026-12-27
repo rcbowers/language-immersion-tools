@@ -289,6 +289,13 @@ class Theme:
     CONTENTS_POPUP_WIDTH = 340
     CONTENTS_POPUP_HEIGHT = 420
     POPUP_GAP = 6
+    HELP_WIDTH = 620
+    HELP_HEIGHT = 620
+    HELP_KEYS_WIDTH = 230
+    FOCUS_RING_WIDTH = 2
+    FOCUS_RING_GAP = 3
+    WORD_STEP_MARGIN = 80  # around a word chosen with the keyboard
+    LOOKUP_WIDTH = 760
     POPOVER_WIDTH = 320
 
     # Screen Miner floating window
@@ -780,6 +787,17 @@ class Theme:
                     font-weight: {Theme.FONT_WEIGHT_MEDIUM};
                     text-transform: uppercase;
                     letter-spacing: 0.5px;
+                }}
+            """
+        elif variant in ("subhead", "keys"):
+            weight = Theme.FONT_WEIGHT_SEMIBOLD if variant == "subhead" else Theme.FONT_WEIGHT_REGULAR
+            return f"""
+                QLabel {{
+                    color: {Theme.TEXT};
+                    font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                    font-size: {Theme.FONT_SIZE_SUBHEAD};
+                    font-weight: {weight};
+                    padding-top: {8 if variant == "subhead" else 0}px;
                 }}
             """
         elif variant == "caption":

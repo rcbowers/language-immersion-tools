@@ -4,6 +4,7 @@ from PySide6.QtCore import QPoint, QRect, Qt, Signal
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.shortcut_tip import set_tip
 
 
 class TranslationPopover(QWidget):
@@ -43,14 +44,14 @@ class TranslationPopover(QWidget):
         layout.addWidget(self.translation_label)
 
         self.add_button = QPushButton("+")
-        self.add_button.setToolTip("Add card to Anki (Ctrl+Enter)\nSave to queue instead: Ctrl+Shift+Enter")
+        set_tip(self.add_button, "Add the card to Anki ({add-card})\nKeep it for later: {queue-card}")
         self.add_button.setFixedSize(26, 26)
         self.add_button.setStyleSheet(Theme.get_button_style("compact_accent"))
         self.add_button.clicked.connect(self.add_requested.emit)
         layout.addWidget(self.add_button)
 
         self.edit_button = QPushButton("Edit")
-        self.edit_button.setToolTip("Change the translation or sentence before adding (Ctrl+E)")
+        set_tip(self.edit_button, "Change the translation or sentence before adding ({edit-card})")
         self.edit_button.setFixedHeight(26)
         self.edit_button.clicked.connect(self.edit_requested.emit)
         layout.addWidget(self.edit_button)

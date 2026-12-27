@@ -291,7 +291,7 @@ class ScreenMinerController(QObject):
         if result.get("origin") != "screen":
             return
         self._adding = False
-        self.state.set_status(f"{explain_card_problem(reason)}: card queued for later.", "warning")
+        self.state.set_status(f"{explain_card_problem(reason)}: the card waits until it can be added.", "warning")
 
     def _on_card_add_failed(self, payload: dict, message: str, is_connection_error: bool) -> None:
         if payload.get("origin") != "screen":

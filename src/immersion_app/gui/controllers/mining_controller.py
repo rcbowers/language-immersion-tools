@@ -178,7 +178,7 @@ class MiningController(QObject):
         if result.get("origin") != "viewer":
             return
         self._add_in_flight = False
-        title = "Waiting for Anki" if reason else "Saved to queue"
+        title = "Waiting for Anki" if reason else "Kept for later"
         self.window._show_card_feedback(title, result["queue_payload"], "queued", reason=reason, undo=True)
 
     def _on_card_add_failed(self, payload: dict, message: str, is_connection_error: bool):

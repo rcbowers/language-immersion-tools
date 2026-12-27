@@ -16,7 +16,9 @@ from PySide6.QtWidgets import (
     QSizePolicy,
 )
 
+from immersion_app.core.shortcut_specs import fill_keys
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.shortcut_tip import set_tip
 
 
 class TransportBar(QWidget):
@@ -53,7 +55,7 @@ class TransportBar(QWidget):
 
         # Play/Pause button (primary action)
         self.play_pause_button = QPushButton("▶")
-        self.play_pause_button.setToolTip("Play or pause (Space)")
+        set_tip(self.play_pause_button, "Play or pause ({play-pause})")
         self.play_pause_button.setFixedSize(32, 32)
         self.play_pause_button.setStyleSheet(f"""
             QPushButton {{
@@ -76,13 +78,13 @@ class TransportBar(QWidget):
 
         # Subtitle lines: previous, replay, next (styled in refresh_theme)
         self.previous_line_button = QPushButton("⏮")
-        self.previous_line_button.setToolTip("Previous subtitle (Shift+Left)")
+        set_tip(self.previous_line_button, "Previous subtitle ({previous-subtitle})")
         self.previous_line_button.clicked.connect(lambda: self.subtitle_step_requested.emit(-1))
         self.replay_button = QPushButton("↻")
-        self.replay_button.setToolTip("Replay the current subtitle (R)")
+        set_tip(self.replay_button, "Replay the current subtitle ({replay-subtitle})")
         self.replay_button.clicked.connect(self.replay_clicked.emit)
         self.next_line_button = QPushButton("⏭")
-        self.next_line_button.setToolTip("Next subtitle (Shift+Right)")
+        set_tip(self.next_line_button, "Next subtitle ({next-subtitle})")
         self.next_line_button.clicked.connect(lambda: self.subtitle_step_requested.emit(1))
         self.line_buttons = (self.previous_line_button, self.replay_button, self.next_line_button)
         for button in self.line_buttons:
@@ -103,6 +105,7 @@ class TransportBar(QWidget):
 
         # Scrubber (position slider)
         self.position_slider = QSlider(Qt.Orientation.Horizontal)
+        self.position_slider.setAccessibleName("Position in the video")
         self.position_slider.setRange(0, 0)
         self.position_slider.setStyleSheet(f"""
             QSlider::groove:horizontal {{
@@ -133,6 +136,7 @@ class TransportBar(QWidget):
         # Speed control
         self.speed_combo = QComboBox()
         self.speed_combo.setToolTip("Playback speed")
+        self.speed_combo.setAccessibleName("Playback speed")
         self.speed_combo.addItems(["0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"])
         self.speed_combo.setCurrentText("1x")
         self.speed_combo.setFixedWidth(70)
@@ -203,16 +207,17 @@ class TransportBar(QWidget):
         layout.addWidget(self.cc_button)
 
         self.subtitles_button = QPushButton("Subtitles ▾")
-        self.subtitles_button.setToolTip("Load a subtitle file (Ctrl+L) or generate subtitles")
+        set_tip(self.subtitles_button, "Load a subtitle file ({load-subtitles}) or generate subtitles")
         self.subtitles_button.clicked.connect(self._show_subtitles_menu)
         self.subtitles_menu = QMenu(self)
-        self.subtitles_menu.addAction("Load subtitles…\tCtrl+L", self.load_subtitles_requested.emit)
+        self.load_action = self.subtitles_menu.addAction("Load subtitles…", self.load_subtitles_requested.emit)
         self.generate_action = self.subtitles_menu.addAction("Generate subtitles…", self.generate_subtitles_requested.emit)
         layout.addWidget(self.subtitles_button)
 
         # Volume slider
         self.volume_slider = QSlider(Qt.Orientation.Horizontal)
         self.volume_slider.setToolTip("Volume")
+        self.volume_slider.setAccessibleName("Volume")
         self.volume_slider.setRange(0, 100)
         self.volume_slider.setValue(100)
         self.volume_slider.setFixedWidth(80)
@@ -239,6 +244,7 @@ class TransportBar(QWidget):
 
     def _show_subtitles_menu(self):
         """Open the menu above the button: the bar sits at the bottom of the window."""
+        self.load_action.setText(fill_keys("Load subtitles…\t{load-subtitles}"))
         corner = self.subtitles_button.mapToGlobal(self.subtitles_button.rect().topLeft())
         corner.setY(corner.y() - self.subtitles_menu.sizeHint().height())
         self.subtitles_menu.popup(corner)

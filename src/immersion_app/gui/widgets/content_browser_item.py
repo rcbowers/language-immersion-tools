@@ -64,6 +64,8 @@ class ContentBrowserItem(QWidget):
 
         self.setFixedSize(self.ITEM_WIDTH, self.ITEM_HEIGHT)
         self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAccessibleName(f"Open {self.content_data.get('name', '')}")
 
         # Set base style
         self.refresh_theme()
@@ -136,6 +138,10 @@ class ContentBrowserItem(QWidget):
                 border: 1px solid {Theme.BORDER};
             }}
         """)
+
+    def activate(self):
+        """Enter or Space on the focused item."""
+        self.clicked.emit(self.file_path)
 
     def mousePressEvent(self, event):
         """Remember the press; the item opens on release so a finger can scroll the list."""

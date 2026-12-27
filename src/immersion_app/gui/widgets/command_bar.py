@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.language_button import LanguageButton
 from immersion_app.gui.widgets.mode_switch_button import ModeSwitchButton
+from immersion_app.gui.widgets.shortcut_tip import set_tip
 from immersion_app.gui.widgets.tools_button import ToolsButton
 
 
@@ -103,6 +104,7 @@ class CommandBar(QWidget):
     close_requested = Signal()
     analytics_requested = Signal()
     settings_requested = Signal()
+    help_requested = Signal()
     previous_page_requested = Signal()
     next_page_requested = Signal()
     page_jump_requested = Signal(int)  # 1-based page number
@@ -142,7 +144,7 @@ class CommandBar(QWidget):
 
         # Open button (always visible)
         self.open_button = QPushButton("Open...")
-        self.open_button.setToolTip("Open a PDF, EPUB or video (Ctrl+O)")
+        set_tip(self.open_button, "Open a PDF, EPUB or video ({open})")
         self.open_button.setFixedHeight(28)
         self.open_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.open_button.clicked.connect(self.open_requested.emit)
@@ -160,7 +162,7 @@ class CommandBar(QWidget):
 
         # Close button (hidden until a file is loaded)
         self.close_button = QPushButton("×")
-        self.close_button.setToolTip("Close this and return to the start page")
+        set_tip(self.close_button, "Close this and return to the start page")
         self.close_button.setFixedSize(24, 24)
         self.close_button.setStyleSheet(Theme.get_button_style("ghost"))
         self.close_button.setVisible(False)
@@ -172,7 +174,7 @@ class CommandBar(QWidget):
 
         # Page navigation: [<] [current] [>]
         self.page_prev_button = QPushButton("<")
-        self.page_prev_button.setToolTip("Previous page (←)")
+        set_tip(self.page_prev_button, "Previous page ({previous-page})")
         self.page_prev_button.setFixedSize(28, 28)
         self.page_prev_button.setStyleSheet(Theme.get_button_style("ghost"))
         self.page_prev_button.clicked.connect(self.previous_page_requested.emit)
@@ -180,6 +182,7 @@ class CommandBar(QWidget):
 
         self.page_current_input = QLineEdit()
         self.page_current_input.setToolTip("Type a page number and press Enter")
+        self.page_current_input.setAccessibleName("Page number")
         self.page_current_input.setFixedWidth(44)
         self.page_current_input.setFixedHeight(28)
         self.page_current_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -202,7 +205,7 @@ class CommandBar(QWidget):
         self.page_current_input.setVisible(False)
 
         self.page_next_button = QPushButton(">")
-        self.page_next_button.setToolTip("Next page (→)")
+        set_tip(self.page_next_button, "Next page ({next-page})")
         self.page_next_button.setFixedSize(28, 28)
         self.page_next_button.setStyleSheet(Theme.get_button_style("ghost"))
         self.page_next_button.clicked.connect(self.next_page_requested.emit)
@@ -218,7 +221,7 @@ class CommandBar(QWidget):
         layout.addSpacing(8)
 
         self.translation_label = QLabel("Translation: Automatic")
-        self.translation_label.setToolTip("Local MarianMT first, Google Translate fallback")
+        self.translation_label.setToolTip("Choose how to translate in Settings")
         layout.addWidget(self.translation_label)
 
         # Stats chip
@@ -235,10 +238,16 @@ class CommandBar(QWidget):
         # Settings button (text label: the gear glyph rendered as a faint emoji on Windows)
         self.settings_button = QPushButton("Settings")
         self.settings_button.setFixedHeight(28)
-        self.settings_button.setToolTip("Settings (Ctrl+,)")
+        set_tip(self.settings_button, "Settings ({settings})")
         self.settings_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.settings_button.clicked.connect(self.settings_requested.emit)
         layout.addWidget(self.settings_button)
+
+        self.help_button = QPushButton("?")
+        self.help_button.setFixedSize(28, 28)
+        set_tip(self.help_button, "Help: shortcuts and gestures ({help})")
+        self.help_button.clicked.connect(lambda: self.help_requested.emit())
+        layout.addWidget(self.help_button)
         self.refresh_theme()
 
     def refresh_theme(self):
@@ -254,6 +263,7 @@ class CommandBar(QWidget):
         self.open_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.analytics_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.close_button.setStyleSheet(Theme.get_button_style("ghost"))
+        self.help_button.setStyleSheet(Theme.get_button_style("secondary") + "QPushButton { padding: 0; }")
         self.page_prev_button.setStyleSheet(Theme.get_button_style("ghost"))
         self.page_current_input.setStyleSheet(f"""
             QLineEdit {{

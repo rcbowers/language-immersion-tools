@@ -78,7 +78,9 @@ from immersion_app.gui.controllers.queue_controller import QueueController
 from immersion_app.gui.controllers.language_controller import LanguageController
 from immersion_app.gui.controllers.reading_controller import ReadingController
 from immersion_app.gui.controllers.settings_controller import SettingsController
+from immersion_app.gui.controllers.help_controller import HelpController
 from immersion_app.gui.controllers.shortcut_controller import ShortcutController
+from immersion_app.gui.widgets.keyboard_focus import KeyboardFocus
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
 from immersion_app.gui.controllers.subtitle_generation_controller import SubtitleGenerationController
 from immersion_app.gui.controllers.translation_setup_controller import TranslationSetupController
@@ -358,6 +360,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.command_bar.open_requested.connect(self._open_content_dialog)
         self.command_bar.close_requested.connect(self._close_current_file)
         self.command_bar.analytics_requested.connect(self._show_activity_analytics)
+        self.help_controller = HelpController(self)
+        self.keyboard_focus = KeyboardFocus(self)
+        self.command_bar.help_requested.connect(self.help_controller.show)
         self.command_bar.settings_requested.connect(lambda: self._open_settings())
         self.command_bar.previous_page_requested.connect(self._prev_page)
         self.command_bar.next_page_requested.connect(self._next_page)

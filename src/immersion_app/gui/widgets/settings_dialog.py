@@ -220,7 +220,7 @@ class SettingsDialog(QDialog):
         form.addRow("Tags", self.tags_edit)
 
         self.auto_send_checkbox = QCheckBox("Send waiting cards when Anki opens")
-        self.auto_send_checkbox.setToolTip("Cards you queue yourself (Ctrl+Shift+Enter) always wait for you to send them")
+        self.auto_send_checkbox.setToolTip("Cards you chose to keep for later always wait until you send them")
         form.addRow("", self.auto_send_checkbox)
 
         self.anki_status_label = QLabel("")

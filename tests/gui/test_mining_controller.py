@@ -189,7 +189,7 @@ def test_add_to_queue_shows_feedback(setup):
     controller, window, _selection, anki = setup()
     controller.add_to_queue()
     assert len(anki.queued) == 1
-    assert window.feedback[-1]["title"] == "Saved to queue"
+    assert window.feedback[-1]["title"] == "Kept for later"
 
 
 class FakeAnalytics:

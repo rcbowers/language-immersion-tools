@@ -238,6 +238,12 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Page numbers in an EPUB depend on the layout, so each book's saved pages are stored with the layout they were counted in (`progress["layouts"]`). `SavedPlaces.convert` converts position, completed pages and bookmarks when the book is opened in another one. Save new per-page data as a *place* (`PDFService.place_of`) or convert it there too.
 - `ReadingController` runs the bar below the page (`PDFStatusBar`), `ContentsPopup` and `TextOptionsPopup`.
 
+### Help, tooltips and keyboard use
+
+- `core/help_topics.py` holds what the help window lists. Shortcuts come from `core/shortcut_specs.py`; add new gestures to the list of their mode.
+- Write keys in tooltips as `set_tip(widget, "Next page ({next-page})")` (`gui/widgets/shortcut_tip.py`), never as text: users can change them. It also names buttons without words for screen readers; `test_keyboard_use.py` fails for controls without a name.
+- `KeyboardFocus` draws the focus ring and lets Enter press the focused button. A clickable widget that isn't a button needs a focus policy and `activate()`.
+
 ### Language profiles and shortcuts
 
 - `user_data["anki"]` holds the settings of the language being learned, `anki_by_language` those of the others. Change language only through `LanguageController.set_learning` (`language_profiles.switch_language` swaps the two), and call `activate_profiles` after changing either. `AnkiService` stamps each card with its language.

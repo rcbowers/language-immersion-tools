@@ -236,7 +236,7 @@ def test_queue_then_process_when_anki_returns(flow):
     assert flow.state["queue"] == []
     assert [e["word"] for e in flow.state["log"]] == ["hola", "adios"]
     assert flow.window.recorded == ["hola", "adios"]
-    assert flow.window.status[-1] == "2 cards added to Anki from the queue."
+    assert flow.window.status[-1] == "2 cards added to Anki."
 
 
 def test_partial_queue_failure_keeps_only_failed_entries(flow):
@@ -297,7 +297,7 @@ def test_waiting_cards_go_to_anki_when_it_opens_but_not_the_ones_queued_on_purpo
 
     assert [card[1] for card in flow.state["anki_cards"]] == ["hola"]
     assert [entry["word"] for entry in flow.state["queue"]] == ["adios"]
-    assert flow.window.status[-1] == "1 card added to Anki from the queue."
+    assert flow.window.status[-1] == "1 card added to Anki."
 
 
 def test_deck_deleted_while_reading_keeps_the_card(flow):

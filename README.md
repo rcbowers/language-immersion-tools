@@ -114,6 +114,8 @@ The **Getting started** checklist walks you through setup:
 | Fullscreen | F11 or F |
 | Close the translation popover, then the find bar, then leave fullscreen | Esc |
 | Settings | Ctrl+, |
+| Select words without a mouse (Reading, Video) | Alt+← / Alt+→, with Shift for a phrase; Alt+↑ / Alt+↓ for another line |
+| All shortcuts and gestures of the current mode | F1, or *?* at the top right |
 
 If Anki isn't ready when you add a card, the card waits in a queue and is sent by itself once Anki is open (turn this off in *Settings → Send waiting cards when Anki opens*). Cards you queue on purpose with Ctrl+Shift+Enter wait until you send them. *View queue* shows the waiting cards and why each one wasn't sent; edit, delete or send them there.
 
@@ -142,7 +144,7 @@ ln -s "$PWD/run_immersion.sh" ~/.local/bin/immerse
 
 ## Screen Miner (mine from TV subtitles)
 
-Choose **Screen Miner** on the start page to open the floating Screen Miner. Lasso a subtitle, read the translated line, click a word, and make a card. Global hotkeys and screen capture are supported on Linux/X11. Clipboard input also works without screen capture.
+Choose **Screen Miner** on the start page to open the floating Screen Miner. Capture a subtitle, read the translated line, click a word, and make a card. Global hotkeys and screen capture are supported on Linux/X11. Clipboard input also works without screen capture.
 
 ```bash
 sudo apt install tesseract-ocr tesseract-ocr-spa tesseract-ocr-jpn   # one pack per language you watch
@@ -154,7 +156,7 @@ Text is read by RapidOCR (PaddleOCR models, run locally), which handles pixel ga
 
 | Key | Action |
 |---|---|
-| Ctrl+Shift+Space (works from the video player) | Lasso: the screen freezes, drag over the subtitle |
+| Ctrl+Shift+Space (works from the video player) | Capture: the screen freezes, drag over the subtitle |
 | Ctrl+Alt+V (works from any window) | Use copied text without switching to Screen Miner |
 | Ctrl+V (or *Paste*) | Use copied text instead of a capture |
 | H (or ⇥) | Hide to a tab on the screen edge; click the tab to come back |
@@ -168,7 +170,7 @@ Text is read by RapidOCR (PaddleOCR models, run locally), which handles pixel ga
 | Ctrl+1 / Ctrl+2 / Ctrl+4 (or *Mode*) | Switch to Reading / Video / Lookup |
 | Ctrl+, / F1 / Ctrl+Q | Settings / shortcuts / return to the start page |
 
-Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the lasso hotkey is set in Screen Miner's Settings. Players with DRM protection may capture as a black image.
+Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the capture key is set in Screen Miner's Settings. Players with DRM protection may capture as a black image.
 
 ## Translation
 
@@ -211,7 +213,7 @@ By default it reads `automine_inputs.md` from the data folder. You can point it 
 
 ## Lookup Mode (read outside the app)
 
-Choose **Read outside the app** to enter unfamiliar words from a paper book or another application. Optionally load a digital copy (PDF, EPUB, SRT or web page URL) for matching example sentences. The app shows nearby spelling suggestions and starts at the match nearest your most recent reading position. Use the context controls to review the match, adjust the card sentence, or translate a sentence or page for reference. You can edit the word translation and sentence before adding the card with Ctrl+Enter.
+Choose **Read outside the app** and type an unfamiliar word from a paper book or another application. *Find example sentences in a book…* takes a digital copy (PDF, EPUB, SRT or web page URL) and puts the word's own sentence on the card. The app shows nearby spelling suggestions and starts at the match nearest your most recent reading position. The buttons that then appear let you go through the matches, adjust the card sentence, or translate a sentence or page for reference. You can edit the word translation and sentence before adding the card with Ctrl+Enter.
 
 **Settings from the terminal.** `immersion_settings.py` is the command-line version of the Settings dialog and uses the same saved settings, so the app and every CLI stay in sync (the app picks up CLI changes when you switch back to its window):
 

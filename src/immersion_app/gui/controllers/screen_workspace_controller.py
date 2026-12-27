@@ -1,7 +1,6 @@
 """Own the floating Screen Miner lifecycle inside the main workspace."""
 
 from PySide6.QtCore import QObject
-from PySide6.QtWidgets import QMessageBox
 
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.screen_miner_settings import PASTE_HOTKEY, ScreenMinerSettings
@@ -10,7 +9,7 @@ from immersion_app.gui.controllers.global_hotkey import GlobalHotkey
 from immersion_app.gui.controllers.screen_miner_controller import ScreenMinerController
 from immersion_app.gui.controllers.screen_miner_settings_controller import ScreenMinerSettingsController
 from immersion_app.gui.widgets.screen_miner_tab import ScreenMinerTab
-from immersion_app.gui.widgets.screen_miner_window import SHORTCUT_HELP, ScreenMinerWindow
+from immersion_app.gui.widgets.screen_miner_window import ScreenMinerWindow
 from immersion_app.integrations.ocr_backends import ScreenOcr
 
 
@@ -71,7 +70,7 @@ class ScreenWorkspaceController(QObject):
         paste_error = self.paste_hotkey.start(PASTE_HOTKEY)
         problems = []
         if error:
-            problems.append(f"Global hotkey unavailable: {error}. Use Lasso or paste text.")
+            problems.append(f"The capture key can't be used: {error}. Use the Capture button or paste text.")
         if paste_error:
             problems.append(f"{PASTE_HOTKEY} unavailable: {paste_error}. Use Ctrl+V in this window.")
         if problems:
@@ -127,15 +126,11 @@ class ScreenWorkspaceController(QObject):
             self.tab.hide()
 
     def _on_backend_changed(self, backend):
-        label = {"auto": "Automatic", "offline": "MarianMT", "online": "Google Translate fallback"}[backend]
+        label = self.main_window.translation_setup_controller.backend_label(backend)
         self.window.setWindowTitle(f"Screen Miner · {label}")
 
     def _on_theme_changed(self, _mode):
         self.window.apply_theme()
 
     def show_help(self):
-        rows = "".join(
-            f"<tr><td><b>{keys.format(hotkey=self.settings.hotkey)}</b>&nbsp;&nbsp;</td><td>{what}</td></tr>"
-            for keys, what in SHORTCUT_HELP
-        )
-        QMessageBox.information(self.window, "Screen Miner shortcuts", f"<table>{rows}</table>")
+        self.main_window.help_controller.show(parent=self.window, hotkey=self.settings.hotkey)

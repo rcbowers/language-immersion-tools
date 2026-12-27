@@ -29,7 +29,7 @@ def _ready(panel, n=2, duplicate=False, translation="cat"):
 
 def test_idle_panel_disables_add(panel):
     assert not panel.add_button.isEnabled()
-    assert "No source loaded" in panel.source_status_label.text()
+    assert "no example sentence" in panel.source_status_label.text()
 
 
 def test_enter_in_word_box_emits_word_submitted(panel, qtbot):
@@ -58,7 +58,7 @@ def test_ready_state_shows_translation_context_and_enables_add(panel):
     _ready(panel)
     assert panel.translation_edit.text() == "cat"
     assert "[gato]" in panel.context_label.text()
-    assert "Occurrence 1 of 2" in panel.occurrence_label.text()
+    assert "1 of 2" in panel.occurrence_label.text()
     assert panel.add_button.isEnabled()
     assert panel.next_button.isEnabled() and panel.prev_button.isEnabled()
     assert panel.sentence_edit.toPlainText() == "El gato duerme."
@@ -71,9 +71,9 @@ def test_single_match_disables_navigation(panel):
 
 def test_no_match_warns_but_allows_add(panel):
     _ready(panel, n=0)
-    assert "No match in source" in panel.status_label.text()
+    assert "isn't in b.pdf" in panel.status_label.text()
     assert panel.add_button.isEnabled()
-    assert not panel.window_buttons["end_forward"].isEnabled()
+    assert panel.context_box.isHidden()
 
 
 def test_duplicate_warning_is_shown_and_non_blocking(panel):
@@ -128,3 +128,12 @@ def test_new_lookup_discards_previous_manual_edits(panel):
     panel.state.begin_lookup("perro")
     panel.state.set_result(LookupResult("perro", _candidates(1), "dog", False), lambda c: (0, 3))
     assert panel.translation_edit.text() == "dog"
+
+
+def test_it_starts_as_one_box(panel):
+    assert not panel.word_edit.isHidden()
+    assert panel.source_box.isHidden() and panel.result_box.isHidden() and panel.context_box.isHidden()
+    panel.source_button.click()
+    assert not panel.source_box.isHidden()
+    _ready(panel)
+    assert not panel.result_box.isHidden() and not panel.context_box.isHidden()

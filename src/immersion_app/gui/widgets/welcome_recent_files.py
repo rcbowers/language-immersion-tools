@@ -42,9 +42,15 @@ class WelcomeRecentFileItem(QWidget):
 
         self.setFixedHeight(64)
         self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAccessibleName(f"Open {self.file_data.get('name', '')}")
 
         # Set base style
         self.refresh_theme()
+
+    def activate(self):
+        """Enter or Space on the focused item."""
+        self.clicked.emit(self.file_path, self.file_type)
 
     def mousePressEvent(self, event):
         """Remember the press; the item opens on release so a finger can scroll the list."""

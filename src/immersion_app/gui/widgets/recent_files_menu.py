@@ -17,6 +17,7 @@ class RecentFileMenuItem(QWidget):
         self.file_data = file_data
         self.file_path = file_data.get("path", "")
         self.file_type = file_data.get("type", "")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._setup_ui()
 
     def _setup_ui(self):
@@ -56,6 +57,11 @@ class RecentFileMenuItem(QWidget):
         # Set base style
         self.refresh_theme()
 
+    def set_current(self, current: bool):
+        """Show which file the arrow keys are on."""
+        self.setProperty("current", current)
+        self.refresh_theme()
+
     def mousePressEvent(self, event):
         """Handle mouse press."""
         if event.button() == Qt.LeftButton:
@@ -86,7 +92,7 @@ class RecentFileMenuItem(QWidget):
                 background-color: transparent;
                 border-radius: 4px;
             }}
-            RecentFileMenuItem:hover {{
+            RecentFileMenuItem:hover, RecentFileMenuItem[current="true"] {{
                 background-color: {Theme.SURFACE_ALT};
             }}
         """)
@@ -115,6 +121,8 @@ class RecentFilesMenu(QMenu):
 
                 action = QWidgetAction(self)
                 action.setDefaultWidget(item)
+                action.triggered.connect(
+                    lambda _checked=False, item=item: self.file_selected.emit(item.file_path, item.file_type))
                 self.addAction(action)
 
             # Add separator before browse action
@@ -132,8 +140,15 @@ class RecentFilesMenu(QMenu):
         # Style the menu
         self.refresh_theme()
 
+        self.hovered.connect(self._mark_current)
+
         # Set minimum width
         self.setMinimumWidth(300)
+
+    def _mark_current(self, current):
+        for action in self.actions():
+            if isinstance(action, QWidgetAction):
+                action.defaultWidget().set_current(action is current)
 
     def refresh_theme(self):
         self.setStyleSheet(Theme.get_menu_style())

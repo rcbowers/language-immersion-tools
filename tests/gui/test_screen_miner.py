@@ -342,7 +342,7 @@ def test_invisible_scheme_says_it_is_waiting_when_there_is_no_line(app_parts):
     assert window.placeholder.text() == "Waiting for text to translate"
 
     window._set_hovered(True)
-    assert "Press Lasso" in window.placeholder.text()
+    assert "Press Capture" in window.placeholder.text()
 
 
 def test_switching_color_scheme_recreates_the_native_window_and_stays_on_top(qtbot):

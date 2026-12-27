@@ -11,6 +11,7 @@ from PySide6.QtCore import QTimer, Qt, QUrl
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QMessageBox
 
+from immersion_app.core import word_steps
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.recent_files import add_recent_file
 from immersion_app.core.user_data import save_user_data
@@ -158,6 +159,20 @@ class VideoController:
         self.window.subtitle_label.highlight_word_range(selected_indices[0], selected_indices[-1])
         self.mining_controller.request_translation(translation_text)
         self._resume_after_lookup = paused_here
+
+    def step_word(self, delta: int, *, extend: bool = False):
+        """Select the next word of the subtitle with the keyboard."""
+        if not self.current_subtitle:
+            return
+        words, video = self.current_subtitle.words, self.window.selection.video
+        same_subtitle = video.anchor is not None and video.anchor[0] == self.current_subtitle.index
+        current = word_steps.caret(video.selected_indices, video.anchor[1]) if same_subtitle else None
+        if current is None:
+            current = -1 if delta > 0 else len(words)
+        target = word_steps.step(current, delta, len(words), lambda index: bool(self.window._clean_word(words[index].word)))
+        if target is not None:
+            shift, none = Qt.KeyboardModifier.ShiftModifier, Qt.KeyboardModifier.NoModifier
+            self.on_subtitle_click(target, shift if extend else none)
 
     def set_language(self, language: str):
         self.video_service.set_language(language)

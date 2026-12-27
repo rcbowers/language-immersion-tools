@@ -9,15 +9,14 @@ from __future__ import annotations
 from html import escape
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -25,8 +24,11 @@ from PySide6.QtWidgets import (
 from immersion_app.core.auto_mining import render_context_neighbor_words, render_context_window
 from immersion_app.core.lookup_state import LookupState, LookupStatus
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.no_scroll_combo import NoScrollComboBox
+from immersion_app.gui.widgets.shortcut_tip import set_tip
+from immersion_app.gui.widgets.touch_gestures import enable_touch_scrolling
 
-SOURCE_FILE_FILTER = "Sources (*.pdf *.epub *.srt *.vtt *.ass *.ssa);;All files (*)"
+SOURCE_FILE_FILTER = "Books and subtitles (*.pdf *.epub *.srt *.vtt *.ass *.ssa);;All files (*)"
 
 
 class LookupPanel(QWidget):
@@ -51,18 +53,34 @@ class LookupPanel(QWidget):
         self._shown_word_key: tuple | None = None
         self._translation_edited = False
         self._sentence_edited = False
+        self._sentence_programmatic = False
         self._build_ui()
+        self.refresh_theme()
         self.state.changed.connect(self.refresh)
         self.refresh()
 
     # ---- construction -----------------------------------------------------
     def _build_ui(self):
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidgetResizable(True)
+        enable_touch_scrolling(self.scroll_area)
+        outer.addWidget(self.scroll_area)
+        page = QWidget()
+        self.scroll_area.setWidget(page)
+        sides = QHBoxLayout(page)
+        column = QWidget()
+        column.setMaximumWidth(Theme.LOOKUP_WIDTH)
+        sides.addStretch(1)
+        sides.addWidget(column, 100)
+        sides.addStretch(1)
+        layout = QVBoxLayout(column)
         layout.setContentsMargins(Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN)
         layout.setSpacing(Theme.DIALOG_SPACING)
 
         header = QHBoxLayout()
-        self.title_label = QLabel("Lookup")
+        self.title_label = QLabel("Look up a word")
         header.addWidget(self.title_label)
         header.addStretch(1)
         self.back_button = QPushButton("Back")
@@ -70,97 +88,150 @@ class LookupPanel(QWidget):
         header.addWidget(self.back_button)
         layout.addLayout(header)
 
-        self.hint_label = QLabel("Type unfamiliar words from your reading. Load a digital source for context if available.")
-        layout.addWidget(self.hint_label)
-
-        # Source row
-        source_row = QHBoxLayout()
-        self.source_edit = QLineEdit()
-        self.source_edit.setPlaceholderText("Source: path to a PDF, EPUB, SRT, or a web page URL")
-        self.source_edit.returnPressed.connect(self._submit_source)
-        source_row.addWidget(self.source_edit, stretch=1)
-        self.browse_button = QPushButton("Browse…")
-        self.browse_button.clicked.connect(self._browse)
-        source_row.addWidget(self.browse_button)
-        self.load_button = QPushButton("Load")
-        self.load_button.clicked.connect(self._submit_source)
-        source_row.addWidget(self.load_button)
-        self.clear_source_button = QPushButton("Clear source")
-        self.clear_source_button.clicked.connect(self._clear_source)
-        source_row.addWidget(self.clear_source_button)
-        layout.addLayout(source_row)
-
-        self.recent_combo = QComboBox()
-        self.recent_combo.activated.connect(self._on_recent_activated)
-        layout.addWidget(self.recent_combo)
-
-        self.source_status_label = QLabel("")
-        layout.addWidget(self.source_status_label)
-
-        # Word row
         self.word_edit = QLineEdit()
         self.word_edit.setPlaceholderText("Type a word and press Enter")
+        self.word_edit.setAccessibleName("Word to look up")
         self.word_edit.returnPressed.connect(self._submit_word)
         layout.addWidget(self.word_edit)
-
         self.status_label = QLabel("")
+        self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
-        self.suggestions_combo = QComboBox()
+        self.suggestions_combo = NoScrollComboBox()
+        self.suggestions_combo.setAccessibleName("Similar words")
         self.suggestions_combo.activated.connect(self._suggestion_selected)
         layout.addWidget(self.suggestions_combo)
-        self.duplicate_label = QLabel("")
-        layout.addWidget(self.duplicate_label)
 
-        # Translation (editable)
+        self._build_source(layout)
+        self._build_card(layout)
+        layout.addStretch(1)
+
+    def _build_source(self, layout):
+        """Where example sentences come from: one line, which opens to a file box."""
+        line = QHBoxLayout()
+        self.source_status_label = QLabel("")
+        self.source_status_label.setWordWrap(True)
+        line.addWidget(self.source_status_label, 1)
+        self.source_button = QPushButton("")
+        self.source_button.clicked.connect(self._toggle_source_box)
+        line.addWidget(self.source_button)
+        self.clear_source_button = QPushButton("Remove")
+        self.clear_source_button.setToolTip("Stop using this book or these subtitles")
+        self.clear_source_button.clicked.connect(self._clear_source)
+        line.addWidget(self.clear_source_button)
+        layout.addLayout(line)
+
+        self.source_box = QWidget()
+        box = QVBoxLayout(self.source_box)
+        box.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
+        self.source_edit = QLineEdit()
+        self.source_edit.setPlaceholderText("A PDF, EPUB or subtitle file, or the address of a web page")
+        self.source_edit.setAccessibleName("Book, subtitles or web page")
+        self.source_edit.returnPressed.connect(self._submit_source)
+        row.addWidget(self.source_edit, stretch=1)
+        self.browse_button = QPushButton("Browse…")
+        self.browse_button.clicked.connect(self._browse)
+        row.addWidget(self.browse_button)
+        self.load_button = QPushButton("Use")
+        self.load_button.clicked.connect(self._submit_source)
+        row.addWidget(self.load_button)
+        box.addLayout(row)
+        self.recent_combo = NoScrollComboBox()
+        self.recent_combo.setAccessibleName("Used before")
+        self.recent_combo.activated.connect(self._on_recent_activated)
+        box.addWidget(self.recent_combo)
+        self.source_box.hide()
+        layout.addWidget(self.source_box)
+
+    def _build_card(self, layout):
+        """The translation, then the example sentence once there is one."""
+        self.result_box = QWidget()
+        box = QVBoxLayout(self.result_box)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(Theme.DIALOG_SPACING)
         self.translation_caption = QLabel("Translation")
-        layout.addWidget(self.translation_caption)
+        box.addWidget(self.translation_caption)
         self.translation_edit = QLineEdit()
+        self.translation_edit.setAccessibleName("Translation")
         self.translation_edit.textEdited.connect(self._on_translation_edited)
-        layout.addWidget(self.translation_edit)
+        box.addWidget(self.translation_edit)
+        self.duplicate_label = QLabel("")
+        box.addWidget(self.duplicate_label)
+        self._build_context(box)
+        add_row = QHBoxLayout()
+        add_row.addStretch(1)
+        self.skip_button = QPushButton("Skip this word")
+        self.skip_button.clicked.connect(self.cancel_requested.emit)
+        add_row.addWidget(self.skip_button)
+        self.add_button = QPushButton("Add to Anki")
+        set_tip(self.add_button, "Add the card ({add-card})")
+        self.add_button.clicked.connect(self.request_add)
+        add_row.addWidget(self.add_button)
+        box.addLayout(add_row)
+        layout.addWidget(self.result_box)
 
-        # Context
-        self.context_caption = QLabel("Context")
-        layout.addWidget(self.context_caption)
+    def _build_context(self, layout):
+        self.context_box = QWidget()
+        box = QVBoxLayout(self.context_box)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(Theme.DIALOG_SPACING)
+        nav = QHBoxLayout()
+        self.context_caption = QLabel("Example sentence")
+        nav.addWidget(self.context_caption)
+        self.occurrence_label = QLabel("")
+        nav.addWidget(self.occurrence_label)
+        nav.addStretch(1)
+        self.prev_button = QPushButton("Previous")
+        set_tip(self.prev_button, "Previous example ({previous-match})")
+        self.prev_button.clicked.connect(lambda: self.step_requested.emit(-1))
+        self.next_button = QPushButton("Next")
+        set_tip(self.next_button, "Next example ({next-match})")
+        self.next_button.clicked.connect(lambda: self.step_requested.emit(1))
+        nav.addWidget(self.prev_button)
+        nav.addWidget(self.next_button)
+        box.addLayout(nav)
         self.context_label = QLabel("")
         self.context_label.setWordWrap(True)
         self.context_label.setTextFormat(Qt.TextFormat.RichText)
-        layout.addWidget(self.context_label)
+        box.addWidget(self.context_label)
 
-        nav = QHBoxLayout()
-        self.prev_button = QPushButton("◀ Prev")
-        self.prev_button.setToolTip("Previous match in the source (Alt+Left)")
-        self.prev_button.clicked.connect(lambda: self.step_requested.emit(-1))
-        self.next_button = QPushButton("Next ▶")
-        self.next_button.setToolTip("Next match in the source (Alt+Right)")
-        self.next_button.clicked.connect(lambda: self.step_requested.emit(1))
-        self.occurrence_label = QLabel("")
-        nav.addWidget(self.prev_button)
-        nav.addWidget(self.occurrence_label)
-        nav.addWidget(self.next_button)
-        nav.addStretch(1)
+        trim = QHBoxLayout()
         self.window_buttons: dict[str, QPushButton] = {}
-        for direction, text, tip in (
-            ("start_backward", "◂ start", "Include one more word at the start (Alt+,)"),
-            ("start_forward", "start ▸", "Drop a word from the start (Alt+.)"),
-            ("end_backward", "◂ end", "Drop a word from the end (Alt+Shift+,)"),
-            ("end_forward", "end ▸", "Include one more word at the end (Alt+Shift+.)"),
+        self.trim_captions = []
+        for caption, buttons in (
+            ("Start", (("start_backward", "+", "One more word at the start ({start-earlier})"),
+                       ("start_forward", "−", "One word less at the start ({start-later})"))),
+            ("End", (("end_forward", "+", "One more word at the end ({end-later})"),
+                     ("end_backward", "−", "One word less at the end ({end-earlier})"))),
         ):
-            button = QPushButton(text)
-            button.setToolTip(tip)
-            button.clicked.connect(lambda _checked=False, d=direction: self.window_adjust_requested.emit(d))
-            self.window_buttons[direction] = button
-            nav.addWidget(button)
-        layout.addLayout(nav)
+            label = QLabel(caption)
+            self.trim_captions.append(label)
+            trim.addWidget(label)
+            for direction, text, tip in buttons:
+                button = QPushButton(text)
+                set_tip(button, tip)
+                button.clicked.connect(lambda _checked=False, d=direction: self.window_adjust_requested.emit(d))
+                self.window_buttons[direction] = button
+                trim.addWidget(button)
+        trim.addStretch(1)
+        box.addLayout(trim)
+
+        self.sentence_caption = QLabel("Sentence on the card")
+        box.addWidget(self.sentence_caption)
+        self.sentence_edit = QPlainTextEdit()
+        self.sentence_edit.setAccessibleName("Sentence on the card")
+        self.sentence_edit.setTabChangesFocus(True)
+        self.sentence_edit.setFixedHeight(Theme.SCREEN_MINER_EDITOR_HEIGHT)
+        self.sentence_edit.textChanged.connect(self._on_sentence_text_changed)
+        box.addWidget(self.sentence_edit)
 
         reference_row = QHBoxLayout()
-        self.context_translate_button = QPushButton("Translate context")
-        self.context_translate_button.setToolTip("Translate the matched sentence for reference")
+        self.context_translate_button = QPushButton("Translate sentence")
         self.page_translate_button = QPushButton("Translate page")
-        self.page_translate_button.setToolTip("Translate the whole page for reference")
-        self.previous_sentence_button = QPushButton("Previous sentence")
-        self.previous_sentence_button.setToolTip("Show the sentence before this one")
-        self.next_sentence_button = QPushButton("Next sentence")
-        self.next_sentence_button.setToolTip("Show the sentence after this one")
+        self.previous_sentence_button = QPushButton("Sentence before")
+        self.previous_sentence_button.setToolTip("Read the sentence before this one, with its translation")
+        self.next_sentence_button = QPushButton("Sentence after")
+        self.next_sentence_button.setToolTip("Read the sentence after this one, with its translation")
         self.context_translate_button.clicked.connect(self.context_translation_requested.emit)
         self.page_translate_button.clicked.connect(self.page_translation_requested.emit)
         self.previous_sentence_button.clicked.connect(lambda: self.browse_context_requested.emit(-1))
@@ -168,54 +239,25 @@ class LookupPanel(QWidget):
         for button in (self.context_translate_button, self.page_translate_button,
                        self.previous_sentence_button, self.next_sentence_button):
             reference_row.addWidget(button)
-        layout.addLayout(reference_row)
+        reference_row.addStretch(1)
+        box.addLayout(reference_row)
         self.reference_edit = QPlainTextEdit()
         self.reference_edit.setReadOnly(True)
+        self.reference_edit.setTabChangesFocus(True)
+        self.reference_edit.setAccessibleName("Translation to read, not on the card")
         self.reference_edit.setMaximumHeight(Theme.LOOKUP_REFERENCE_HEIGHT)
-        self.reference_edit.setPlaceholderText("Context translation for reference")
-        layout.addWidget(self.reference_edit)
+        box.addWidget(self.reference_edit)
+        layout.addWidget(self.context_box)
 
-        self.sentence_caption = QLabel("Card sentence (override)")
-        layout.addWidget(self.sentence_caption)
-        self.sentence_edit = QPlainTextEdit()
-        self.sentence_edit.setFixedHeight(Theme.SCREEN_MINER_EDITOR_HEIGHT)
-        self.sentence_edit.textChanged.connect(self._on_sentence_text_changed)
-        layout.addWidget(self.sentence_edit)
-
-        add_row = QHBoxLayout()
-        add_row.addStretch(1)
-        self.skip_button = QPushButton("Skip / Cancel")
-        self.skip_button.clicked.connect(self.cancel_requested.emit)
-        add_row.addWidget(self.skip_button)
-        self.add_button = QPushButton("Add to Anki  (Ctrl+Enter)")
-        self.add_button.clicked.connect(self.request_add)
-        add_row.addWidget(self.add_button)
-        layout.addLayout(add_row)
-        layout.addStretch(1)
-
-        # Occurrence / window shortcuts (modifiers keep text-editing keys free).
-        for sequence, handler in (
-            ("Alt+Left", lambda: self.step_requested.emit(-1)),
-            ("Alt+Right", lambda: self.step_requested.emit(1)),
-            ("Alt+,", lambda: self.window_adjust_requested.emit("start_backward")),
-            ("Alt+.", lambda: self.window_adjust_requested.emit("start_forward")),
-            ("Alt+Shift+<", lambda: self.window_adjust_requested.emit("end_backward")),
-            ("Alt+Shift+>", lambda: self.window_adjust_requested.emit("end_forward")),
-        ):
-            shortcut = QShortcut(QKeySequence(sequence), self)
-            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-            shortcut.activated.connect(handler)
-
-        self._sentence_programmatic = False
-        self.refresh_theme()
 
     # ---- theme ------------------------------------------------------------
     def refresh_theme(self):
         self.setStyleSheet(f"QWidget {{ background-color: {Theme.BG}; }}")
+        self.scroll_area.setStyleSheet("QScrollArea { border: none; }" + Theme.get_scrollbar_style())
         self.title_label.setStyleSheet(Theme.get_label_style("heading"))
-        for label in (self.hint_label, self.source_status_label):
-            label.setStyleSheet(Theme.get_label_style("muted"))
-        for label in (self.translation_caption, self.context_caption, self.sentence_caption, self.occurrence_label):
+        self.source_status_label.setStyleSheet(Theme.get_label_style("muted"))
+        for label in (self.translation_caption, self.context_caption, self.sentence_caption, self.occurrence_label,
+                      *self.trim_captions):
             label.setStyleSheet(Theme.get_label_style("caption"))
         self.context_label.setStyleSheet(Theme.get_label_style("body"))
         for edit in (self.source_edit, self.word_edit, self.translation_edit):
@@ -230,10 +272,10 @@ class LookupPanel(QWidget):
         self.reference_edit.setStyleSheet(Theme.get_input_style())
         self.add_button.setStyleSheet(Theme.get_button_style("primary"))
         for button in (self.browse_button, self.load_button, self.back_button, self.prev_button, self.next_button,
-                       self.clear_source_button, self.skip_button, self.context_translate_button, self.page_translate_button,
+                       self.skip_button, self.context_translate_button, self.page_translate_button,
                        self.previous_sentence_button, self.next_sentence_button):
             button.setStyleSheet(Theme.get_button_style("secondary"))
-        for button in self.window_buttons.values():
+        for button in (self.source_button, self.clear_source_button, *self.window_buttons.values()):
             button.setStyleSheet(Theme.get_button_style("ghost"))
         self.refresh()
 
@@ -242,7 +284,7 @@ class LookupPanel(QWidget):
         self._recent_sources = list(sources)
         self.recent_combo.blockSignals(True)
         self.recent_combo.clear()
-        self.recent_combo.addItem("Recent sources…")
+        self.recent_combo.addItem("Used before…")
         for source in self._recent_sources:
             self.recent_combo.addItem(source)
         self.recent_combo.setVisible(bool(self._recent_sources))
@@ -264,6 +306,12 @@ class LookupPanel(QWidget):
         self.focus_word()
 
     # ---- user actions -----------------------------------------------------
+    def _toggle_source_box(self):
+        self.source_box.setVisible(self.source_box.isHidden())
+        if not self.source_box.isHidden():
+            self.source_edit.setFocus()
+            self.source_edit.selectAll()
+
     def _clear_source(self):
         self.source_edit.clear()
         self.clear_source_requested.emit()
@@ -275,7 +323,7 @@ class LookupPanel(QWidget):
         self.word_submitted.emit(self.word_edit.text())
 
     def _browse(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Choose source", self.source_edit.text(), SOURCE_FILE_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, "Choose a book or subtitles", self.source_edit.text(), SOURCE_FILE_FILTER)
         if path:
             self.source_edit.setText(path)
             self.source_submitted.emit(path)
@@ -310,11 +358,11 @@ class LookupPanel(QWidget):
         if source is not None:
             if self.source_edit.text().strip() != source.path:
                 self.source_edit.setText(source.path)
-            self.source_status_label.setText(f"Source: {source.label}  ({source.context_count} passages indexed)")
+            self.source_status_label.setText(f"Example sentences come from {source.label}.")
         elif state.status == LookupStatus.LOADING_SOURCE:
             self.source_status_label.setText(state.message)
         else:
-            self.source_status_label.setText("No source loaded. Words will be added without context.")
+            self.source_status_label.setText("Cards get no example sentence until you choose a book or subtitles.")
 
         self.suggestions_combo.blockSignals(True)
         self.suggestions_combo.clear()
@@ -325,7 +373,10 @@ class LookupPanel(QWidget):
         if self.reference_edit.toPlainText() != state.reference:
             self.reference_edit.setPlainText(state.reference)
         self.reference_edit.setVisible(bool(state.reference))
-        self.clear_source_button.setEnabled(source is not None)
+        self.clear_source_button.setVisible(source is not None)
+        self.source_button.setText("Change…" if source is not None else "Find example sentences in a book…")
+        self.result_box.setVisible(state.has_result)
+        self.context_box.setVisible(state.selected_candidate is not None)
         self.previous_sentence_button.setEnabled(source is not None and state.status != LookupStatus.LOADING_SOURCE)
         self.next_sentence_button.setEnabled(self.previous_sentence_button.isEnabled())
 
@@ -346,7 +397,7 @@ class LookupPanel(QWidget):
             context = render_context_window(candidate, bounds)
             self.context_label.setText(self._context_html(candidate.matched_text, before, context, after))
             self.occurrence_label.setText(
-                f"Occurrence {state.selected_index + 1} of {len(state.candidates)}  ·  {candidate.location}"
+                f"{state.selected_index + 1} of {len(state.candidates)}  ·  {candidate.location}"
             )
         else:
             self.context_label.setText("")
@@ -380,16 +431,19 @@ class LookupPanel(QWidget):
             self.status_label.setText(state.message)
             self.status_label.setStyleSheet(Theme.get_status_text_style("muted"))
         elif state.status == LookupStatus.READY and not state.candidates:
-            text = "No match in source — a card without context will be made." if state.source else "No source loaded — a card without context will be made."
-            self.status_label.setText(text)
+            # Without a book the line about example sentences already says it.
+            self.status_label.setText(
+                f"“{state.word}” isn't in {state.source.label}. The card gets no example sentence." if state.source else "")
             self.status_label.setStyleSheet(Theme.get_status_text_style("warning"))
         else:
             self.status_label.setText("")
+        self.status_label.setVisible(bool(self.status_label.text()))
         if state.status == LookupStatus.READY and state.duplicate:
             self.duplicate_label.setText(f"“{state.word}” is already in your deck. You can still add it.")
             self.duplicate_label.setStyleSheet(Theme.get_status_text_style("warning"))
         else:
             self.duplicate_label.setText("")
+        self.duplicate_label.setVisible(bool(self.duplicate_label.text()))
 
     @staticmethod
     def _context_html(matched: str, before: str, context: str, after: str) -> str:

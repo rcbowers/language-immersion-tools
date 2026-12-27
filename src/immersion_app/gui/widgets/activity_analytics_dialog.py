@@ -27,14 +27,14 @@ def _format_duration(seconds: int) -> str:
     hours, remainder = divmod(total_seconds, 3600)
     minutes, seconds = divmod(remainder, 60)
     if hours:
-        return f"{hours}h {minutes:02d}m"
+        return f"{hours} h {minutes} min"
     if minutes:
-        return f"{minutes}m {seconds:02d}s"
-    return f"{seconds}s"
+        return f"{minutes} min"
+    return f"{seconds} s"
 
 
 def _format_minutes(minutes: float) -> str:
-    return f"{minutes:.1f} min"
+    return f"{minutes:.0f} min"
 
 
 class SummaryCard(QFrame):
@@ -63,15 +63,8 @@ class SummaryCard(QFrame):
         self._subtitle.setVisible(bool(subtitle))
 
     def refresh_theme(self) -> None:
-        self.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: {Theme.SURFACE};
-                border: 1px solid {Theme.BORDER};
-                border-radius: 10px;
-            }}
-            """
-        )
+        self.setObjectName("SummaryCard")  # a bare QFrame rule would also box the labels
+        self.setStyleSheet(Theme.get_panel_style("SummaryCard"))
         self._title.setStyleSheet(
             f"color: {Theme.TEXT_MUTED}; font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK}; font-size: {Theme.FONT_SIZE_CAPTION};"
         )
@@ -107,14 +100,18 @@ class TrendChart(QWidget):
             return
 
         max_value = max(point.get("active_seconds", 0) for point in self._points) or 1
-        bar_width = max(10, int(self.width() / max(len(self._points) * 1.8, 1)))
-        gap = max(6, bar_width // 3)
-        x = 12
+        step = self.width() / len(self._points)
+        gap = int(step / 4)
+        bar_width = max(4, int(step) - gap)
+        x = gap // 2
         base_y = self.height() - 18
         for point in self._points:
             value = point.get("active_seconds", 0)
-            height = int((value / max_value) * (self.height() - 34))
+            height = max(2 if value else 0, int((value / max_value) * (self.height() - 34)))
             painter.fillRect(x, base_y - height, bar_width, height, QColor(Theme.ACCENT))
+            day = datetime.fromisoformat(point["date"]).strftime("%a") if point.get("date") else ""
+            painter.setPen(QColor(Theme.TEXT_MUTED))
+            painter.drawText(x - gap // 2, base_y, bar_width + gap, 18, Qt.AlignmentFlag.AlignCenter, day)
             x += bar_width + gap
 
         painter.end()
@@ -139,15 +136,8 @@ class AnalyticsSection(QFrame):
         self.refresh_theme()
 
     def refresh_theme(self) -> None:
-        self.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: {Theme.SURFACE};
-                border: 1px solid {Theme.BORDER};
-                border-radius: 12px;
-            }}
-            """
-        )
+        self.setObjectName("AnalyticsSection")
+        self.setStyleSheet(Theme.get_panel_style("AnalyticsSection"))
         self.title_label.setStyleSheet(
             f"color: {Theme.TEXT}; font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK}; font-size: {Theme.FONT_SIZE_SUBHEAD}; font-weight: {Theme.FONT_WEIGHT_SEMIBOLD};"
         )
@@ -158,7 +148,7 @@ class ActivityAnalyticsDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Activity Analytics")
+        self.setWindowTitle("Activity")
         self.resize(1040, 760)
 
         root_layout = QVBoxLayout(self)
@@ -178,7 +168,7 @@ class ActivityAnalyticsDialog(QDialog):
         self.content_layout.setContentsMargins(20, 20, 20, 20)
         self.content_layout.setSpacing(16)
 
-        self.header_label = QLabel("Study activity over time")
+        self.header_label = QLabel("Your activity")
         self.header_label.setWordWrap(True)
         self.content_layout.addWidget(self.header_label)
 
@@ -186,11 +176,11 @@ class ActivityAnalyticsDialog(QDialog):
         self.summary_grid.setHorizontalSpacing(12)
         self.summary_grid.setVerticalSpacing(12)
         self.content_layout.addLayout(self.summary_grid)
-        self.summary_cards = [SummaryCard("", "") for _ in range(6)]
+        self.summary_cards = [SummaryCard("", "") for _ in range(5)]
         for index, card in enumerate(self.summary_cards):
-            self.summary_grid.addWidget(card, index // 3, index % 3)
+            self.summary_grid.addWidget(card, 0, index)
 
-        self.trend_section = AnalyticsSection("Recent Trend")
+        self.trend_section = AnalyticsSection("Last 14 days")
         self.trend_chart = TrendChart()
         self.trend_caption = QLabel("")
         self.trend_section.body_layout.addWidget(self.trend_chart)
@@ -199,11 +189,11 @@ class ActivityAnalyticsDialog(QDialog):
 
         row = QHBoxLayout()
         row.setSpacing(16)
-        self.mode_split_section = AnalyticsSection("Mode Split")
+        self.mode_split_section = AnalyticsSection("Reading and video")
         self.mode_split_body = self.mode_split_section.body_layout
         self.mode_split_body.setSpacing(8)
 
-        self.top_sources_section = AnalyticsSection("Top Sources")
+        self.top_sources_section = AnalyticsSection("What you studied most")
         self.top_sources_body = self.top_sources_section.body_layout
         self.top_sources_body.setSpacing(8)
 
@@ -211,21 +201,22 @@ class ActivityAnalyticsDialog(QDialog):
         row.addWidget(self.top_sources_section, 1)
         self.content_layout.addLayout(row)
 
-        self.daily_section = AnalyticsSection("Daily Activity")
+        self.daily_section = AnalyticsSection("Day by day")
         self.daily_body = self.daily_section.body_layout
         self.daily_body.setSpacing(10)
         self.content_layout.addWidget(self.daily_section)
 
-        self.empty_label = QLabel("No study sessions yet. Open a PDF, EPUB or video and interact with it to start building analytics.")
+        self.empty_label = QLabel("Nothing here yet. Read a book or watch a video, and your study time shows up here.")
         self.empty_label.setWordWrap(True)
         self.content_layout.addWidget(self.empty_label)
+        self.content_layout.addStretch(1)
 
         self.refresh_theme()
 
     def refresh_theme(self) -> None:
         self.setStyleSheet(f"QDialog {{ background-color: {Theme.BG}; }}")
         self.scroll_area.setStyleSheet(
-            f"QScrollArea {{ border: none; background-color: {Theme.BG}; }}"
+            f"QScrollArea {{ border: none; background-color: {Theme.BG}; }}" + Theme.get_scrollbar_style()
         )
         self.content.setStyleSheet(f"QWidget {{ background-color: {Theme.BG}; }}")
         self.header_label.setStyleSheet(
@@ -244,26 +235,28 @@ class ActivityAnalyticsDialog(QDialog):
 
     def render_snapshot(self, snapshot: dict) -> None:
         summary = snapshot.get("summary", {})
-        self.summary_cards[0].set_content("Today active", _format_duration(summary.get("today_active_seconds", 0)), "Focused study time today")
-        self.summary_cards[1].set_content("Today open", _format_duration(summary.get("today_open_seconds", 0)), f"{summary.get('today_sources', 0)} sources touched today")
-        self.summary_cards[2].set_content("Streak", f"{summary.get('current_streak_days', 0)} days", f"Best: {summary.get('best_streak_days', 0)} days")
-        self.summary_cards[3].set_content("Reading progress", f"{summary.get('pdf_pages_advanced', 0)} pages", "Cumulative pages advanced")
-        self.summary_cards[4].set_content("Video progress", _format_minutes(summary.get("video_minutes_advanced", 0.0)), "Cumulative playback advanced")
-        self.summary_cards[5].set_content("Mining support", f"{summary.get('cards_added_today', 0)} cards today", f"{summary.get('vocabulary_total', 0)} vocab seen")
+        minutes = _format_duration
+        self.summary_cards[0].set_content("Studied today", minutes(summary.get("today_active_seconds", 0)),
+                                          f"Files open for {minutes(summary.get('today_open_seconds', 0))}")
+        self.summary_cards[1].set_content("Cards added today", str(summary.get("cards_added_today", 0)),
+                                          f"{summary.get('vocabulary_total', 0)} words in your deck")
+        self.summary_cards[2].set_content("Days in a row", str(summary.get("current_streak_days", 0)),
+                                          f"Longest: {summary.get('best_streak_days', 0)}")
+        self.summary_cards[3].set_content("Pages read", str(summary.get("pdf_pages_advanced", 0)), "In all")
+        self.summary_cards[4].set_content("Video watched", _format_minutes(summary.get("video_minutes_advanced", 0.0)), "In all")
 
         trend = snapshot.get("trend", [])
         self.trend_chart.set_points(trend)
         self.trend_caption.setText(
-            f"7d active: {_format_duration(snapshot.get('efficiency', {}).get('seven_day_active_seconds', 0))}   "
-            f"30d active: {_format_duration(snapshot.get('efficiency', {}).get('thirty_day_active_seconds', 0))}   "
-            f"active/open: {snapshot.get('efficiency', {}).get('active_vs_open_ratio', 0.0):.1f}%"
+            f"Studied {_format_duration(snapshot.get('efficiency', {}).get('seven_day_active_seconds', 0))} in the last 7 days, "
+            f"{_format_duration(snapshot.get('efficiency', {}).get('thirty_day_active_seconds', 0))} in the last 30 days"
         )
 
         self._replace_rows(self.mode_split_body, [
             self._build_metric_row(
                 item.get("label", ""),
                 _format_duration(item.get("active_seconds", 0)),
-                f"{item.get('percentage', 0.0):.1f}% of active time",
+                f"{item.get('percentage', 0.0):.0f}% of your study time",
             )
             for item in snapshot.get("mode_split", [])
             if item.get("active_seconds", 0) > 0
@@ -280,6 +273,8 @@ class ActivityAnalyticsDialog(QDialog):
 
         has_activity = bool(snapshot.get("daily_activity"))
         self.empty_label.setVisible(not has_activity)
+        for card in self.summary_cards:
+            card.setVisible(has_activity)
         self.daily_section.setVisible(has_activity)
         self.trend_section.setVisible(has_activity)
         self.mode_split_section.setVisible(has_activity)
@@ -290,6 +285,7 @@ class ActivityAnalyticsDialog(QDialog):
             item = layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.hide()
                 widget.deleteLater()
         if not rows:
             placeholder = QLabel("No data yet")
@@ -333,9 +329,8 @@ class ActivityAnalyticsDialog(QDialog):
 
     def _build_day_card(self, day: dict) -> QWidget:
         card = QFrame()
-        card.setStyleSheet(
-            f"QFrame {{ background-color: {Theme.SURFACE_ALT}; border: 1px solid {Theme.BORDER}; border-radius: 10px; }}"
-        )
+        card.setObjectName("DayCard")
+        card.setStyleSheet(Theme.get_panel_style("DayCard"))
         layout = QVBoxLayout(card)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(8)
@@ -346,10 +341,11 @@ class ActivityAnalyticsDialog(QDialog):
             f"color: {Theme.TEXT}; font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK}; font-size: {Theme.FONT_SIZE_SUBHEAD}; font-weight: {Theme.FONT_WEIGHT_SEMIBOLD};"
         )
         totals = QLabel(
-            f"Active {_format_duration(day.get('active_seconds', 0))}   "
-            f"Open {_format_duration(day.get('open_seconds', 0))}   "
-            f"Docs {int(day.get('pages_advanced', 0))} pages   "
-            f"Video {_format_minutes(day.get('minutes_advanced', 0.0))}"
+            " · ".join(part for part in (
+                f"Studied {_format_duration(day.get('active_seconds', 0))}",
+                f"{int(day.get('pages_advanced', 0))} pages" if day.get("pages_advanced") else "",
+                f"{_format_minutes(day.get('minutes_advanced', 0.0))} of video" if day.get("minutes_advanced") else "",
+            ) if part)
         )
         totals.setStyleSheet(
             f"color: {Theme.TEXT_SOFT}; font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK}; font-size: {Theme.FONT_SIZE_CAPTION};"
@@ -370,8 +366,8 @@ class ActivityAnalyticsDialog(QDialog):
     @staticmethod
     def _source_subtitle(source: dict) -> str:
         if source.get("file_type") in ("pdf", "epub"):
-            detail = f"{int(source.get('pages_advanced', 0))} pages advanced"
+            detail = f"{int(source.get('pages_advanced', 0))} pages"
         else:
-            detail = f"{_format_minutes(source.get('minutes_advanced', 0.0))} advanced"
-        suffix = "partial history" if source.get("consumption_is_partial") else "exact history"
-        return f"Open {_format_duration(source.get('open_seconds', 0))}   {detail}   {suffix}"
+            detail = f"{_format_minutes(source.get('minutes_advanced', 0.0))} of video"
+        # Files studied before the app counted pages and minutes have only part of them.
+        return detail + (" (counted since a later version)" if source.get("consumption_is_partial") else "")

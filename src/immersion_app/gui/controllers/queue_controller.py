@@ -94,14 +94,14 @@ class QueueController(QObject):
         if failed:
             sent = f"{_cards(len(successful))} added to Anki. " if successful else ""
             hint = "The reason is shown with each card." if self.dialog is not None and self.dialog.isVisible() else (
-                "Open the queue to see why.")
+                "Open the waiting cards to see why.")
             self._report(f"{sent}{_cards(len(failed))} could not be added. {hint}", "warning")
         elif successful:
-            self._report(f"{_cards(len(successful))} added to Anki from the queue.", "info")
+            self._report(f"{_cards(len(successful))} added to Anki.", "info")
 
     def _on_failed(self, message: str) -> None:
         self._finish_sending()
-        self._report(f"The queue could not be sent: {message}", "error")
+        self._report(f"The waiting cards could not be sent: {message}", "error")
 
     def _finish_sending(self) -> None:
         self.refresh()
@@ -138,7 +138,7 @@ class QueueController(QObject):
 
     def _change(self, changes: list[tuple[dict, dict | None]]) -> None:
         if self.anki_service.processing_queue:  # started by itself while the dialog was open
-            self._report("The queue is being sent to Anki. Try again in a moment.", "warning")
+            self._report("The waiting cards are being sent to Anki. Try again in a moment.", "warning")
             return
         try:
             done = [
@@ -147,7 +147,7 @@ class QueueController(QObject):
             ]
         except Exception as exc:
             logger.error("Changing the queue failed: %s", exc)
-            self._report(f"The queue could not be changed: {exc}", "error")
+            self._report(f"The waiting cards could not be changed: {exc}", "error")
         else:
             missing = done.count(False)
             self._report(f"{_cards(missing)} had already been sent or changed." if missing else "", "warning")

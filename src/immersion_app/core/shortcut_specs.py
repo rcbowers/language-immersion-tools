@@ -5,10 +5,11 @@ No Qt here, so the settings CLI can use it.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
-ANYWHERE, READING, VIDEO = "global", "pdf", "video"
-CONTEXT_LABELS = {ANYWHERE: "Everywhere", READING: "Reading", VIDEO: "Video"}
+ANYWHERE, READING, VIDEO, LOOKUP = "global", "pdf", "video", "lookup"
+CONTEXT_LABELS = {ANYWHERE: "Everywhere", READING: "Reading", VIDEO: "Video", LOOKUP: "Lookup"}
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ SHORTCUTS = (
     ShortcutSpec("mode-screen", ANYWHERE, "Switch to Screen Miner", "Ctrl+3", fixed=True),
     ShortcutSpec("mode-lookup", ANYWHERE, "Switch to Lookup", "Ctrl+4", fixed=True),
     ShortcutSpec("close", ANYWHERE, "Close the translation, or leave fullscreen", "Esc", fixed=True),
+    ShortcutSpec("help", ANYWHERE, "Help: shortcuts and gestures", "F1"),
     ShortcutSpec("add-card", ANYWHERE, "Add the card", "Ctrl+Return"),
     ShortcutSpec("queue-card", ANYWHERE, "Keep the card for later", "Ctrl+Shift+Return"),
     ShortcutSpec("edit-card", ANYWHERE, "Edit the card first", "Ctrl+E"),
@@ -35,6 +37,12 @@ SHORTCUTS = (
     ShortcutSpec("fullscreen", ANYWHERE, "Fullscreen", "F11"),
     ShortcutSpec("fullscreen-2", ANYWHERE, "Fullscreen (second key)", "F"),
     ShortcutSpec("quick-add", READING, "Add the card (second key)", "Ctrl+Space"),
+    ShortcutSpec("next-word", READING, "Select the next word", "Alt+Right"),
+    ShortcutSpec("previous-word", READING, "Select the previous word", "Alt+Left"),
+    ShortcutSpec("word-below", READING, "Select the word below", "Alt+Down"),
+    ShortcutSpec("word-above", READING, "Select the word above", "Alt+Up"),
+    ShortcutSpec("extend-right", READING, "Extend the selection to the next word", "Alt+Shift+Right"),
+    ShortcutSpec("extend-left", READING, "Extend the selection to the previous word", "Alt+Shift+Left"),
     ShortcutSpec("previous-page", READING, "Previous page", "Left"),
     ShortcutSpec("next-page", READING, "Next page", "Right"),
     ShortcutSpec("contents", READING, "Contents and bookmarks", "Ctrl+B"),
@@ -44,6 +52,10 @@ SHORTCUTS = (
     ShortcutSpec("zoom-in", READING, "Zoom in", "Ctrl+="),
     ShortcutSpec("zoom-out", READING, "Zoom out", "Ctrl+-"),
     ShortcutSpec("fit-width", READING, "Fit to width", "Ctrl+0"),
+    ShortcutSpec("video-next-word", VIDEO, "Select the next word", "Alt+Right"),
+    ShortcutSpec("video-previous-word", VIDEO, "Select the previous word", "Alt+Left"),
+    ShortcutSpec("video-extend-right", VIDEO, "Extend the selection to the next word", "Alt+Shift+Right"),
+    ShortcutSpec("video-extend-left", VIDEO, "Extend the selection to the previous word", "Alt+Shift+Left"),
     ShortcutSpec("play-pause", VIDEO, "Play or pause", "Space"),
     ShortcutSpec("back", VIDEO, "Back 5 seconds", "Left"),
     ShortcutSpec("forward", VIDEO, "Forward 5 seconds", "Right"),
@@ -54,6 +66,12 @@ SHORTCUTS = (
     ShortcutSpec("subtitles-later", VIDEO, "Subtitles half a second later", "Ctrl+Right"),
     ShortcutSpec("larger", VIDEO, "Larger subtitles", "Ctrl+="),
     ShortcutSpec("smaller", VIDEO, "Smaller subtitles", "Ctrl+-"),
+    ShortcutSpec("previous-match", LOOKUP, "Previous example", "Alt+Left"),
+    ShortcutSpec("next-match", LOOKUP, "Next example", "Alt+Right"),
+    ShortcutSpec("start-earlier", LOOKUP, "Start the sentence one word earlier", "Alt+,"),
+    ShortcutSpec("start-later", LOOKUP, "Start the sentence one word later", "Alt+."),
+    ShortcutSpec("end-earlier", LOOKUP, "End the sentence one word earlier", "Alt+Shift+<"),
+    ShortcutSpec("end-later", LOOKUP, "End the sentence one word later", "Alt+Shift+>"),
 )
 _BY_ID = {spec.id: spec for spec in SHORTCUTS}
 
@@ -95,3 +113,30 @@ def parse_overrides(text: str) -> dict[str, str]:
         one, other = problems[0]
         raise ValueError(f"'{one.id}' and '{other.id}' would use the same keys")
     return overrides
+
+
+_current: dict[str, str] = {}
+
+
+def set_current(overrides: dict[str, str]) -> None:
+    """The user's changed keys, for everything that shows keys."""
+    global _current
+    _current = dict(overrides)
+
+
+def current_keys() -> dict[str, str]:
+    return all_keys(_current)
+
+
+def readable(keys: str) -> str:
+    """As printed on a keyboard: ``"Shift+Left"`` is ``"Shift+←"``."""
+    names = {"Return": "Enter", "Left": "←", "Right": "→", "Up": "↑", "Down": "↓"}
+    head, separator, last = keys.rpartition("+")
+    return head + separator + names.get(last, last)
+
+
+def fill_keys(text: str) -> str:
+    """Replace ``{shortcut-id}`` by its current keys, and leave out what a switched-off shortcut had there."""
+    keys = current_keys()
+    filled = re.sub(r"\{([a-z0-9-]+)\}", lambda match: readable(keys[match[1]]), text)
+    return "\n".join(line for line in filled.replace(" ()", "").splitlines() if not line.endswith(": "))
