@@ -303,6 +303,9 @@ class SettingsDialog(QDialog):
         version_label = QLabel(__version__)
         self._style(version_label, lambda: Theme.get_label_style("caption"))
         form.addRow("Version", version_label)
+        self.updates_checkbox = QCheckBox("Look for a new version when the app starts")
+        self.updates_checkbox.setToolTip("Asks GitHub for the latest version number. Only in the installed app")
+        form.addRow(self.updates_checkbox)
 
     def _build_reading_page(self, form: QFormLayout) -> None:
         self.prefetch_checkbox = QCheckBox("Translate the new words of a page ahead of time")
@@ -377,6 +380,7 @@ class SettingsDialog(QDialog):
         self._select_data(self.mode_combo, values.get("translation_mode", "auto"))
         self.deepl_edit.setText(values.get("deepl_key", ""))
         self.prefetch_checkbox.setChecked(bool(values.get("prefetch_enabled", True)))
+        self.updates_checkbox.setChecked(bool(values.get("check_updates", True)))
         self.auto_send_checkbox.setChecked(bool(values.get("auto_send_queue", True)))
         self.pause_checkbox.setChecked(bool(values.get("pause_on_click", True)))
         self._select_data(self.theme_combo, values.get("theme_mode"))
@@ -464,6 +468,7 @@ class SettingsDialog(QDialog):
             "translation_mode": self.mode_combo.currentData(),
             "deepl_key": self.deepl_edit.text().strip(),
             "prefetch_enabled": self.prefetch_checkbox.isChecked(),
+            "check_updates": self.updates_checkbox.isChecked(),
             "auto_send_queue": self.auto_send_checkbox.isChecked(),
             "pause_on_click": self.pause_checkbox.isChecked(),
             "theme_mode": self.theme_combo.currentData(),

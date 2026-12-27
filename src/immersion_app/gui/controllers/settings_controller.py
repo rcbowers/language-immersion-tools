@@ -93,9 +93,9 @@ class SettingsController(QObject):
             return False
         disk = read_settings()
         prefs = self.user_data.get("preferences", {})
-        names = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode", "shortcuts",
+        names = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "check_updates", "pause_on_click", "theme_mode", "shortcuts",
                  *ReadingLayout().to_preferences())
-        defaults = {"translation_mode": "auto", "pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "theme_mode": "light", "shortcuts": {}, **ReadingLayout().to_preferences()}
+        defaults = {"translation_mode": "auto", "pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "check_updates": True, "theme_mode": "light", "shortcuts": {}, **ReadingLayout().to_preferences()}
         same_prefs = all(disk["preferences"][name] == prefs.get(name, defaults.get(name)) for name in names)
         same_anki = (disk["anki"] == get_anki_settings().to_dict()
                      and disk["anki_by_language"] == self.user_data.get("anki_by_language", {}))
@@ -146,6 +146,7 @@ class SettingsController(QObject):
             "deepl_key": read_deepl_key(),
             "prefetch_enabled": prefs.get("prefetch_enabled", True),
             "auto_send_queue": prefs.get("auto_send_queue", True),
+            "check_updates": prefs.get("check_updates", True),
             "pause_on_click": prefs.get("pause_on_click", True),
             "theme_mode": prefs.get("theme_mode", "light"),
             "shortcuts": prefs.get("shortcuts", {}),
@@ -227,6 +228,7 @@ class SettingsController(QObject):
             self.window.translation_setup_controller.set_deepl_key(values["deepl_key"])
         if bool(values.get("prefetch_enabled", True)) != bool(prefs.get("prefetch_enabled", True)):
             self.window._on_prefetch_toggled(bool(values.get("prefetch_enabled", True)))
+        prefs["check_updates"] = bool(values.get("check_updates", prefs.get("check_updates", True)))
         prefs["auto_send_queue"] = bool(values.get("auto_send_queue", prefs.get("auto_send_queue", True)))
         prefs["pause_on_click"] = bool(values.get("pause_on_click", prefs.get("pause_on_click", True)))
         self.anki_service.auto_send_queue = prefs["auto_send_queue"]

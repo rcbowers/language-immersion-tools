@@ -79,6 +79,7 @@ from immersion_app.gui.controllers.language_controller import LanguageController
 from immersion_app.gui.controllers.reading_controller import ReadingController
 from immersion_app.gui.controllers.settings_controller import SettingsController
 from immersion_app.gui.controllers.help_controller import HelpController
+from immersion_app.gui.controllers.support_controller import SupportController
 from immersion_app.gui.controllers.shortcut_controller import ShortcutController
 from immersion_app.gui.widgets.keyboard_focus import KeyboardFocus
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
@@ -324,6 +325,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self._startup_overlay = None
         if recovery := take_recovery():
             self.backup_controller.tell_about_recovery(recovery)
+        self.support_controller.check_for_update()
 
     @property
     def doc(self):
@@ -361,6 +363,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.command_bar.close_requested.connect(self._close_current_file)
         self.command_bar.analytics_requested.connect(self._show_activity_analytics)
         self.help_controller = HelpController(self)
+        self.support_controller = SupportController(self, self.command_bar.tools_button)
         self.keyboard_focus = KeyboardFocus(self)
         self.command_bar.help_requested.connect(self.help_controller.show)
         self.command_bar.settings_requested.connect(lambda: self._open_settings())

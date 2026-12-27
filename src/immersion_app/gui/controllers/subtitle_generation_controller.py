@@ -36,7 +36,7 @@ class SubtitleGenerationController(QObject):
     def explain_missing() -> str:
         """Why the menu entry is off; empty if subtitles can be generated."""
         missing = missing_requirement()
-        return f"Generate subtitles: needs {missing} (see the README)" if missing else ""
+        return f"Generate subtitles: needs {missing} (see 'Install from source' on the project page)" if missing else ""
 
     def open(self) -> None:
         """Ask for the options, or show the progress of what is already running."""

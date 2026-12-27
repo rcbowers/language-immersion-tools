@@ -1,6 +1,6 @@
 # Study-time tracking
 
-How Language Immersion Tools decides what counts as study time. The user-facing summary is in the README. This page is for contributors.
+How Language Immersion Tools decides what counts as study time. The user-facing summary is in the [guide](guide.md). This page is for contributors.
 
 ## Pieces
 

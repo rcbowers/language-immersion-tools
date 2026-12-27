@@ -81,6 +81,7 @@ def test_bad_values_are_normalised(state):
         "theme_mode": "dark",
         "prefetch_enabled": False,
         "auto_send_queue": True,
+        "check_updates": True,
         "video_volume": 100,
         "pause_on_click": True,
         "shortcuts": {},

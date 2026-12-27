@@ -88,6 +88,7 @@ SETTING_SPECS: dict[str, tuple[str, str, object, str]] = {
     "translation": ("preferences", "translation_mode", _choice(*TRANSLATION_MODES),
                     "How to translate: auto (offline first), offline or online only"),
     "prefetch": ("preferences", "prefetch_enabled", _bool, "Pre-translate pages in the background (on/off)"),
+    "check-updates": ("preferences", "check_updates", _bool, "Look for a new version when the app starts (on/off)"),
     "auto-send": ("preferences", "auto_send_queue", _bool, "Send waiting cards when Anki opens (on/off)"),
     "pause-on-click": ("preferences", "pause_on_click", _bool, "Pause the video while a translation is open (on/off)"),
     "text-size": ("preferences", "reading_text_size", _text_size, "Text size of EPUB books in percent"),
@@ -130,7 +131,7 @@ def read_settings(path: Path | None = None) -> dict:
     raw = _read_raw(path)
     defaults = default_user_data()
     prefs = {**defaults["preferences"], **(raw.get("preferences") if isinstance(raw.get("preferences"), dict) else {})}
-    keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode", "shortcuts",
+    keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "check_updates", "pause_on_click", "theme_mode", "shortcuts",
             *ReadingLayout().to_preferences())
     prefs.update(ReadingLayout.from_preferences(prefs).to_preferences())
     prefs["shortcuts"] = clean_overrides(prefs["shortcuts"])

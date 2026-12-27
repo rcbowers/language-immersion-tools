@@ -252,6 +252,12 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Settings pages are built by `SettingsDialog._add_page`; put technical options in `_add_advanced`.
 - Don't create a `QThreadPool` per object: a garbage-collected pool can deadlock with its own threads. Use a module-level one.
 
+### Releases, reports and privacy
+
+- `self_test.py` checks a packaged app (`--self-test REPORT`); the release workflow runs it on the installed app. When you add a dependency, data file or model that PyInstaller could miss, add a check.
+- `core/problem_report.py` must never copy a log message: messages can hold reading text and file names.
+- If the app sends or stores something new, update `docs/privacy.md`. User documentation is in `docs/guide.md`; keep the README short.
+
 ### Settings CLI
 
 - `immersion_settings.py` (root) is the CLI twin of the Settings dialog; `core/settings_store.py` (no GUI) holds the key specs, validation and an atomic read-modify-write of only `anki` and `preferences` in the shared user-data file (plus the language swap). When you add a setting to the dialog, add it to `SETTING_SPECS` too.

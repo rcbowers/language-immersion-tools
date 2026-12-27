@@ -1,0 +1,115 @@
+# Guide
+
+[Everyday use](#everyday-use) · [Anki](#anki) · [Screen Miner](#screen-miner) · [Translation](#translation) · [Data storage](#data-storage) · [Lookup](#lookup) · [Space out sentences](#space-out-sentences) · [Troubleshooting](#troubleshooting)
+
+## Everyday use
+
+The app opens to the start page: **Continue** with the last file, or choose **Reading**, **Video**, **Screen Miner** or **Lookup**. You can also drop a book, video or subtitle file on the window. Recent files and the library resume saved positions.
+
+| Action | How |
+| --- | --- |
+| Translate a word | Click it (PDF or subtitle) |
+| Translate a phrase | Click the first word, Shift+click the last |
+| Quick lookup (PDF) | Hold Ctrl and hover |
+| Add the selection to Anki | Ctrl+Space (or Ctrl+Enter, or the **+** in the popover) |
+| Edit the card before adding it | Ctrl+E, or *Edit* in the popover |
+| Queue it for later | Ctrl+Shift+Enter |
+| Open a PDF or video | Ctrl+O |
+| Switch mode: Reading / Video / Screen Miner / Lookup | Ctrl+1 / 2 / 3 / 4, or the **Mode** menu |
+| Load subtitles for the video | Ctrl+L |
+| Find in the document (PDF/EPUB) | Ctrl+F, then Enter / Shift+Enter for next / previous |
+| Contents and bookmarks (PDF/EPUB) | Ctrl+B; Ctrl+D bookmarks the page |
+| Mark the page complete | Ctrl+M |
+| Text size, font and spacing (EPUB) | *Aa* below the page |
+| Previous / next page (PDF) | ← / → |
+| Play / pause, seek 5 s (video) | Space, ← / → |
+| Previous / next subtitle, replay it (video) | Shift+← / Shift+→, R |
+| Shift subtitles ±0.5 s | Ctrl+← / Ctrl+→ |
+| Zoom in / out / fit width (PDF) | Ctrl+= / Ctrl+- / Ctrl+0 |
+| Subtitle size (video) | Ctrl+= / Ctrl+- |
+| Fullscreen | F11 or F |
+| Close the translation popover, then the find bar, then leave fullscreen | Esc |
+| Settings | Ctrl+, |
+| Select words without a mouse (Reading, Video) | Alt+← / Alt+→, with Shift for a phrase; Alt+↑ / Alt+↓ for another line |
+| All shortcuts and gestures of the current mode | F1, or *?* at the top right |
+
+If Anki isn't ready when you add a card, the card waits in a queue and is sent by itself once Anki is open (turn this off in *Settings → Anki*). Cards you queue on purpose with Ctrl+Shift+Enter wait until you send them. *View queue* shows the waiting cards and why each one wasn't sent; edit, delete or send them there.
+
+Added a card by mistake? *Undo* in the message that appears removes it again.
+
+The dot in the status bar fills in (●) when study time is being counted. It counts while Language Immersion Tools is the active window and you've touched the mouse or keyboard in the last 2 minutes, or while a video is playing. Otherwise it pauses.
+
+![Dark mode](screenshots/reader_dark.png)
+
+## Anki
+
+The checklist on the start page shows what is missing, with a button that fixes it: start Anki, get the add-on, or create the deck. To choose your own deck, open Anki and go to **Settings** (Ctrl+,) → *Anki*. Each language you learn has its own deck and card settings; switch language at the top of the window. Pick the deck you want cards to go to, the note type, and which fields should hold the sentence and the translation. By default it uses a deck called `Language Immersion Tools` with the built-in `Basic` note type (`Front` / `Back`). If the deck doesn't exist yet, *Create deck* will make it.
+
+![Settings](screenshots/settings.png)
+
+## Screen Miner
+
+Choose **Screen Miner** on the start page to open the floating Screen Miner. Capture a subtitle, read the translated line, click a word, and make a card. It works on Windows, and on Linux with an X11 session. Wayland and macOS don't let the app capture the screen this way; there you can still copy or type the text.
+
+The Windows installer includes everything. From source, install the text recognition first:
+
+```bash
+pip install -r requirements-screen.txt
+sudo apt install tesseract-ocr tesseract-ocr-spa   # Linux, optional: a second reader for when the first finds nothing
+```
+
+Text is read on your computer by RapidOCR (PaddleOCR models), which handles pixel game fonts such as Pokémon's. From source it downloads its models (about 40 MB) on first use.
+
+| Key | Action |
+|---|---|
+| Ctrl+Shift+Space (works from the video player) | Capture: the screen freezes, drag over the subtitle |
+| Ctrl+Alt+V (works from any window) | Use copied text without switching to Screen Miner |
+| Ctrl+V (or *Paste*) | Use copied text instead of a capture |
+| H (or ⇥) | Hide to a tab on the screen edge; click the tab to come back |
+| T (or *Type*), then Enter | Type any text to translate (Shift+Enter: new line, Esc: cancel) |
+| Delete (or *Clear*) | Clear the line |
+| Esc | Clear the word selection, or the line if no word is selected |
+| Click or Left/Right | Select a word; its translation appears above it |
+| Shift+click or Shift+Left/Right | Extend to a phrase |
+| Ctrl+Enter | Add the card (no word selected: the whole line) |
+| E, then Enter | Fix a misread line and retranslate |
+| Ctrl+1 / Ctrl+2 / Ctrl+4 (or *Mode*) | Switch to Reading / Video / Lookup |
+| Ctrl+, / F1 / Ctrl+Q | Settings / shortcuts / return to the start page |
+
+Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the capture key is set in *Settings → Screen Miner*. Players with DRM protection may capture as a black image.
+
+## Translation
+
+*Settings → Translation* chooses how all four modes translate:
+
+- **Automatic** (default): offline when the language pack is there, otherwise online.
+- **Offline only**: nothing you read leaves your computer.
+- **Online only**.
+
+**Offline packs** (about 80 MB per language pair) are downloaded with one click in Settings, or from the note that appears the first time Google Translate is used. There are packs from every supported language into English, and for most pairs between Spanish, French, Italian and English. Other pairs are translated online, or with `requirements-offline.txt`, which downloads the original model and converts it on your computer.
+
+**Online** translation uses Google Translate through the unofficial [googletrans](https://pypi.org/project/googletrans/). The words and sentences you translate are sent to Google, and so are the new words of a page you open, so they are ready when you click them; words you already know are left out. You can turn this pre-translation off. With your own [DeepL API key](https://www.deepl.com/pro-api) DeepL is used instead, and only for what you click. The key is stored in `state/deepl_key.txt` in the data folder and isn't part of a backup.
+
+## Data storage
+
+Settings, the card queue, study history and logs are all stored in a per-user folder. *Settings → Data → Export backup* saves all of it except the logs to one file. The folder is:
+
+- Windows: `%APPDATA%\Language Immersion Tools`
+- macOS: `~/Library/Application Support/LanguageImmersionTools`
+- Linux: `~/.local/share/LanguageImmersionTools`
+
+*Settings → Data* will open it for you. If you want it somewhere else (like a synced folder or a thumb drive), set the `IMMERSION_DATA_DIR` environment variable.
+
+## Lookup
+
+Choose **Lookup** on the start page and type an unfamiliar word from a paper book or another application. *Find example sentences in a book…* takes a digital copy (PDF, EPUB, SRT or web page URL) and puts the word's own sentence on the card. The app shows nearby spelling suggestions and starts at the match nearest your most recent reading position. The buttons that then appear let you go through the matches, adjust the card sentence, or translate a sentence or page for reference. You can edit the word translation and sentence before adding the card with Ctrl+Enter.
+
+## Space out sentences
+
+**Tools → Space out sentences** turns a dense PDF or EPUB into an easier-to-read EPUB copy: one sentence at a time with space around it, and long sentences broken at natural pauses. Scanned PDFs without selectable text and copy-protected books can't be converted, and tables or complicated page layouts may come out rough.
+
+## Troubleshooting
+
+- **Cards don't reach Anki.** The Anki badge, and the checklist on the start page, say what is missing (Anki closed, add-on missing, deck missing). Click it to fix that.
+- **Translations fail or say that Google Translate is refusing requests (HTTP 429).** The app uses Google Translate unofficially, and Google sometimes blocks it for a while. Download the offline pack in *Settings → Translation*, add a DeepL key, or wait.
+- **A video won't play.** Language Immersion Tools uses Qt's FFmpeg backend, and some AV1 and HEVC files won't play with it. Convert them to H.264 first (`scripts/convert_to_h264.ps1` does this on Windows).

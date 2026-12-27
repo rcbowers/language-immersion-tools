@@ -1,0 +1,28 @@
+# Privacy
+
+Language Immersion Tools has no account, no ads and no tracking. The developer receives nothing from the app.
+
+## What leaves your computer
+
+| When | What is sent | To |
+| --- | --- | --- |
+| You translate and no offline pack is used | The word, phrase or sentence | Google Translate, or DeepL if you entered your own key |
+| *Translate the new words of a page ahead of time* is on, and no offline pack is used | The words of the page you are on | Google Translate |
+| You download a language pack | Which pack | Hugging Face |
+| You use a web page as a source in Lookup | A normal page request | That website |
+| The installed app starts | A question for the latest version number, nothing about you | GitHub |
+| You generate subtitles for the first time (source install) | Which speech model | OpenAI's download server |
+
+As with any connection, these services see your internet address. Google's and DeepL's own privacy terms apply to what they receive.
+
+**To send no text at all**, choose *Offline only* in *Settings → Translation* and download the pack for your languages. The version check can be turned off in *Settings → General*.
+
+Reading text from the screen and generating subtitles both happen on your computer. Cards go to Anki on your computer; if you use AnkiWeb, Anki syncs them there.
+
+## What is kept on your computer
+
+Settings, reading places, statistics, words you have met, waiting cards, backups, and log files. Logs can contain words and sentences you translated and the names of files you opened. *Settings → Data* shows the folder. You can delete it whenever the app is closed; that also erases your settings and history.
+
+## Problem reports
+
+*Tools → Report a problem* shows you the whole report before anything happens. It has the app version, your system, the mode and languages, and where in the code recent errors happened. Log messages are left out, because they can contain what you were reading. The app only copies the report and opens GitHub: you decide whether to post it. Reports on GitHub are public.
