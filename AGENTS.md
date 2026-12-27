@@ -155,6 +155,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Screen Miner uses `ScreenWorkspaceController` for the floating window and hotkey lifecycle, `ScreenMinerController` for capture/mining, `screen_miner_service.py` for context and card building, `screen_miner_state.py`, `screen_miner_settings.py`, `tokenizer.py` and `integrations/ocr_backends.py`. Only hotkey, geometry and the invisible color scheme have their own settings file.
 - OCR is `ScreenOcr`: `NeuralOcr` (RapidOCR, for pixel fonts) with `TesseractOcr` as fallback. Keep the detector's `limit_type=max`; the default takes seconds on small captures.
 - `immerse <mode>` is parsed in `app.parse_args` and opened by `gui/controllers/startup.py`. Collapsed state lives in `ScreenMinerState.collapsed`; `ScreenMinerTab` is the edge tab.
+- `run_immersion.sh` sets `IMMERSION_DETACH=1`; `core/detach.py` then frees the terminal and sends raw output to `logs/launcher.log`. Use `--terminal` to see the log live. `scripts/install_menu_entry.sh` writes the Linux menu entry; its `StartupWMClass` must equal the application name set in `app.main`.
 - Worker signals connect to methods of long-lived QObjects. The offline queue has short write locks and a separate batch processing lock, so cards appended during processing are preserved.
 
 ### Switching modes

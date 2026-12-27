@@ -17,6 +17,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
+from immersion_app.core.detach import detach_if_requested, ensure_output_streams
 from immersion_app.core.logging_config import setup_logging
 from immersion_app.core.paths import ensure_runtime_dirs, migrate_legacy_appname_data, migrate_legacy_data
 from immersion_app.gui.controllers.startup import open_start_mode
@@ -37,6 +38,8 @@ commands:
   immerse FILE              open a document or video in the mode that suits it
   immerse help              show this help (also -h, --help)
 
+Add --terminal to keep the app attached to the terminal and see its log there.
+
 Without FILE, read and video resume your latest one, or ask you to pick.
 
 examples:
@@ -50,13 +53,15 @@ def parse_args(argv: list[str]) -> tuple[str | None, str | None]:
     """``(mode, file)`` from the command line; both ``None`` opens the launcher."""
     parser = argparse.ArgumentParser(
         prog="immerse",
-        usage="immerse [MODE] [FILE]",
+        usage="immerse [MODE] [FILE] [--terminal]",
         description="Language Immersion Tools: immerse in text and video, and mine words into Anki.",
         epilog=HELP_EXAMPLES,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("mode", nargs="?", metavar="MODE", help="what to open (see below)")
     parser.add_argument("file", nargs="?", metavar="FILE", help="document or video for read or video mode")
+    parser.add_argument("--terminal", action="store_true",
+                        help="stay attached to the terminal and show the log there")
     args = parser.parse_args(argv)
     if args.mode and args.mode.lower() == "help" and not args.file:
         parser.print_help()
@@ -79,7 +84,11 @@ def parse_args(argv: list[str]) -> tuple[str | None, str | None]:
 
 
 def main(argv: list[str] | None = None):
-    mode, path = parse_args(sys.argv[1:] if argv is None else argv)
+    ensure_output_streams()
+    argv = sys.argv[1:] if argv is None else argv
+    mode, path = parse_args(argv)
+    if detach_if_requested(argv):
+        return 0
     app = QApplication(sys.argv)
     app.setApplicationName("Language Immersion Tools")
 
