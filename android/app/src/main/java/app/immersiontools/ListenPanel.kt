@@ -118,7 +118,7 @@ private fun <T> Menu(label: String, options: List<T>, name: (T) -> String, onCho
             Text(label)
             Icon(painterResource(R.drawable.ic_arrow_drop_down), null)
         }
-        DropdownMenu(open, { open = false }) {
+        DropdownMenu(open, { open = false }, Modifier.noticeTouches()) {
             for (option in options) DropdownMenuItem({ Text(name(option)) }, { open = false; onChoose(option) })
         }
     }

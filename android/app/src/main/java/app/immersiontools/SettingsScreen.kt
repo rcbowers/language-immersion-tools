@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.immersiontools.core.CardTarget
 import app.immersiontools.core.Fix
 
-/** Where each language's cards go, and how photos from the gallery are read. */
+/** Where each language's cards go, how photos from the gallery are read, and what [log] adds about logging. */
 @Composable
 fun SettingsScreen(
     language: String,
@@ -42,6 +42,7 @@ fun SettingsScreen(
     onAllow: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    log: @Composable () -> Unit,
 ) {
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         TopBar(onBack) { Text("Settings", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleLarge) }
@@ -50,14 +51,10 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Group("Language") {
-                Choice("Cards in", languageName(language), LANGUAGES.map(::languageName)) { name ->
+                Choice("Settings for", languageName(language), LANGUAGES.map(::languageName)) { name ->
                     onLanguage(LANGUAGES.first { languageName(it) == name })
                 }
-                Text(
-                    "Each language keeps its own Anki settings.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Hint("Each language keeps its own Anki and Obsidian settings.")
             }
             Group("Anki") {
                 when (anki) {
@@ -71,13 +68,12 @@ fun SettingsScreen(
             }
             Group("Photos from the gallery") {
                 Choice("Text recognition", if (fastGallery) FAST else ACCURATE, listOf(ACCURATE, FAST)) { onFastGallery(it == FAST) }
-                Text(
+                Hint(
                     "Accurate takes a few seconds and copes with curved pages, blur and poor light. Fast is instant but makes more mistakes. " +
-                        "For new photos, choose with the camera button.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        "For new photos, choose with the camera button."
                 )
             }
+            log()
         }
     }
 }
@@ -100,15 +96,15 @@ private fun AnkiFields(target: CardTarget, choices: AnkiChoices, onTarget: (Card
     }
     Choice("Sentence goes in", target.sentenceField, fields) { onTarget(target.copy(sentenceField = it)) }
     Choice("Translation goes in", target.translationField, fields) { onTarget(target.copy(translationField = it)) }
-    Text(
-        "Use the same choices as on your computer, and AnkiWeb sync brings the cards together.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Hint("Use the same choices as on your computer, and AnkiWeb sync brings the cards together.")
 }
 
 @Composable
-private fun Group(title: String, content: @Composable () -> Unit) {
+internal fun Hint(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+internal fun Group(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Modifier.padding(start = 4.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
         Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium) {
@@ -119,7 +115,7 @@ private fun Group(title: String, content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Choice(label: String, value: String, options: List<String>, onChoose: (String) -> Unit) {
+internal fun Choice(label: String, value: String, options: List<String>, onChoose: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(open, { open = it }) {
         OutlinedTextField(
@@ -130,7 +126,7 @@ private fun Choice(label: String, value: String, options: List<String>, onChoose
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
         )
-        ExposedDropdownMenu(open, { open = false }) {
+        ExposedDropdownMenu(open, { open = false }, Modifier.noticeTouches()) {
             for (option in options) DropdownMenuItem({ Text(option) }, { open = false; onChoose(option) })
         }
     }

@@ -27,10 +27,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -62,13 +67,30 @@ fun LanguagePicker(language: String, onLanguage: (String) -> Unit) {
             Text(languageName(language), style = MaterialTheme.typography.titleMedium)
             Icon(painterResource(R.drawable.ic_arrow_drop_down), null)
         }
-        DropdownMenu(open, { open = false }) {
+        DropdownMenu(open, { open = false }, Modifier.noticeTouches()) {
             for (code in LANGUAGES) {
                 DropdownMenuItem(
                     { Text(languageName(code)) },
                     { open = false; onLanguage(code) },
                     trailingIcon = { if (code == language) Icon(painterResource(R.drawable.ic_check), "Selected") },
                 )
+            }
+        }
+    }
+}
+
+/** Told about every touch, also in dialogs and menus. */
+val LocalOnTouch = staticCompositionLocalOf { {} }
+
+/** Notice touches without taking them away from what is touched. */
+@Composable
+fun Modifier.noticeTouches(): Modifier {
+    val onTouch by rememberUpdatedState(LocalOnTouch.current)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press || event.type == PointerEventType.Release) onTouch()
             }
         }
     }
@@ -120,7 +142,7 @@ fun fixLabel(fix: Fix): String? = when (fix) {
 @Composable
 fun DeckDialog(language: String, current: String, anki: AnkiLookup, onDeck: (String) -> Unit, onAllow: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
-        onDismiss,
+        onDismiss, modifier = Modifier.noticeTouches(),
         confirmButton = {
             if (anki is AnkiLookup.Problem && anki.fix == Fix.GRANT_PERMISSION) TextButton(onAllow) { Text("Allow") }
         },

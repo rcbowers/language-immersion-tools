@@ -76,6 +76,13 @@ class Book(
         return page.coerceIn(1, pageCount)
     }
 
+    /** The pages on a screen from [start] until [end]. One that goes on after it counts only if the screen starts with it. */
+    fun pagesBetween(start: Position, end: Position): IntRange {
+        val first = pageAt(start)
+        val last = if (end.block >= blocks.size) pageCount else pageAt(end) - 1
+        return first..maxOf(first, last)
+    }
+
     fun startOf(page: Int): Position {
         val index = page.coerceIn(1, pageCount) - 1
         return if (pages.isEmpty()) positionAt(index * pageLength) else pages[index]

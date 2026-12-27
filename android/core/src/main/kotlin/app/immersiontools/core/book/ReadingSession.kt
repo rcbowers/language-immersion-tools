@@ -32,11 +32,12 @@ class ReadingSession(
     translator: Translator,
     cards: CardSink,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
+    onTranslated: (String) -> Unit = {},
 ) {
     /** The words of the paragraph being picked from. */
     private class Paragraph(val block: Int, val text: String, val tokens: List<Token>, val sentences: List<Span>)
 
-    val mining = MiningSession(scope, translator, cards, worker, ::splitProse)
+    val mining = MiningSession(scope, translator, cards, worker, ::splitProse, onTranslated)
     private val _picked = MutableStateFlow<Picked?>(null)
     val picked: StateFlow<Picked?> = _picked.asStateFlow()
 

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -37,12 +38,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -197,6 +200,7 @@ fun BookScreen(
     onAdd: () -> Unit,
     onChooseDeck: () -> Unit,
     onFix: (app.immersiontools.core.Fix) -> Unit,
+    onLog: () -> Unit,
     onSettings: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -236,6 +240,7 @@ fun BookScreen(
                 Pages(
                     model, open.book, look, open.info.language, picked, if (picked != null) panelHeight else if (paused) listenHeight else 0, ink,
                     barsOpen = overlay != Overlay.NONE,
+                    covered = overlay == Overlay.CONTENTS || overlay == Overlay.SEARCH,
                     onBars = { overlay = if (overlay == Overlay.NONE) Overlay.BARS else Overlay.NONE },
                     onDragging = { dragging = it },
                     onPage = { pageStart = it },
@@ -273,7 +278,7 @@ fun BookScreen(
                         Icon(painterResource(R.drawable.ic_pause), "Pause")
                     }
                 }
-                Bars(model, open, look, overlay, { overlay = it }, onSettings, onBack)
+                Bars(model, open, look, overlay, { overlay = it }, onLog, onSettings, onBack)
             }
         }
     }
@@ -282,7 +287,7 @@ fun BookScreen(
 @Composable
 private fun Pages(
     model: ReaderModel, book: Book, look: ReadingLook, language: String, picked: Picked?, panelHeight: Int, ink: Color,
-    barsOpen: Boolean, onBars: () -> Unit, onDragging: (Boolean) -> Unit, onPage: (Position) -> Unit,
+    barsOpen: Boolean, covered: Boolean, onBars: () -> Unit, onDragging: (Boolean) -> Unit, onPage: (Position) -> Unit,
 ) {
     val density = LocalDensity.current
     val fonts = LocalFontFamilyResolver.current
@@ -315,6 +320,8 @@ private fun Pages(
         val shown = dragged ?: picked
         val geometry = remember(layout, current) { PageGeometry(layout, current) }
         LaunchedEffect(current.start) { onPage(current.start) }
+        val pages = book.pagesBetween(maxOf(model.position, current.start), current.end)
+        LaunchedEffect(pages, covered) { model.showPages(pages.takeUnless { covered }) }
         val narration by model.narrator.state.collectAsState()
         val stage = narration.stage
         val spoken = narration.passage?.takeIf { stage == Stage.PLAYING || stage == Stage.PAUSED }
@@ -574,27 +581,41 @@ private fun DrawScope.drawCaret(edge: Rect, start: Boolean, color: Color) {
 
 // ---- bars ---------------------------------------------------------------------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Bars(
-    model: ReaderModel, open: OpenBook, look: ReadingLook, overlay: Overlay, onOverlay: (Overlay) -> Unit, onSettings: () -> Unit, onBack: () -> Unit,
+    model: ReaderModel, open: OpenBook, look: ReadingLook, overlay: Overlay, onOverlay: (Overlay) -> Unit, onLog: () -> Unit, onSettings: () -> Unit, onBack: () -> Unit,
 ) {
     val book = open.book
     val search = rememberSaveable(open.info.id, saver = SearchState.Saver) { SearchState() }
     AnimatedVisibility(overlay in WITH_BARS, Modifier.align(Alignment.TopCenter), enter = slideInVertically { -it }, exit = slideOutVertically { -it }) {
         Surface(Modifier.fillMaxWidth(), shadowElevation = 8.dp) {
-            Box(Modifier.safeTop()) {
+            Column(Modifier.safeTop()) {
                 TopBar(onBack) {
-                    Text(open.info.title, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    ActionIcon(R.drawable.ic_play, "Listen", {
-                        onOverlay(Overlay.NONE)
-                        if (model.narrator.state.value.stage == Stage.PAUSED) model.resumeListening() else model.chooseStart()
-                    })
-                    if (book.contents.isNotEmpty()) ActionIcon(R.drawable.ic_list, "Contents", { onOverlay(Overlay.CONTENTS) })
-                    TextButton({ onOverlay(if (overlay == Overlay.LOOK) Overlay.BARS else Overlay.LOOK) }, Modifier.semantics { contentDescription = "Text and page" }) {
-                        Text("Aa", style = MaterialTheme.typography.titleLarge)
+                    Text(open.info.title, Modifier.weight(1f).padding(start = 4.dp, end = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 4.dp), Arrangement.SpaceBetween, Arrangement.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ActionIcon(R.drawable.ic_play, "Listen", {
+                            onOverlay(Overlay.NONE)
+                            if (model.narrator.state.value.stage == Stage.PAUSED) model.resumeListening() else model.chooseStart()
+                        })
+                        FilledTonalButton(onLog, contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
+                            Icon(painterResource(R.drawable.ic_log), null, Modifier.padding(end = 6.dp).size(20.dp))
+                            Text("Log immersion", maxLines = 1)
+                        }
                     }
-                    ActionIcon(R.drawable.ic_search, "Search", { onOverlay(Overlay.SEARCH) })
-                    ActionIcon(R.drawable.ic_settings, "Settings", onSettings)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (book.contents.isNotEmpty()) ActionIcon(R.drawable.ic_list, "Contents", { onOverlay(Overlay.CONTENTS) })
+                        TextButton(
+                            { onOverlay(if (overlay == Overlay.LOOK) Overlay.BARS else Overlay.LOOK) },
+                            Modifier.widthIn(max = 48.dp).semantics { contentDescription = "Text and page" }, contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Text("Aa", style = MaterialTheme.typography.titleLarge)
+                        }
+                        ActionIcon(R.drawable.ic_search, "Search", { onOverlay(Overlay.SEARCH) })
+                        ActionIcon(R.drawable.ic_settings, "Settings", onSettings)
+                    }
                 }
             }
         }

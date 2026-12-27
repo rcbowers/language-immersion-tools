@@ -42,10 +42,13 @@ import app.immersiontools.core.book.BookInfo
 fun HomeScreen(
     language: String,
     lastBook: BookInfo?,
+    /** Minutes that aren't logged yet; null if there is nothing to log. */
+    notLogged: Int?,
     onLanguage: (String) -> Unit,
     onContinue: (BookInfo) -> Unit,
     onPhoto: () -> Unit,
     onRead: () -> Unit,
+    onLog: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -73,6 +76,15 @@ fun HomeScreen(
             }
             Mode(R.drawable.ic_photo_camera, "Photo", "Photograph a page or sign and tap its sentences.", onPhoto)
             Mode(R.drawable.ic_book, "Read", "Open a PDF or EPUB and tap words as you read.", onRead)
+            Mode(
+                R.drawable.ic_log, "Log immersion",
+                when (notLogged) {
+                    null -> "Nothing new to log yet."
+                    0 -> "Not logged yet."
+                    else -> "$notLogged min not logged yet."
+                },
+                onLog,
+            )
         }
     }
 }
@@ -173,7 +185,7 @@ fun LibraryScreen(
     }
     removing?.let { book ->
         AlertDialog(
-            { removing = null },
+            { removing = null }, modifier = Modifier.noticeTouches(),
             confirmButton = { TextButton({ removing = null; onRemove(book) }) { Text("Remove") } },
             dismissButton = { TextButton({ removing = null }) { Text("Cancel") } },
             title = { Text("Remove this book?") },

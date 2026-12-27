@@ -38,6 +38,27 @@ The screen stays on while a book is open.
 
 Scanned PDFs without text, and books with a password or DRM, can't be opened. Tables and formulas in PDFs may come out jumbled. Copies made by the desktop app's *Generate content* work too.
 
+## Log immersion
+
+The app keeps track of the time you spend in it, the pages you view, the words you translate and the cards you add. *Log immersion*, on the home page and in a book's top bar, writes this up for a note in your Obsidian vault.
+
+1. The first time, press *Choose folder* and pick the folder of your vault on the phone.
+2. Correct the text as you like. If there is also something from yesterday or in the other language, choose at the top; each is saved by itself.
+3. Press *Save*. What is in the boxes is added to the note, and the next log starts from here. *Cancel* leaves everything to be logged later.
+
+What counts:
+
+- **Time** is all the time the app is on the screen, except visits of up to 10 seconds. It stops 2 minutes after the last touch, unless a book is being read aloud, and goes on with the next touch.
+- **Pages** count after 8 seconds on the screen, so pages you skip don't. EPUBs have no fixed pages; theirs are estimates.
+- **Listening** with the screen off is counted separately. It can be put together with reading, or left out.
+- Only today and yesterday can be logged.
+
+*Settings* has all of this, and for each language the note, the place in it and the text. The name of the note can have the date in it, such as `Daily/{date:yyyy-MM-dd}.md`; *Placeholders* lists what the text can contain.
+
+With *Also add to a table*, each book also gets a row in a table of your choice, in any note. The app suggests what goes in each column by its name. It finds the table by the label or heading above it and its column names: if you change those, choose the table again. Listening can have another table.
+
+Nothing else in a note is changed. Before each change the app keeps a copy of the note in its own files (the last 50). It doesn't sync the vault; Obsidian Sync, Git or similar does that.
+
 ## Translation
 
 Translations come from Google Translate, so the words and sentences you translate are sent to Google. Without a connection, or when Google doesn't answer, ML Kit translates on the phone; its model (about 30 MB per language) is downloaded over Wi-Fi after the first translation, or when it is first needed.
@@ -66,4 +87,4 @@ Photos are read by the PaddleOCR models (Apache-2.0) with ONNX Runtime. `core/..
 
 PDFs are read with MuPDF (AGPL-3.0) and EPUBs with jsoup (MIT). `core/.../book` turns both into the same list of paragraphs, and divides them into pages. To compare it with the desktop app on real books, see `real books` in `PdfTest`.
 
-`core` holds the logic, without Android; `app` holds the screens, camera, ML Kit and AnkiDroid.
+`core` holds the logic, without Android; `app` holds the screens, camera, ML Kit, AnkiDroid and the Obsidian vault.

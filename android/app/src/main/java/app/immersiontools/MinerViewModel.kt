@@ -11,6 +11,8 @@ import app.immersiontools.core.PageText
 import app.immersiontools.core.SPANISH
 import app.immersiontools.core.Span
 import app.immersiontools.core.book.Library
+import app.immersiontools.core.log.Material
+import app.immersiontools.core.log.Place
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -39,16 +41,23 @@ data class PhotoState(
 class MinerViewModel @JvmOverloads constructor(
     application: Application,
     private val services: Services = PhoneServices(application),
+    clock: () -> Long = System::currentTimeMillis,
 ) : AndroidViewModel(application) {
     private val settings = Settings(application)
     val downloading = services.downloading
-    val session = MiningSession(
+    val immersion = ImmersionModel(viewModelScope, services.vault, settings, File(application.filesDir, "immersion"), clock)
+    val session: MiningSession = MiningSession(
         viewModelScope,
         services.translator,
-        { card, language -> services.add(card, settings.target(language).first()) },
+        { card, language ->
+            services.add(card, settings.target(language).first()).also { immersion.tracker.addCard(Place(language, Material.PHOTOS), card, it) }
+        },
+        onTranslated = ::translated,
     )
 
-    val reader = ReaderModel(viewModelScope, services, settings, Library(File(application.filesDir, "books")), language = { _language.value })
+    val reader = ReaderModel(
+        viewModelScope, services, settings, Library(File(application.filesDir, "books")), language = { _language.value }, immersion, clock,
+    )
 
     private val _photo = MutableStateFlow(PhotoState())
     val photo: StateFlow<PhotoState> = _photo
@@ -115,6 +124,8 @@ class MinerViewModel @JvmOverloads constructor(
             }
         }
     }
+
+    private fun translated(words: String) = immersion.tracker.translateWord(Place(session.state.value.language, Material.PHOTOS), words)
 
     // ---- picking text ---------------------------------------------------------
     fun pickSentence(word: Int) = _photo.value.page?.let { pick(it.sentenceAt(word)) }
