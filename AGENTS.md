@@ -157,6 +157,11 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - `immerse <mode>` is parsed in `app.parse_args` and opened by `gui/controllers/startup.py`. Collapsed state lives in `ScreenMinerState.collapsed`; `ScreenMinerTab` is the edge tab.
 - Worker signals connect to methods of long-lived QObjects. The offline queue has short write locks and a separate batch processing lock, so cards appended during processing are preserved.
 
+### Messages to the user
+
+- `StatusState` (core) holds the one current status message; `window._set_status(message, level)` sets it. `FeedbackController` shows it, and the card toast, in tool windows, because a video covers child widgets.
+- Errors shown to the user go through `core/user_messages.py`, which turns technical text into plain sentences. `SelectionState.translation_error` / `translation_pending` say what state a translation is in; don't compare its text.
+
 ### Switching modes
 
 - `ModeSwitchController.switch_to(mode)` is the entry point for user-requested mode changes (`ModeSwitchButton` and Ctrl+1-4, listed in `MODE_CHOICES`). Reading and video stay loaded in the background and are resumed; without an open file the file dialog opens.

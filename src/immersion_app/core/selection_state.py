@@ -6,6 +6,9 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
+_PENDING = "translating..."
+_ERROR_PREFIX = "Translation error: "
+
 
 @dataclass
 class PdfSelectionState:
@@ -99,7 +102,7 @@ class SelectionState(QObject):
         self.translation_changed.emit(self.translation)
 
     def set_translation_pending(self):
-        self.translation = "translating..."
+        self.translation = _PENDING
         self.translation_changed.emit(self.translation)
         self.selection_changed.emit()
 
@@ -113,7 +116,18 @@ class SelectionState(QObject):
         self.selection_changed.emit()
 
     def set_translation_error(self, error_message: str):
-        self.set_translation(f"Translation error: {error_message}")
+        self.set_translation(f"{_ERROR_PREFIX}{error_message}")
+
+    @property
+    def translation_pending(self) -> bool:
+        return self.translation == _PENDING
+
+    @property
+    def translation_error(self) -> str | None:
+        """What went wrong, or None if the translation did not fail."""
+        if self.translation.startswith(_ERROR_PREFIX):
+            return self.translation.removeprefix(_ERROR_PREFIX)
+        return None
 
     def clear_all(self):
         self.word = ""

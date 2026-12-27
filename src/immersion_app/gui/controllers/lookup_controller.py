@@ -284,14 +284,14 @@ class LookupController(QObject):
         if result.get("origin") != "lookup":
             return
         self._add_in_flight = False
-        self._toast("Added to Anki", result["queue_payload"], "", "added", note_id=result.get("note_id"))
+        self.window._show_card_feedback("Added to Anki", result["queue_payload"], "added")
         self._finish_submission()
 
     def _on_card_queued(self, result: dict, reason: str):
         if result.get("origin") != "lookup":
             return
         self._add_in_flight = False
-        self._toast("Queued for later", result["queue_payload"], reason, "queued")
+        self.window._show_card_feedback("Queued for later", result["queue_payload"], "queued", reason=reason)
         self._finish_submission()
 
     def _finish_submission(self):
@@ -305,22 +305,4 @@ class LookupController(QObject):
         if payload.get("origin") != "lookup":
             return
         self._add_in_flight = False
-        self._toast("Card save failed", payload["queue_payload"], message, "queued")
-
-    def _toast(self, title: str, payload: dict, reason: str, variant: str, note_id=None):
-        lines = [
-            f"Word: {payload.get('word', '')}",
-            f"Translation: {payload.get('translation', '')}",
-            f"Card text: {payload.get('sentence', '')}",
-        ]
-        if payload.get("source_name"):
-            lines.append(f"Source: {payload['source_name']}")
-        if payload.get("location"):
-            lines.append(f"Location: {payload['location']}")
-        if note_id is not None:
-            lines.append(f"Note ID: {note_id}")
-        if reason:
-            lines.append(f"Reason: {reason}")
-        self.window._set_status(title)
-        self.window.card_feedback_toast.show_message(title=title, body="\n".join(lines), variant=variant)
-        self.window._position_card_feedback_toast()
+        self.window._show_card_feedback("Card not added", payload["queue_payload"], "queued", reason=message)

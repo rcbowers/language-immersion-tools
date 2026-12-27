@@ -70,8 +70,8 @@ class _Window:
     def _set_status(self, message, timeout_ms=4000):
         self.status.append(message)
 
-    def _show_card_feedback(self, title, sentence, variant, note_id=None, reason=""):
-        self.feedback.append({"title": title, "variant": variant, "note_id": note_id, "reason": reason})
+    def _show_card_feedback(self, title, payload, variant, reason=""):
+        self.feedback.append({"title": title, "word": payload["word"], "variant": variant, "reason": reason})
 
     def _record_successful_card_add(self, word):
         self.recorded.append(word)
@@ -138,7 +138,7 @@ def test_click_word_shows_translation_and_adds_card_to_anki(flow):
 
     assert flow.state["anki_cards"] == [("hola", "hola", "hello")]
     assert flow.window.recorded == ["hola"]
-    assert flow.window.feedback[-1]["title"] == "Added to Anki" and flow.window.feedback[-1]["note_id"] == 1001
+    assert flow.window.feedback[-1]["title"] == "Added to Anki"
     assert flow.state["queue"] == []
 
 
@@ -194,10 +194,21 @@ def test_quick_second_click_discards_the_late_first_translation(flow):
 def test_translation_failure_is_reported_and_card_cannot_be_added(flow):
     flow.backend.fail = "HTTP 429"
     _select(flow, "hola")
-    assert any("Translation failed: HTTP 429" in s for s in flow.window.status)
-    assert flow.selection.translation != "hello"
+    assert flow.selection.translation_error == "HTTP 429"
     flow.controller.add_now()
     assert flow.anki_pool.tasks == [] and flow.state["queue"] == []
+
+
+def test_retry_after_a_failed_translation(flow):
+    flow.backend.fail = "no network"
+    _select(flow, "hola")
+    flow.backend.fail = None
+    flow.controller.retry_translation()
+    assert flow.selection.translation_pending
+    flow.main_pool.run_all()
+    assert flow.selection.translation == "hello" and flow.selection.translation_error is None
+    flow.controller.retry_translation()  # nothing to retry any more
+    assert flow.main_pool.tasks == []
 
 
 def test_cached_word_translates_instantly_second_time(flow):

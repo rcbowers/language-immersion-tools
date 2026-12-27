@@ -5,6 +5,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Reading and Video: *Edit* beside a translation (or Ctrl+E) lets you change the translation and the sentence before the card is added. A playing video pauses while you edit.
+- Messages such as "Loaded subtitles" or "Could not render page" now appear at the bottom of the window in every mode. They were written to a place nobody could see.
 - **Android app** (`android/`) with a home page for its two modes, *Photo* and *Read*. Translates with Google Translate, or on the phone when that can't be reached, and shows how common a tapped word is.
 - Android, *Read*: PDFs and EPUBs with their text fitted to the screen, one page at a time. Tap a word to translate it, drag the carets at its ends to take in more words, or translate the whole sentence; edit the translation and add it to AnkiDroid from a panel over the bottom of the page, which scrolls while the panel is open; swipe the panel down to close it. Search the text, or go to a page by its number. Keeps your place in every book, with a contents list, text size, font, line spacing and page colour.
 - Android, *Listen*: reads a book aloud with the phone's own offline voices. Press the play button in the corner of the page, or tap a word and *Start audio here* to begin with its sentence. The word being said is highlighted and pages turn along. Pause to translate and mine words or the sentence you just heard, then keep playing, start elsewhere, or go back to where you were. With speed, voice, a sleep timer, and lock-screen controls while the screen is off.
@@ -33,6 +35,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- The message after adding a card is short: word, translation and deck.
 - Android, *Read*: the title in a book's top bar has its own line.
 - Android, *Listen*: a plain play/pause button, in the colour of the page's text, is always in the bottom right corner of the page. It replaces the ▶ in the top bar, and starts with the first sentence that begins on the page or goes on after a pause.
 - Android, *Listen*: tapping a word offers *Start audio here*, next to its translation.
@@ -51,6 +54,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Offline translation (MarianMT) runs through CTranslate2 when it is installed: about 4x faster per translation on CPU (a word ~0.03 s, a sentence ~0.25 s) and the model loads in about a second instead of 25-30 s, because torch and transformers are no longer imported. Each language pair is converted to int8 once on first use (about a minute, cached in the data folder under `models/ctranslate2`). int8 can word a short phrase slightly differently from the original model. Without `ctranslate2`, or if the conversion fails, the transformers/torch path is used as before.
 
 ### Fixed
+- Reading and Video: when a word can't be translated, the translation box stays open, says why in plain words and offers *Retry*. It used to disappear without a message. You can also type the translation yourself with *Edit*.
 - Opening Anki late (or the app checking before Anki had finished loading) no longer leaves cards going to the offline queue. Each new card now tries AnkiConnect, and a successful add marks Anki as connected again.
 - The invisible Screen Miner no longer leaves a thin lavender line along its bottom edge on scaled displays.
 - Screen Miner (Linux): the window no longer stops staying on top after switching the window color scheme.

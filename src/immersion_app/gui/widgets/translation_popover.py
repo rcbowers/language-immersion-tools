@@ -15,6 +15,7 @@ class TranslationPopover(QWidget):
     edit_requested = Signal()
     closed = Signal()
     alternative_chosen = Signal(str)
+    retry_requested = Signal()
 
     def __init__(self, parent=None):
         # Make this a frameless tool window that floats above native widgets
@@ -49,11 +50,19 @@ class TranslationPopover(QWidget):
         layout.addWidget(self.add_button)
 
         self.edit_button = QPushButton("Edit")
-        self.edit_button.setToolTip("Editing is not available yet")
+        self.edit_button.setToolTip("Change the translation or sentence before adding (Ctrl+E)")
         self.edit_button.setFixedHeight(26)
         self.edit_button.clicked.connect(self.edit_requested.emit)
         layout.addWidget(self.edit_button)
 
+        self.retry_button = QPushButton("Retry")
+        self.retry_button.setToolTip("Try to translate this again")
+        self.retry_button.setFixedHeight(26)
+        self.retry_button.clicked.connect(self.retry_requested.emit)
+        self.retry_button.hide()
+        layout.addWidget(self.retry_button)
+
+        self._failed = False
         self.alternative_buttons: list[QPushButton] = []
         self.alternatives_layout = QVBoxLayout()
         self.alternatives_layout.setSpacing(4)
@@ -87,7 +96,7 @@ class TranslationPopover(QWidget):
         """)
         self.translation_label.setStyleSheet(f"""
             QLabel {{
-                color: {Theme.ACCENT_DARK};
+                color: {Theme.DANGER if self._failed else Theme.ACCENT_DARK};
                 background: transparent;
                 font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
                 font-size: 13px;
@@ -96,6 +105,7 @@ class TranslationPopover(QWidget):
         """)
         self.add_button.setStyleSheet(Theme.get_button_style("compact_accent"))
         self.edit_button.setStyleSheet(Theme.get_button_style("secondary"))
+        self.retry_button.setStyleSheet(Theme.get_button_style("secondary"))
         for button in getattr(self, "alternative_buttons", []):
             button.setStyleSheet(Theme.get_button_style("secondary"))
 
@@ -107,10 +117,26 @@ class TranslationPopover(QWidget):
         sentence_translation: str = "",
         metadata: str = "",
         alternatives: list[str] | None = None,
+        pending: bool = False,
     ):
-        """Update the inline overlay text."""
-        self.translation_label.setText(meaning)
-        self.translation_label.setToolTip(word)
+        """Update the inline overlay text. ``pending``: the translation has not arrived yet."""
+        self._show_state(meaning, word, failed=False, alternatives=alternatives)
+        self.add_button.setEnabled(not pending)
+        self.edit_button.setEnabled(not pending)
+
+    def set_error(self, reason: str, details: str = ""):
+        """Say why there is no translation and offer to try again."""
+        self._show_state(reason, details, failed=True)
+        self.edit_button.setEnabled(True)
+
+    def _show_state(self, text: str, tooltip: str, *, failed: bool, alternatives: list[str] | None = None):
+        if failed != self._failed:
+            self._failed = failed
+            self.refresh_theme()
+        self.translation_label.setText(text)
+        self.translation_label.setToolTip(tooltip)
+        self.add_button.setVisible(not failed)
+        self.retry_button.setVisible(failed)
         self.set_alternatives(alternatives or [])
         self.layout().activate()
         self.adjustSize()

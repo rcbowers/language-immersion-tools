@@ -197,7 +197,7 @@ class PDFController:
         if request_id == self._request_id:
             self.render_pending = False
             if hasattr(self.window, "_set_status"):
-                self.window._set_status(f"Could not render page: {message}")
+                self.window._set_status(f"Could not render page: {message}", "error")
 
     def _zoomed_rect(self, x0, y0, x1, y1) -> QRect:
         return QRect(
@@ -232,8 +232,7 @@ class PDFController:
             self.window.mode_manager.current_mode == WorkspaceMode.PDF
             and self.selection.pdf.selected_words
             and self.selection.translation
-            and self.selection.translation != "translating..."
-            and not self.selection.translation.startswith("Translation error:")
+            and not self.selection.translation_pending
         ):
             self.window._show_translation_popover()
         elif not self.selection.pdf.selected_words:

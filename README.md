@@ -96,6 +96,7 @@ The **Getting started** checklist walks you through setup:
 | Translate a phrase | Click the first word, Shift+click the last |
 | Quick lookup (PDF) | Hold Ctrl and hover |
 | Add the selection to Anki | Ctrl+Space (or Ctrl+Enter, or the **+** in the popover) |
+| Edit the card before adding it | Ctrl+E, or *Edit* in the popover |
 | Queue it for later | Ctrl+Shift+Enter |
 | Open a PDF or video | Ctrl+O |
 | Switch mode: Reading / Video / Screen Miner / Lookup | Ctrl+1 / 2 / 3 / 4, or the **Mode** menu |

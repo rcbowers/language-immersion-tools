@@ -1,18 +1,23 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QMessageBox
 
 from immersion_app.core.mining_card import MiningCard, source_tag
 from immersion_app.core.paths import PROCESSED_LOG_PATH
 from immersion_app.core.queue_store import load_queue_entries
+from immersion_app.gui.widgets.card_edit_dialog import CardEditDialog
 
 logger = logging.getLogger(__name__)
 
 
 class MiningController(QObject):
+    editing_started = Signal()
+    editing_finished = Signal()
+
     def __init__(self, window, selection_state, translation_service, anki_service, anki_analytics, parent=None):
         super().__init__(parent)
         self.window = window
@@ -24,6 +29,7 @@ class MiningController(QObject):
         self._pending_translation_text = ""
         self._add_in_flight = False
         self._queue_processing = False
+        self.edit_dialog: CardEditDialog | None = None
 
         self.selection.selection_changed.connect(self.window._update_selection_panel)
         self.selection.selection_changed.connect(self.window._update_action_buttons)
@@ -62,6 +68,11 @@ class MiningController(QObject):
             self.current_request_id = request_id
             self.selection.set_translation_pending()
         self.translation_service.alternatives_async(text)
+
+    def retry_translation(self):
+        """Translate the selection again after a failure."""
+        if self.selection.translation_error is not None:
+            self.request_translation(self._pending_translation_text or self.selection.word)
 
     def choose_translation(self, translation: str):
         """Use an alternative as the selection's translation (and so on its card)."""
@@ -115,17 +126,45 @@ class MiningController(QObject):
         return bool(self.selection.word and self.card().usable)
 
     def _submit(self, *, queue_only=False):
-        if not self._has_usable_translation() or self._add_in_flight:
+        if self._has_usable_translation():
+            self._submit_card(self.card(), queue_only=queue_only)
+
+    def _submit_card(self, card: MiningCard, *, queue_only=False):
+        if self._add_in_flight:
             return
         self._add_in_flight = True
         self.window._set_status("Saving card…" if queue_only else "Adding to Anki…")
-        self.anki_service.submit_card_async(self.card(), origin="viewer", queue_only=queue_only)
+        if not self.anki_service.submit_card_async(card, origin="viewer", queue_only=queue_only):
+            self._add_in_flight = False
 
     def add_now(self):
         self._submit()
 
     def add_to_queue(self):
         self._submit(queue_only=True)
+
+    def edit_card(self):
+        """Let the user change the selection's card before adding it. Also works without a translation."""
+        if not self.selection.word or self.selection.translation_pending or self.edit_dialog is not None:
+            return
+        card = self.card()  # a snapshot: a playing video may move on to the next line
+        translation = "" if self.selection.translation_error is not None else card.translation
+        dialog = CardEditDialog(self.window, word=card.word, sentence=card.sentence, translation=translation)
+        dialog.save_requested.connect(
+            lambda sentence, text: self._submit_card(replace(card, sentence=sentence, translation=text))
+        )
+        dialog.finished.connect(self._on_edit_finished)
+        self.edit_dialog = dialog
+        self.window._close_popover()
+        self.editing_started.emit()
+        dialog.open()
+
+    def _on_edit_finished(self, result: int):
+        dialog, self.edit_dialog = self.edit_dialog, None
+        dialog.deleteLater()
+        if result != CardEditDialog.DialogCode.Accepted:
+            self.window._update_selection_panel()  # bring the translation back
+        self.editing_finished.emit()
 
     def _record_card_added(self, result: dict):
         self.window._record_successful_card_add(result["word"])
@@ -137,7 +176,7 @@ class MiningController(QObject):
         if result.get("origin") != "viewer":
             return
         self._add_in_flight = False
-        self.window._show_card_feedback("Added to Anki", result["sentence"], "added", note_id=result.get("note_id"))
+        self.window._show_card_feedback("Added to Anki", result, "added")
         self.window._close_popover()
 
     def _on_card_queued(self, result: dict, reason: str):
@@ -145,7 +184,7 @@ class MiningController(QObject):
             return
         self._add_in_flight = False
         title = "Queued for later" if reason else "Saved to queue"
-        self.window._show_card_feedback(title, result["queue_payload"]["sentence"], "queued", reason=reason)
+        self.window._show_card_feedback(title, result["queue_payload"], "queued", reason=reason)
 
     def _on_card_add_failed(self, payload: dict, message: str, is_connection_error: bool):
         if payload.get("origin") != "viewer":
@@ -205,7 +244,6 @@ class MiningController(QObject):
         if source_text != self._pending_translation_text:
             return
         self.selection.set_translation_error(error_message)
-        self.window._set_status(f"Translation failed: {error_message}")
 
     def _source_type(self) -> str:
         """Mode string, refined to the document kind ("pdf"/"epub") while reading a document."""

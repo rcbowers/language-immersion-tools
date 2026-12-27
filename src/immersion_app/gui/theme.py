@@ -243,7 +243,11 @@ class Theme:
     DIALOG_MARGIN = 20
     DIALOG_SPACING = 12
     SETTINGS_DIALOG_WIDTH = 560
+    CARD_EDIT_DIALOG_WIDTH = 460
+    TEXT_EDIT_PADDING = 22  # frame and margins around the lines of a text box
     LAUNCHER_BUTTON_WIDTH = 230
+    STATUS_MESSAGE_MAX_WIDTH = 640
+    STATUS_MESSAGE_PADDING = (16, 10, 16, 10)
     LOOKUP_REFERENCE_HEIGHT = 140
 
     # Typography
@@ -617,6 +621,25 @@ class Theme:
                 font-size: 13px;
             }}
             QLineEdit:focus {{
+                border: 1px solid {Theme.ACCENT_BORDER};
+                background-color: {Theme.SURFACE};
+            }}
+        """
+
+    @staticmethod
+    def get_text_edit_style() -> str:
+        """Get stylesheet for multi-line text boxes."""
+        return f"""
+            QPlainTextEdit {{
+                background-color: {Theme.SURFACE_ALT};
+                color: {Theme.TEXT};
+                border: 1px solid {Theme.BORDER};
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                font-size: 13px;
+            }}
+            QPlainTextEdit:focus {{
                 border: 1px solid {Theme.ACCENT_BORDER};
                 background-color: {Theme.SURFACE};
             }}

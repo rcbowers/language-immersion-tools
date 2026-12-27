@@ -34,6 +34,7 @@ class VideoController:
         self._position_save_timer.timeout.connect(self._save_position_periodically)
         self._pending_restore_ms = 0
         self._restore_connected = False
+        self._resume_after_edit = False
 
     def load_video(self, path: str, restore_position_ms: int = 0):
         video_path = Path(path)
@@ -228,6 +229,18 @@ class VideoController:
         player = self.window.media_player
         if player is not None and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             player.pause()
+
+    def pause_for_editing(self):
+        player = self.window.media_player
+        self._resume_after_edit = (
+            player is not None and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        )
+        self.pause()
+
+    def resume_after_editing(self):
+        if self._resume_after_edit and self.window.mode_manager.current_mode == WorkspaceMode.VIDEO:
+            self.window.media_player.play()
+        self._resume_after_edit = False
 
     def toggle_play_pause(self):
         if self.window.media_player.playbackState() == self.window.media_player.PlaybackState.PlayingState:

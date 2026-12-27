@@ -49,14 +49,6 @@ class FakeAnkiService(AnkiService):
         self._on_card_queued(payload, reason)
 
 
-class FakeToast:
-    def __init__(self):
-        self.messages = []
-
-    def show_message(self, title, body, variant="added", timeout_ms=0):
-        self.messages.append((title, body, variant))
-
-
 class FakeModeManager:
     def __init__(self):
         self.modes = []
@@ -79,7 +71,7 @@ class FakeWindow:
         self.anki_analytics = FakeAnalytics()
         self.sentence_counts = {}
         self.mode_manager = FakeModeManager()
-        self.card_feedback_toast = FakeToast()
+        self.feedback = []
         self.status = []
         self.recorded = []
         self.queue_refreshes = 0
@@ -93,8 +85,8 @@ class FakeWindow:
     def _refresh_queue_summary(self):
         self.queue_refreshes += 1
 
-    def _position_card_feedback_toast(self):
-        pass
+    def _show_card_feedback(self, title, payload, variant, reason=""):
+        self.feedback.append((title, payload, variant, reason))
 
 
 CONTEXTS = [Ctx("El gato duerme.", location="Page 1"), Ctx("Otro gato come.", location="Page 4")]
@@ -263,7 +255,7 @@ def test_add_while_disconnected_queues_with_toast(setup):
     anki.report_queued(anki.add_calls[0], "Failed to connect to AnkiConnect")
     assert anki.queued[0]["word"] == "gato"
     assert resets == [1]
-    assert window.card_feedback_toast.messages[0][0] == "Queued for later"
+    assert window.feedback[0][0] == "Queued for later"
 
 
 def test_card_added_records_analytics_toasts_and_resets(setup):
@@ -274,8 +266,8 @@ def test_card_added_records_analytics_toasts_and_resets(setup):
     controller.add("cat", "")
     anki.card_added.emit({**anki.add_calls[0], "note_id": 7})
     assert resets == [1]
-    title, body, variant = window.card_feedback_toast.messages[-1]
-    assert title == "Added to Anki" and "Note ID: 7" in body and variant == "added"
+    title, payload, variant, _ = window.feedback[-1]
+    assert title == "Added to Anki" and payload["word"] == "gato" and variant == "added"
     controller.submit_word("again")
     controller.add("x", "")  # in-flight flag was released
     assert len(anki.add_calls) == 2
@@ -285,7 +277,7 @@ def test_other_modes_card_events_are_ignored(setup):
     controller, window, _, anki = setup()
     anki.card_added.emit({"word": "hola", "sentence": "hola", "translation": "hi"})
     anki.card_add_failed.emit({"word": "hola"}, "boom", False)
-    assert window.recorded == [] and window.card_feedback_toast.messages == []
+    assert window.recorded == [] and window.feedback == []
 
 
 def test_connection_error_queues_the_card(setup):
@@ -294,7 +286,7 @@ def test_connection_error_queues_the_card(setup):
     controller.add("cat", "")
     anki.report_queued(anki.add_calls[0], "no connection")
     assert anki.queued[0]["word"] == "gato"
-    assert window.card_feedback_toast.messages[-1][0] == "Queued for later"
+    assert window.feedback[-1][0] == "Queued for later"
 
 
 def test_anki_rejection_is_a_toast_not_a_modal(setup):
@@ -302,8 +294,8 @@ def test_anki_rejection_is_a_toast_not_a_modal(setup):
     controller.submit_word("gato")
     controller.add("cat", "")
     anki.card_add_failed.emit(anki.add_calls[0], "cannot create note because it is a duplicate", False)
-    title, body, _ = window.card_feedback_toast.messages[-1]
-    assert title == "Card save failed" and "duplicate" in body
+    title, _, _, reason = window.feedback[-1]
+    assert title == "Card not added" and "duplicate" in reason
     controller.add("cat", "")  # can retry: in-flight released
     assert len(anki.add_calls) == 2
 

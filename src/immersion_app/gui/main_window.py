@@ -55,7 +55,9 @@ from immersion_app.core.perf import perf_timed
 from immersion_app.core.pdf_service import PDFService
 from immersion_app.core.selection_state import SelectionState
 from immersion_app.core.shortcuts import ShortcutManager
+from immersion_app.core.status_state import StatusState
 from immersion_app.core.translation_service import TranslationService
+from immersion_app.core.user_messages import explain_translation_error
 from immersion_app.core.video_service import VideoService
 from immersion_app.core.paths import DATA_ROOT, PREVIEW_DIR, PROCESSED_LOG_PATH, QUEUE_JSON_PATH
 from immersion_app.core.queue_store import load_queue_entries, queue_count
@@ -68,11 +70,11 @@ from immersion_app.gui.controllers import (
     VideoController,
     WorkspaceController,
 )
+from immersion_app.gui.controllers.feedback_controller import FeedbackController
 from immersion_app.gui.controllers.generate_content_controller import GenerateContentController
 from immersion_app.gui.controllers.settings_controller import SettingsController
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
-from immersion_app.gui.widgets.card_feedback_toast import CardFeedbackToast
 from immersion_app.gui.widgets.getting_started_panel import GettingStartedPanel
 from immersion_app.gui.widgets.lookup_panel import LookupPanel
 from immersion_app.gui.widgets.immersion_launcher import ImmersionLauncher
@@ -210,6 +212,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.mode_manager = ModeManager()
         self.selection = SelectionState()
         self.lookup_state = LookupState(self)
+        self.status_state = StatusState(self)
         self.shortcut_manager = ShortcutManager()
         self.anki_service = AnkiService(thread_pool=self.thread_pool, parent=self)
         self._close_when_anki_idle = False
@@ -296,6 +299,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.pdf_controller = PDFController(self, self.pdf_service, self.selection, self.mining_controller, self.content_browser_manager)
         self.find_controller = FindController(self, self.pdf_service, self.pdf_controller, self.find_bar)
         self.video_controller = VideoController(self, self.video_service, self.mining_controller, self.content_browser_manager)
+        self.mining_controller.editing_started.connect(self.video_controller.pause_for_editing)
+        self.mining_controller.editing_finished.connect(self.video_controller.resume_after_editing)
         self.workspace_controller = WorkspaceController(self, self.pdf_controller, self.video_controller)
         self.generate_content_controller = GenerateContentController(self, self.pdf_controller, self.thread_pool)
         self._wire_lookup_mode()
@@ -392,10 +397,11 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         # Create translation popover
         self.translation_popover = TranslationPopover(self)
         self.translation_popover.add_requested.connect(self._add_now)
-        self.translation_popover.edit_requested.connect(self._on_popover_edit_requested)
+        self.translation_popover.edit_requested.connect(self._edit_card)
+        self.translation_popover.retry_requested.connect(lambda: self.mining_controller.retry_translation())
         self.translation_popover.closed.connect(self._on_popover_closed)
         self.translation_popover.alternative_chosen.connect(self._on_alternative_chosen)
-        self.card_feedback_toast = CardFeedbackToast(self)
+        self.feedback_controller = FeedbackController(self, self.status_state)
 
         # Create shortcut panel
         self.shortcut_panel = ShortcutPanel(
@@ -462,8 +468,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.find_bar.refresh_theme()
         if getattr(self, "find_controller", None) is not None:
             self.find_controller.refresh_highlights()
-        if hasattr(self, "card_feedback_toast"):
-            self.card_feedback_toast.refresh_theme()
+        if hasattr(self, "feedback_controller"):
+            self.feedback_controller.refresh_theme()
         if hasattr(self, "shortcut_panel"):
             self.shortcut_panel.refresh_theme()
         if hasattr(self, "welcome_page"):
@@ -591,7 +597,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _reposition_overlays(self):
         """Reposition all floating overlays based on current window geometry."""
-        self._position_card_feedback_toast()
+        self.feedback_controller.reposition()
         self._place_popover()
         if hasattr(self, 'shortcut_panel') and self.shortcut_panel.isVisible():
             self.shortcut_panel.position_on_parent()
@@ -640,6 +646,12 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self._sc_add_queue.triggered.connect(self._add_to_queue)
         self.addAction(self._sc_add_queue)
         self.shortcut_manager.add_shortcut('global', self._sc_add_queue)
+
+        self._sc_edit_card = QAction("Edit card", self)
+        self._sc_edit_card.setShortcut(QKeySequence("Ctrl+E"))
+        self._sc_edit_card.triggered.connect(self._edit_card)
+        self.addAction(self._sc_edit_card)
+        self.shortcut_manager.add_shortcut('global', self._sc_edit_card)
 
         # PDF: Quick add to Anki
         quick_add_action = QAction("Quick Add to Anki", self)
@@ -794,6 +806,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             save_user_data(self.user_data)
         if mode != WorkspaceMode.PDF and getattr(self, "find_controller", None) is not None:
             self.find_controller.close()
+        if mode == WorkspaceMode.SCREEN:
+            self.feedback_controller.hide_all()  # this window is hidden; Screen Miner has its own status line
         # Update workspace stack
         self.command_bar.set_current_mode(mode)
         self.command_bar.set_welcome_mode(mode == WorkspaceMode.WELCOME)
@@ -825,7 +839,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _on_mode_transition_failed(self, mode_name: str, reason: str):
         """Handle failed mode transition."""
-        self._set_status(f"Cannot switch to {mode_name}: {reason}")
+        self._set_status(f"Cannot switch to {mode_name}: {reason}", "warning")
 
     def _mode_to_string(self, mode: WorkspaceMode) -> str:
         """Convert WorkspaceMode to string for backward compatibility."""
@@ -989,7 +1003,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         # Legacy widgets from source dock (hidden)
         self.source_summary_label = QLabel("No source loaded")
         self.queue_summary_label = QLabel()
-        self.status_summary_label = QLabel()
 
         # Legacy widgets from inspector dock (hidden)
         self.source_header_label = QLabel("Nothing selected")
@@ -1169,46 +1182,14 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
         return page
 
-    def _set_status(self, message, timeout_ms=4000):
-        """Update status message (legacy method)."""
-        self.status_summary_label.setText(message)
+    def _set_status(self, message, level="info", timeout_ms=None):
+        self.status_state.show(message, level, timeout_ms)
 
     def create_subtitle_generation_worker(self, video_path: str, model_size: str, language: str):
         return SubtitleGeneratorWorker(video_path, model_size, language)
 
-    def _position_card_feedback_toast(self):
-        if not hasattr(self, "card_feedback_toast"):
-            return
-        toast = self.card_feedback_toast
-        margin = 20
-        top = self.command_bar.height() + margin
-        x = max(margin, self.width() - toast.width() - margin)
-        toast.move(x, top)
-
-    def _build_card_feedback_body(self, sentence: str, note_id=None, reason: str = ""):
-        lines = [
-            f"Target word: {self.selection.word}",
-            f"Translation: {self.selection.translation}",
-            f"Card text: {sentence}",
-        ]
-        if self.current_source_name:
-            lines.append(f"Source: {self.current_source_name}")
-        if self.current_source_location:
-            lines.append(f"Location: {self.current_source_location}")
-        if note_id is not None:
-            lines.append(f"Note ID: {note_id}")
-        if reason:
-            lines.append(f"Reason: {reason}")
-        return "\n".join(lines)
-
-    def _show_card_feedback(self, title: str, sentence: str, variant: str, note_id=None, reason: str = ""):
-        self._set_status(title)
-        self.card_feedback_toast.show_message(
-            title=title,
-            body=self._build_card_feedback_body(sentence, note_id=note_id, reason=reason),
-            variant=variant,
-        )
-        self._position_card_feedback_toast()
+    def _show_card_feedback(self, title: str, payload: dict, variant: str, reason: str = ""):
+        self.feedback_controller.show_card(title, payload, variant, reason)
 
     def _open_data_folder(self):
         DATA_ROOT.mkdir(parents=True, exist_ok=True)
@@ -1241,7 +1222,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         """Handle completion state changes from tracker (for feedback)."""
         if is_complete:
             # Show success toast
-            self.card_feedback_toast.show_message(
+            self.feedback_controller.show_toast(
                 title="Page marked complete!",
                 body=f"Page {page + 1} completed on {datetime.now().strftime('%b %d, %Y')}",
                 variant="added"
@@ -1275,7 +1256,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _on_translation_availability_changed(self, availability: dict):
         if not any(availability.values()):
-            self._set_status("No translation backend is available. Check your internet connection or install offline translation.")
+            self._set_status("Translation isn't available: there is no internet connection, and offline translation isn't installed.", "warning")
 
     def _update_translation_status_label(self, backend="auto"):
         label = {"auto": "Automatic", "offline": "Offline (MarianMT)", "online": "Online fallback"}[backend]
@@ -1347,12 +1328,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         else:
             self.source_header_label.setText("Nothing selected")
 
-        should_show_overlay = bool(
-            self.selection.word
-            and self.selection.translation
-            and not self.selection.translation.startswith("Translation error:")
-        )
-        if should_show_overlay:
+        if self.selection.word and self.selection.translation:
             self._show_translation_popover()
         else:
             self._close_popover()
@@ -1361,8 +1337,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         has_selection = bool(self.selection.word)
         has_translation = bool(
             self.selection.translation
-            and self.selection.translation != "translating..."
-            and not self.selection.translation.startswith("Translation error:")
+            and not self.selection.translation_pending
+            and self.selection.translation_error is None
         )
         self.add_now_button.setEnabled(has_selection and has_translation)
         self.add_queue_button.setEnabled(has_selection and has_translation)
@@ -1401,24 +1377,27 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _show_translation_popover(self):
         """Show the translation overlay for the selected span."""
-        if not self.selection.translation or self.selection.translation.startswith("Translation error:"):
+        if not self.selection.translation:
             return
-
-        self.translation_popover.set_content(
-            word=self.selection.word,
-            meaning=self.selection.translation,
-            sentence=self.selection.sentence,
-            sentence_translation="",
-            metadata="",
-            alternatives=[
-                text for text in self.selection.alternatives
-                if text.casefold() != self.selection.translation.strip().rstrip(".,;:").casefold()
-            ],
-        )
-
+        error = self.selection.translation_error
         if self._current_selection_anchor_rect().isNull():
             self._close_popover()
+            if error is not None:  # no word on screen to put the message beside
+                self._set_status(explain_translation_error(error), "error")
             return
+        if error is not None:
+            self.translation_popover.set_error(explain_translation_error(error), error)
+        else:
+            self.translation_popover.set_content(
+                word=self.selection.word,
+                meaning="Translating…" if self.selection.translation_pending else self.selection.translation,
+                sentence=self.selection.sentence,
+                alternatives=[
+                    text for text in self.selection.alternatives
+                    if text.casefold() != self.selection.translation.strip().rstrip(".,;:").casefold()
+                ],
+                pending=self.selection.translation_pending,
+            )
         self._popover_active = True
         self._place_popover()
 
@@ -1449,10 +1428,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def _on_alternative_chosen(self, translation: str):
         self.mining_controller.choose_translation(translation)
 
-    def _on_popover_edit_requested(self):
-        """Handle edit request from popover."""
-        # TODO: Implement edit flow - expand popover or show edit dialog
-        pass
+    def _edit_card(self):
+        if self.mode_manager.current_mode in (WorkspaceMode.PDF, WorkspaceMode.VIDEO):
+            self.mining_controller.edit_card()
 
     def _on_popover_closed(self):
         """Handle popover close event."""
@@ -1847,7 +1825,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             detailed_message += "\n\nThe video codec may not be supported by this system."
 
         QMessageBox.critical(self, "Video Playback Error", detailed_message)
-        self._set_status(f"Failed to load video: {user_message}")
+        self._set_status(f"Failed to load video: {user_message}", "error")
 
     def _on_media_status_changed(self, status):
         """Monitor media loading status and detect issues early."""
@@ -1870,7 +1848,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
                 "• Corrupted or incomplete file\n"
                 "• Unsupported codec on this system"
             )
-            self._set_status("Invalid video file")
+            self._set_status("Invalid video file", "error")
         elif status == QMediaPlayer.MediaStatus.LoadedMedia:
             self._set_status(f"Video ready: {Path(self.current_video_path).name}")
 
@@ -1909,7 +1887,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.screen_workspace_controller.window.close()
         if self.anki_service.busy:
             self._close_when_anki_idle = True
-            self._set_status("Finishing Anki and queue operations before closing…")
+            self._set_status("Finishing with Anki before closing…", timeout_ms=0)
             event.ignore()
             return
         # Finalize usage time session before closing

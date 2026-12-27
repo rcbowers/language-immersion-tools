@@ -7,10 +7,17 @@ from immersion_app.gui.theme import Theme
 
 
 class CardFeedbackToast(QWidget):
-    """Small overlay that shows a multi-line summary of the card action."""
+    """Small overlay that shows a multi-line summary of the card action.
+
+    A tool window, because a video would cover a child widget.
+    """
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__(
+            parent,
+            Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowDoesNotAcceptFocus,
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.hide()
         self._hide_timer = QTimer(self)
@@ -21,7 +28,7 @@ class CardFeedbackToast(QWidget):
         self._apply_variant("added")
 
     def _build_ui(self):
-        self.setFixedWidth(420)
+        self.setFixedWidth(320)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(8)
@@ -58,9 +65,8 @@ class CardFeedbackToast(QWidget):
         palette = self._variant_styles().get(variant, self._variant_styles()["queued"])
         self.setStyleSheet(f"""
             CardFeedbackToast {{
-                background-color: {Theme.TOAST_BG};
+                background-color: {Theme.SURFACE};
                 border: 1px solid {palette['border']};
-                border-radius: 12px;
             }}
         """)
         self.title_label.setStyleSheet(f"""

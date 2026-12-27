@@ -89,8 +89,8 @@ class FakeWindow:
     def _set_status(self, message, timeout_ms=4000):
         self.status.append(message)
 
-    def _show_card_feedback(self, title, sentence, variant, note_id=None, reason=""):
-        self.feedback.append({"title": title, "sentence": sentence, "variant": variant, "note_id": note_id, "reason": reason})
+    def _show_card_feedback(self, title, payload, variant, reason=""):
+        self.feedback.append({"title": title, "word": payload["word"], "variant": variant, "reason": reason})
 
     def _record_successful_card_add(self, word):
         self.recorded.append(word)
@@ -129,7 +129,7 @@ def test_add_now_runs_in_background_and_reports_success(setup):
     anki.card_added.emit({**call, "note_id": 1234})
     assert window.recorded == ["hola"]
     assert window.feedback[-1]["title"] == "Added to Anki"
-    assert window.feedback[-1]["note_id"] == 1234
+    assert window.feedback[-1]["word"] == "hola"
     assert window.popover_closed == 1
 
 
