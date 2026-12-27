@@ -4,7 +4,7 @@ This codebase is for Language Immersion Tools, a custom-written app for active i
 
 ## ⚠ Binding Contract
 
-The file `architecture_design_readme.md` (897 lines) is a **binding architectural contract**. All code changes MUST follow its rules. This guide provides quick reference to the most critical patterns.
+The file `docs/architecture_design_readme.md` is a **binding architectural contract**. All code changes MUST follow its rules. This guide provides quick reference to the most critical patterns.
 
 ---
 
@@ -39,7 +39,7 @@ The file `architecture_design_readme.md` (897 lines) is a **binding architectura
 | **Integrations** | `src/immersion_app/integrations/` | External APIs (Anki, translation) | Core models | ❌ GUI imports |
 | **Media** | `src/immersion_app/media/` | Parsers (SRT, PDF utils) | Core models | ❌ GUI imports |
 
-**Reference:** `architecture_design_readme.md` lines 11-89
+**Reference:** `docs/architecture_design_readme.md`, *Layer Architecture*
 
 ---
 
@@ -69,7 +69,7 @@ class MyWidget(QWidget):
         self.mode_manager.mode_changed.connect(self._on_mode_changed)
 ```
 
-**Reference:** `architecture_design_readme.md` lines 93-146
+**Reference:** `docs/architecture_design_readme.md`, *State Management Rules*
 
 ### Widget Design
 
@@ -79,7 +79,7 @@ class MyWidget(QWidget):
 - [ ] Widgets use Theme for ALL styling (no hardcoded values)
 - [ ] Widgets don't know about other widgets (use signals)
 
-**Reference:** `architecture_design_readme.md` lines 215-260
+**Reference:** `docs/architecture_design_readme.md`, *Widget Design Contract*
 
 ### Styling (Theme System)
 
@@ -96,7 +96,7 @@ class MyWidget(QWidget):
 - [ ] Never block UI thread
 - [ ] Never call `QApplication.processEvents()`
 
-**Reference:** `architecture_design_readme.md` lines 320-365
+**Reference:** `docs/architecture_design_readme.md`, *Async Operations*
 
 ### Testing
 
@@ -106,7 +106,7 @@ class MyWidget(QWidget):
 - [ ] Widgets: test signal emission (use pytest-qt)
 - [ ] Controllers: integration tests with mocked services
 
-**Reference:** `architecture_design_readme.md` lines 545-627
+**Reference:** `docs/architecture_design_readme.md`, *Testing Requirements*
 
 ---
 
@@ -129,7 +129,7 @@ Before implementing similar functionality, study these exemplar files:
 - Move orchestration to controllers
 - Keep only window-level UI logic
 
-**Reference:** `architecture_design_readme.md` lines 849-878
+**Reference:** `docs/architecture_design_readme.md`, *Refactoring Mandate*
 
 ---
 
@@ -142,14 +142,9 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - ✅ `PDFService` - PDF **and EPUB** documents (`doc_kind`, reflow layout for EPUB, TOC, chapter locations, rendering, word extraction, context)
 - ✅ `VideoService` - Subtitle management, timing, context
 
-**If your feature needs one of these:**
+**If your feature needs one of these**, extend the service and its tests. If it needs logic that is still in `main_window.py`, move that to a service or controller FIRST, with tests, and THEN add your feature.
 
-1. Extract the service from `main_window.py` FIRST
-2. Write tests for the service
-3. Create controller if needed
-4. THEN add your feature
-
-**Reference:** `architecture_design_readme.md` lines 367-477
+**Reference:** `docs/architecture_design_readme.md`, *Service Layer Pattern*
 
 ### Unified immersion workspace
 
@@ -261,7 +256,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 7. **THEN implement feature**
    - Now add feature to clean architecture
 
-**Reference:** `architecture_design_readme.md` lines 630-704
+**Reference:** `docs/architecture_design_readme.md`, *Refactoring Mandate*
 
 ---
 
@@ -293,87 +288,33 @@ src/immersion_app/
 tests/
 ├── core/
 │   └── test_*.py            # Service and state tests
-└── gui/
-    └── test_*.py            # Widget and controller tests
+├── gui/
+│   └── test_*.py            # Widget and controller tests
+├── integrations/
+│   └── test_*.py            # Backend tests
+└── media/
+    └── test_*.py            # Parser tests
 ```
 
-**Reference:** `architecture_design_readme.md` lines 707-765
+**Reference:** `docs/architecture_design_readme.md`, *File Organization*
 
 ---
 
 ## 📊 Current Architecture State
 
-### ✅ What Exists (Can Use Immediately)
+Look in the folders for the full list; these are the main pieces.
 
-**Core Layer:**
-- ✅ `ModeManager` - Workspace mode state (WELCOME/PDF/VIDEO)
-- ✅ `SelectionState` - Current word/sentence/translation
-- ✅ `ShortcutManager` - Keyboard shortcuts
+| Where | What exists |
+|-------|-------------|
+| `core/` | State: `ModeManager` (WELCOME, PDF, VIDEO, LOOKUP, SCREEN), `SelectionState`, `LookupState`, `ScreenMinerState`, `FindState`, `AppearanceManager`. Services: see *Domain Services*. Also `ShortcutManager`, `settings_store.py`, `user_data.py` |
+| `gui/controllers/` | One controller per mode or feature: PDF, video, lookup, Screen Miner, mining, settings, find, mode switching, generated content, analytics, workspace |
+| `gui/widgets/` | `CommandBar`, `TranslationPopover`, `PDFStatusBar`, `TransportBar`, `LookupPanel`, `SettingsDialog` and others; all styled with `gui/theme.py` |
+| `integrations/` | Translation backends, OCR backends, subtitle generation. Anki is in `core/anki.py` and `core/anki_service.py` |
+| `media/` | SRT parser, subtitle matching, source context |
+| `tests/` | `core/`, `gui/`, `integrations/`, `media/`, and older tests directly in `tests/`. New tests go in the folder of their layer |
+| `android/` | The Android app, with its own tests |
 
-**GUI Layer:**
-- ✅ `Theme` - Complete design system
-- ✅ `CommandBar` - Top bar widget
-- ✅ `TranslationPopover` - Translation display
-- ✅ `PDFStatusBar` - Status bar widget
-- ✅ `TransportBar` - Media controls
-- ✅ Other widgets in `src/immersion_app/gui/widgets/`
-
-**Integrations Layer:**
-- ✅ Translation backends (online/offline)
-- ✅ Anki integration functions
-
-**Media Layer:**
-- ✅ SRT parser
-- ✅ Subtitle matching utilities
-
-### ⚠ What Needs Extraction (Doesn't Exist Yet)
-
-**Services that need extraction from `main_window.py`:**
-- ❌ `TranslationService` - Translation logic, cache, backend management
-- ❌ `AnkiService` - Anki connection, card queue, vocabulary fetch
-- ❌ `PDFService` - PDF rendering, word extraction, context
-- ❌ `VideoService` - Subtitle management, timing, context
-
-**Controllers that need creation:**
-- ❌ `PDFController` - PDF mode orchestration
-- ❌ `VideoController` - Video mode orchestration
-
-### 🏗 Directory Structure Status
-
-```
-src/immersion_app/
-├── core/
-│   ├── mode.py                  ✅ Exemplar state manager
-│   ├── selection_state.py       ✅ Exemplar state manager
-│   ├── shortcuts.py             ✅ Shortcut manager
-│   ├── translation_service.py   ❌ TO BE CREATED
-│   ├── anki_service.py          ❌ TO BE CREATED
-│   ├── pdf_service.py           ❌ TO BE CREATED
-│   └── video_service.py         ❌ TO BE CREATED
-│
-├── gui/
-│   ├── theme.py                 ✅ Exemplar design system
-│   ├── main_window.py           ⚠ NEEDS DECOMPOSITION (~1900 lines)
-│   ├── controllers/             ❌ DIRECTORY DOESN'T EXIST
-│   │   ├── __init__.py          ❌ TO BE CREATED
-│   │   ├── pdf_controller.py    ❌ TO BE CREATED
-│   │   └── video_controller.py  ❌ TO BE CREATED
-│   └── widgets/
-│       ├── command_bar.py       ✅ Exemplar widget
-│       └── ...                  ✅ Other widgets
-│
-└── integrations/
-    └── translation_backends.py  ✅ Exists
-
-tests/
-├── core/                        ❌ DIRECTORY DOESN'T EXIST
-│   ├── test_translation_service.py  ❌ TO BE CREATED
-│   └── test_anki_service.py         ❌ TO BE CREATED
-├── gui/                         ❌ DIRECTORY DOESN'T EXIST
-│   ├── test_pdf_controller.py       ❌ TO BE CREATED
-│   └── test_video_controller.py     ❌ TO BE CREATED
-└── test_mode_manager.py         ✅ Exemplar test pattern
-```
+Still to do: `gui/main_window.py` (~1900 lines) needs further decomposition.
 
 ---
 
@@ -384,7 +325,7 @@ After implementing features:
 - [ ] Update this document if you discovered new patterns
 - [ ] Update `CHANGELOG.md` (see below)
 - [ ] Ensure tests are passing
-- [ ] Update `architecture_design_readme.md` if architectural decisions were made
+- [ ] Update `docs/architecture_design_readme.md` if architectural decisions were made
 
 ### Maintaining the changelog
 
@@ -410,7 +351,7 @@ Don't credit yourself. Leave out `Co-Authored-By` lines naming Claude or any oth
 5. **Test everything** - No exceptions
 6. **Study exemplar files** - Don't guess patterns
 7. **Extract from main_window.py** - Before adding related features
-8. **Controllers don't exist yet** - Create them as you extract services
+8. **Reuse what exists** - Extend the service or controller of a feature before creating a new one
 
 ---
 
