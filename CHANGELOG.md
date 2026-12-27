@@ -33,6 +33,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- Desktop and Android: the app icon now shows a red bookmark on a page.
 - Android, *Read*: the title in a book's top bar has its own line.
 - Android, *Listen*: a plain play/pause button, in the colour of the page's text, is always in the bottom right corner of the page. It replaces the ▶ in the top bar, and starts with the first sentence that begins on the page or goes on after a pause.
 - Android, *Listen*: tapping a word offers *Start audio here*, next to its translation.

@@ -66,4 +66,4 @@ version = { attr = "immersion_app.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-immersion_app = ["gui/fonts/*"]
+immersion_app = ["gui/fonts/*", "gui/assets/app-icon.png"]

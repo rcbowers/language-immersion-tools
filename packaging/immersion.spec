@@ -9,6 +9,7 @@ SRC = ROOT / "src"
 
 datas = [
     (str(SRC / "immersion_app" / "gui" / "fonts"), "immersion_app/gui/fonts"),
+    (str(SRC / "immersion_app" / "gui" / "assets" / "app-icon.png"), "immersion_app/gui/assets"),
     (str(ROOT / "LICENSE"), "."),
 ]
 icon = ROOT / "packaging" / "icon.ico"

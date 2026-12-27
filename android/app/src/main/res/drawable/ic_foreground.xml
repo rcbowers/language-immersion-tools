@@ -1,14 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lines of text inside viewfinder corners. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:pathData="M34,44v-10h10M64,34h10v10M74,64v10h-10M44,74h-10v-10M44,48h20M44,54h20M44,60h12"
-        android:strokeWidth="4"
-        android:strokeColor="#FBF6E9"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <group
+        android:pivotX="50"
+        android:pivotY="50"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+        <path
+            android:fillColor="#282122"
+            android:pathData="M29,18H71Q76,18 76,23V78Q76,83 71,83H29Q24,83 24,78V23Q24,18 29,18Z" />
+        <path
+            android:fillColor="#FFFDF7"
+            android:pathData="M30,22H70Q72,22 72,24V77Q72,79 70,79H30Q28,79 28,77V24Q28,22 30,22Z" />
+        <path
+            android:pathData="M37,40H45M37,50H46M37,60H41"
+            android:strokeColor="#282122"
+            android:strokeWidth="4"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#C7243C"
+            android:pathData="M50,15H65L75,25V68L62,60L50,68Z" />
+        <path
+            android:fillColor="#F16A76"
+            android:pathData="M65,15L75,25H65Z" />
+    </group>
 </vector>
