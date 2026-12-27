@@ -78,6 +78,12 @@ class ScreenWorkspaceController(QObject):
         if self.main_window.mode_manager.current_mode == WorkspaceMode.SCREEN:
             self.main_window.mode_manager.set_mode(WorkspaceMode.WELCOME)
 
+    def bring_forward(self):
+        self.state.set_collapsed(False)
+        self.window.show()
+        self.window.raise_()
+        self.window.activateWindow()
+
     def _on_mode_changed(self, mode):
         """Put the main window back whichever way Screen Miner mode ends."""
         if not self._active or mode == WorkspaceMode.SCREEN:

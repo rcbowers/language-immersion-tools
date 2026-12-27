@@ -16,8 +16,9 @@ from immersion_app.core.anki import (
     load_anki_options,
 )
 from immersion_app.core.appearance_manager import available_themes
+from immersion_app.core.data_backup import is_damaged
 from immersion_app.core.language_config import get_language_label, list_language_codes
-from immersion_app.core.paths import DATA_ROOT
+from immersion_app.core.paths import DATA_ROOT, USER_STATE_PATH
 from immersion_app.core.signals import safe_emit
 from immersion_app.core.settings_store import read_settings
 from immersion_app.core.user_data import flush_user_data, save_user_data
@@ -84,6 +85,9 @@ class SettingsController(QObject):
         Pending background saves are flushed first so the file is never older than memory.
         """
         flush_user_data(timeout_ms=1000)
+        if is_damaged(USER_STATE_PATH):
+            save_user_data(self.user_data)  # what is in memory is good
+            return False
         disk = read_settings()
         prefs = self.user_data.get("preferences", {})
         names = ("learning_language", "native_language", "prefetch_enabled", "auto_send_queue", "theme_mode")
@@ -103,6 +107,8 @@ class SettingsController(QObject):
         dialog.create_deck_requested.connect(lambda url, name: self._load_options(dialog, url, create_deck_name=name))
         dialog.open_data_folder_requested.connect(self.window._open_data_folder)
         dialog.start_anki_requested.connect(self.window._start_anki)
+        dialog.export_backup_requested.connect(lambda: self.window.backup_controller.export(dialog))
+        dialog.restore_backup_requested.connect(lambda: self.window.backup_controller.restore(dialog))
         dialog.accepted.connect(lambda: self.apply(dialog.values()))
         dialog.apply_requested.connect(lambda: self._apply_open_dialog(dialog))
         dialog.finished.connect(lambda _result: self._forget(dialog))

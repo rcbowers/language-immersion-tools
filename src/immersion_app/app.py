@@ -13,15 +13,17 @@ os.environ.setdefault("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", "")
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QProcess, Qt, QTimer
 from PySide6.QtGui import QFontDatabase
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
+from immersion_app.core.data_backup import apply_pending_restore
 from immersion_app.core.logging_config import setup_logging
-from immersion_app.core.paths import ensure_runtime_dirs, migrate_legacy_appname_data, migrate_legacy_data
-from immersion_app.gui.controllers.startup import open_start_mode
+from immersion_app.core.paths import DATA_ROOT, ensure_runtime_dirs, migrate_legacy_appname_data, migrate_legacy_data
+from immersion_app.gui.controllers.startup import open_again, open_start_mode
 from immersion_app.gui.controllers.workspace_controller import DOCUMENT_SUFFIXES
 from immersion_app.gui.main_window import UnifiedSentenceMinerWindow
+from immersion_app.gui.single_instance import SingleInstance
 
 
 MODE_ALIASES = {"screen": "screen", "lookup": "lookup", "read": "read", "book": "read",
@@ -83,11 +85,20 @@ def main(argv: list[str] | None = None):
     app = QApplication(sys.argv)
     app.setApplicationName("Language Immersion Tools")
 
+    instance = SingleInstance(DATA_ROOT)
+    if not instance.acquire():
+        if instance.hand_over(mode, path):
+            return 0
+        QMessageBox.warning(None, "Already open", "Language Immersion Tools is already open but isn't responding. "
+                                                  "Close it, then try again.")
+        return 1
+
     # Move pre-1.0 ``<repo>/data`` into the per-user data folder (once).
     migrated = migrate_legacy_data()
     # Carry over the data folder used before the rename from LinguaLoop (once).
     migrated = migrate_legacy_appname_data() or migrated
     ensure_runtime_dirs()
+    apply_pending_restore()
 
     # Setup logging system with dual output (file + terminal)
     setup_logging()
@@ -117,7 +128,23 @@ def main(argv: list[str] | None = None):
         window.showMaximized()
     if mode:
         QTimer.singleShot(0, lambda: open_start_mode(window, mode, path))  # after deferred startup
-    return app.exec()
+
+    instance.open_requested.connect(lambda new_mode, new_path: open_again(window, new_mode, new_path))
+    instance.start_answering()
+    code = app.exec()
+    instance.release()
+    if getattr(window, "restart_requested", False):
+        start_again()
+    return code
+
+
+def start_again() -> None:
+    arguments = [] if getattr(sys, "frozen", False) else ["-m", "immersion_app.app"]
+    environment_path = str(Path(__file__).resolve().parents[1])
+    if not getattr(sys, "frozen", False):
+        # However this one was started, the new one must find the package.
+        os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [environment_path, os.environ.get("PYTHONPATH")]))
+    QProcess.startDetached(sys.executable, arguments)
 
 
 if __name__ == "__main__":

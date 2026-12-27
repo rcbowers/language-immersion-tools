@@ -169,6 +169,12 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Queue entries may carry `auto_send` (meant for Anki right away, so sent once Anki is ready) and `error` (why it wasn't sent). `queue_store.same_card()` ignores both. `QueueController` owns the queue window; don't change entries while `processing_queue` is true.
 - *Undo* goes through `AnkiService.undo_card_async(payload)`: it deletes the note with the payload's `note_id`, or else the queue entry.
 
+### Keeping data safe
+
+- `core/data_backup.py` keeps rolling copies of the state file in `state/backups`, restores the newest good one when the file is damaged, and makes and applies export files. Never fall back to defaults for a file that exists but can't be read: set it aside first (`is_damaged`, `recover`).
+- Restoring an export only prepares it; `apply_pending_restore()` swaps the files at the next start, before anything is in memory. New JSON files in `state/` or `queue/` are included by themselves.
+- `gui/single_instance.py` holds one lock per data folder. A second start sends its mode and file to the first (`startup.open_again`).
+
 ### Switching modes
 
 - `ModeSwitchController.switch_to(mode)` is the entry point for user-requested mode changes (`ModeSwitchButton` and Ctrl+1-4, listed in `MODE_CHOICES`). Reading and video stay loaded in the background and are resumed; without an open file the file dialog opens.

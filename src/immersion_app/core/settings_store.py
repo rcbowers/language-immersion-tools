@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .anki import AnkiSettings
 from .appearance_manager import available_themes
+from .data_backup import is_damaged, recover
 from .language_config import SUPPORTED_LANGUAGES
 from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
 from .user_data import default_user_data
@@ -125,6 +126,8 @@ def update_settings(changes: dict[str, dict], path: Path | None = None) -> dict:
     Everything else in the file is left untouched. Returns the settings as saved.
     """
     target = path if path is not None else USER_STATE_PATH
+    if is_damaged(target):
+        recover(target)  # never save defaults over a file that only has to be repaired
     payload = _read_raw(path) or default_user_data()
     if isinstance(changes.get("anki"), dict):
         merged = {**AnkiSettings.from_dict(payload.get("anki")).to_dict(), **changes["anki"]}

@@ -53,7 +53,8 @@ def generate_srt_from_video(video_path, output_path=None, model_size="base", lan
         if progress_callback:
             progress_callback("Saving subtitles...")
 
-        with open(output_path, "w", encoding="utf-8") as handle:
+        partial_path = f"{output_path}.part"  # an interrupted write must not cost an existing file
+        with open(partial_path, "w", encoding="utf-8") as handle:
             for idx, seg in enumerate(segments, start=1):
                 start = _format_srt_timestamp(seg.get("start", 0.0))
                 end = _format_srt_timestamp(seg.get("end", 0.0))
@@ -64,6 +65,7 @@ def generate_srt_from_video(video_path, output_path=None, model_size="base", lan
                 handle.write(f"{start} --> {end}\n")
                 handle.write(f"{text}\n\n")
 
+        os.replace(partial_path, output_path)
         logger.info(f"Subtitles saved successfully: {output_path}")
         return output_path
     except Exception as e:

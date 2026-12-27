@@ -5,6 +5,10 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Settings and history are backed up by themselves: the last few versions, and one for each of the last 14 days. If the file is ever damaged, the newest good copy is restored and the app says so, instead of starting empty.
+- *Settings → Export backup* saves settings, history, places and waiting cards to one file, and *Restore backup* brings them back on this or another computer.
+- Starting the app while it is open brings the open window forward, and `immerse read` and the like switch it to that mode. Two copies could overwrite each other's data.
+- *Generate subtitles* asks before replacing a subtitle file, and can keep both.
 - The start page and the Anki badge say exactly what is missing (Anki closed, AnkiConnect add-on missing, deck missing, or a wrong note type), with one button that fixes it. *Create deck* makes the deck without opening Settings.
 - Opening Anki is noticed within about 10 seconds, and cards that were waiting for it are sent by themselves. Turn this off with *Settings → Send waiting cards when Anki opens*, or `auto-send` in `immersion_settings.py`. Cards queued on purpose (Ctrl+Shift+Enter) still wait for you.
 - *Undo* on the message after adding a card, in Reading, Video and Lookup, removes the card from Anki or from the queue.

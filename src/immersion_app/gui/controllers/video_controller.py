@@ -19,6 +19,16 @@ from immersion_app.gui.widgets.subtitle_generator_dialog import SubtitleGenerato
 from immersion_app.media.subtitle_matching import find_best_srt_for_video
 
 
+def free_subtitle_path(target: Path) -> Path:
+    """``film.srt`` -> ``film.generated.srt``, or a numbered name if that is taken too."""
+    candidate = target.with_name(f"{target.stem}.generated{target.suffix}")
+    number = 2
+    while candidate.exists():
+        candidate = target.with_name(f"{target.stem}.generated-{number}{target.suffix}")
+        number += 1
+    return candidate
+
+
 class VideoController:
     def __init__(self, window, video_service, mining_controller, content_browser_manager=None):
         self.window = window
@@ -121,13 +131,33 @@ class VideoController:
         dialog = SubtitleGeneratorDialog(self.window, default_language=get_whisper_language_code(self.window.learning_language))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        worker = self.window.create_subtitle_generation_worker(self.current_video_path, dialog.selected_model(), dialog.selected_language())
+        output_path = self._choose_subtitle_output()
+        if output_path is None:
+            return
+        worker = self.window.create_subtitle_generation_worker(
+            self.current_video_path, dialog.selected_model(), dialog.selected_language(), output_path)
         dialog.status_label.setText("Starting generation...")
         dialog.progress_bar.setVisible(True)
         worker.signals.progress.connect(dialog.status_label.setText)
         worker.signals.finished.connect(lambda srt_path: self._on_generation_finished(dialog, srt_path))
         worker.signals.failed.connect(lambda message: QMessageBox.critical(self.window, "Subtitle Generation Error", message))
         self.window._subtitle_thread_pool.start(worker)
+
+    def _choose_subtitle_output(self) -> str | None:
+        """Where to write generated subtitles; asks before replacing a file. ``None``: cancelled."""
+        target = Path(self.current_video_path).with_suffix(".srt")
+        if not target.exists():
+            return str(target)
+        box = QMessageBox(QMessageBox.Icon.Question, "Subtitles already exist",
+                          f"{target.name} is already beside this video. Keep it?", parent=self.window)
+        keep = box.addButton("Keep both", QMessageBox.ButtonRole.AcceptRole)
+        replace = box.addButton("Replace it", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(keep)
+        box.exec()
+        if box.clickedButton() is replace:
+            return str(target)
+        return str(free_subtitle_path(target)) if box.clickedButton() is keep else None
 
     def _on_generation_finished(self, dialog, srt_path: str):
         dialog.status_label.setText("Finished")

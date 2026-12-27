@@ -68,7 +68,12 @@ def load_queue_entries():
                 logger.info(f"Loaded {len(entries)} queue entries from JSON")
                 return entries
         except Exception as e:
-            logger.warning(f"Failed to load queue from JSON: {e}, trying legacy format")
+            logger.warning(f"Failed to load queue from JSON: {e}, setting it aside and trying legacy format")
+            damaged = QUEUE_JSON_PATH.with_name(f"queued_cards.damaged-{datetime.now():%Y%m%d-%H%M%S}.json")
+            try:
+                QUEUE_JSON_PATH.replace(damaged)  # the next save would overwrite the cards in it
+            except OSError as exc:
+                logger.error(f"Could not set the damaged queue aside: {exc}")
 
     # Try legacy format
     legacy_entries = _read_legacy_queue_entries(LEGACY_QUEUE_PATH)

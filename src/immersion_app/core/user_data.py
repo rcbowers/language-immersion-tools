@@ -11,6 +11,7 @@ from PySide6.QtCore import QRunnable, QThreadPool
 
 from .anki import AnkiSettings
 from .appearance_manager import AppearanceManager
+from .data_backup import BACKUP_INTERVAL, Recovery, back_up, is_damaged, recover
 from .language_config import DEFAULT_LEARNING_LANGUAGE, DEFAULT_NATIVE_LANGUAGE, normalize_language_code
 from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
 
@@ -22,6 +23,16 @@ logger = logging.getLogger(__name__)
 # one) and can be flushed on exit.
 _SAVE_POOL = QThreadPool()
 _SAVE_POOL.setMaxThreadCount(1)
+
+
+# Set when the last load found a damaged file, until the user has been told.
+_recovery: Recovery | None = None
+
+
+def take_recovery() -> Recovery | None:
+    global _recovery
+    recovery, _recovery = _recovery, None
+    return recovery
 
 
 def _write_snapshot(snapshot: dict) -> None:
@@ -37,6 +48,7 @@ def _write_snapshot(snapshot: dict) -> None:
     USER_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     temp_path = USER_STATE_PATH.with_suffix(".tmp")
     temp_path.write_text(json_text, encoding="utf-8")
+    back_up(USER_STATE_PATH, min_age=BACKUP_INTERVAL)
     os.replace(temp_path, USER_STATE_PATH)
     logger.debug("User data saved successfully")
 
@@ -117,8 +129,13 @@ def default_user_data():
 
 
 def load_user_data():
+    global _recovery
     payload = default_user_data()
     loaded_from = None
+    if is_damaged(USER_STATE_PATH):
+        _, _recovery = recover(USER_STATE_PATH)
+    else:
+        back_up(USER_STATE_PATH)
     for path in (USER_STATE_PATH, LEGACY_USER_STATE_PATH):
         if not path.exists():
             continue

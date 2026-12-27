@@ -174,7 +174,7 @@ If local translation fails or the offline dependencies are unavailable, the appl
 
 ## Data storage
 
-Settings, the card queue, study history and logs are all stored in a per-user folder:
+Settings, the card queue, study history and logs are all stored in a per-user folder. *Settings → Export backup* saves all of it except the logs to one file. The folder is:
 
 - Windows: `%APPDATA%\Language Immersion Tools`
 - macOS: `~/Library/Application Support/LanguageImmersionTools`

@@ -59,7 +59,7 @@ from immersion_app.core.translation_service import TranslationService
 from immersion_app.core.user_messages import explain_translation_error
 from immersion_app.core.video_service import VideoService
 from immersion_app.core.paths import DATA_ROOT, PREVIEW_DIR
-from immersion_app.core.user_data import flush_user_data, load_user_data, save_user_data
+from immersion_app.core.user_data import flush_user_data, load_user_data, save_user_data, take_recovery
 from immersion_app.gui.controllers import (
     AnalyticsController,
     LookupController,
@@ -69,6 +69,7 @@ from immersion_app.gui.controllers import (
     WorkspaceController,
 )
 from immersion_app.gui.controllers.anki_setup_controller import AnkiSetupController
+from immersion_app.gui.controllers.backup_controller import BackupController
 from immersion_app.gui.controllers.feedback_controller import FeedbackController
 from immersion_app.gui.controllers.generate_content_controller import GenerateContentController
 from immersion_app.gui.controllers.queue_controller import QueueController
@@ -102,8 +103,9 @@ class SubtitleGenerationSignals(QObject):
 
 
 class SubtitleGeneratorWorker(QRunnable):
-    def __init__(self, video_path, model_size, language):
+    def __init__(self, video_path, model_size, language, output_path=None):
         super().__init__()
+        self.output_path = output_path or str(Path(video_path).with_suffix(".srt"))
         self.video_path = video_path
         self.model_size = model_size
         self.language = language
@@ -113,7 +115,7 @@ class SubtitleGeneratorWorker(QRunnable):
         try:
             path = generate_srt_from_video(
                 self.video_path,
-                output_path=str(Path(self.video_path).with_suffix(".srt")),
+                output_path=self.output_path,
                 model_size=self.model_size,
                 language=self.language,
                 progress_callback=lambda msg: self.signals.progress.emit(msg),
@@ -157,6 +159,7 @@ class _StartupOverlay(QWidget):
 
 
 class UnifiedSentenceMinerWindow(QMainWindow):
+    restart_requested = False
     _popover_active = False  # stays True while the popover is only scrolled out of view
     SUPPORTED_CONTENT_FILTER = "Content Files (*.pdf *.epub *.mp4 *.mkv *.avi *.mov *.webm)"
 
@@ -301,6 +304,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.generate_content_controller = GenerateContentController(self, self.pdf_controller, self.thread_pool)
         self._wire_lookup_mode()
         self.analytics_controller = AnalyticsController(self, self.activity_analytics)
+        self.backup_controller = BackupController(self, self.user_data, self.thread_pool)
         self.settings_controller = SettingsController(self, self.user_data, self.anki_service, thread_pool=self.thread_pool, parent=self)
         self.appearance_manager.appearance_changed.connect(self._on_appearance_changed)
         self.screen_workspace_controller = ScreenWorkspaceController(self)
@@ -332,6 +336,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self._update_command_bar_stats()
         self._startup_overlay.deleteLater()
         self._startup_overlay = None
+        if recovery := take_recovery():
+            self.backup_controller.tell_about_recovery(recovery)
 
     @property
     def doc(self):
@@ -1169,8 +1175,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def _set_status(self, message, level="info", timeout_ms=None):
         self.status_state.show(message, level, timeout_ms)
 
-    def create_subtitle_generation_worker(self, video_path: str, model_size: str, language: str):
-        return SubtitleGeneratorWorker(video_path, model_size, language)
+    def create_subtitle_generation_worker(self, video_path: str, model_size: str, language: str, output_path=None):
+        return SubtitleGeneratorWorker(video_path, model_size, language, output_path)
 
     def _show_card_feedback(self, title: str, payload: dict, variant: str, reason: str = "", undo: bool = False):
         self.feedback_controller.show_card(title, payload, variant, reason, undo=undo)
@@ -1824,6 +1830,21 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def _on_anki_idle(self):
         if self._close_when_anki_idle:
             QTimer.singleShot(0, self.close)
+
+    def restart(self):
+        """Close as usual; ``app.main`` starts the app again once everything is saved."""
+        self.restart_requested = True
+        self.close()
+
+    def bring_forward(self):
+        """Show whichever window the current mode uses, in front."""
+        if self.mode_manager.current_mode == WorkspaceMode.SCREEN:
+            self.screen_workspace_controller.bring_forward()
+            return
+        self.setWindowState((self.windowState() & ~Qt.WindowState.WindowMinimized) | Qt.WindowState.WindowActive)
+        self.show()
+        self.raise_()
+        self.activateWindow()
 
     def closeEvent(self, event):
         if self.mode_manager.current_mode == WorkspaceMode.SCREEN:

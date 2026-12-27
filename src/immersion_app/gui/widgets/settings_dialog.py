@@ -37,6 +37,8 @@ class SettingsDialog(QDialog):
     create_deck_requested = Signal(str, str)  # (connect_url, deck_name)
     open_data_folder_requested = Signal()
     start_anki_requested = Signal()
+    export_backup_requested = Signal()
+    restore_backup_requested = Signal()
     apply_requested = Signal()  # save the values but keep the dialog open
 
     def __init__(self, parent: QWidget | None = None, *, languages: list[tuple[str, str]], data_folder: str):
@@ -191,6 +193,23 @@ class SettingsDialog(QDialog):
         data_row.addWidget(self.data_folder_label, 1)
         data_row.addWidget(open_button)
         form.addRow("Data folder", data_row)
+
+        self.backup_row = QWidget()
+        backup_layout = QHBoxLayout(self.backup_row)
+        backup_layout.setContentsMargins(0, 0, 0, 0)
+        for text, tip, signal in (
+            ("Export backup…", "Save settings, history, places and waiting cards to one file", self.export_backup_requested),
+            ("Restore backup…", "Replace them with those from a backup file", self.restore_backup_requested),
+        ):
+            button = QPushButton(text)
+            button.setToolTip(tip)
+            button.setAutoDefault(False)
+            self._style(button, lambda: Theme.get_button_style("secondary"))
+            button.clicked.connect(signal.emit)
+            backup_layout.addWidget(button)
+        backup_layout.addStretch()
+        form.addRow("Backup", self.backup_row)
+        self._general_form = form
 
         version_label = QLabel(__version__)
         self._style(version_label, lambda: Theme.get_label_style("caption"))
