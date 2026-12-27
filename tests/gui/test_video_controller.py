@@ -27,6 +27,9 @@ class MockMediaPlayer(QObject):
     def duration(self):
         return 0
 
+    def playbackState(self):
+        return QMediaPlayer.PlaybackState.PausedState
+
     def setSource(self, url):
         pass
 

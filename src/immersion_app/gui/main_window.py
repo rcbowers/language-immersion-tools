@@ -9,7 +9,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QThreadPool, QTimer, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -75,6 +75,7 @@ from immersion_app.gui.controllers.generate_content_controller import GenerateCo
 from immersion_app.gui.controllers.queue_controller import QueueController
 from immersion_app.gui.controllers.settings_controller import SettingsController
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
+from immersion_app.gui.controllers.subtitle_generation_controller import SubtitleGenerationController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
 from immersion_app.gui.widgets.getting_started_panel import GettingStartedPanel
 from immersion_app.gui.widgets.lookup_panel import LookupPanel
@@ -92,44 +93,11 @@ from immersion_app.gui.widgets.pdf_status_bar import PDFStatusBar
 from immersion_app.gui.widgets.shortcut_panel import ShortcutPanel
 from immersion_app.gui.widgets.transport_bar import TransportBar
 from immersion_app.gui.theme import Theme
-from immersion_app.integrations.subtitle_generation import generate_srt_from_video
+from immersion_app.media.subtitle_parser import SUBTITLE_SUFFIXES
 
 
 
-class SubtitleGenerationSignals(QObject):
-    progress = Signal(str)
-    finished = Signal(str)
-    failed = Signal(str)
-
-
-class SubtitleGeneratorWorker(QRunnable):
-    def __init__(self, video_path, model_size, language, output_path=None):
-        super().__init__()
-        self.output_path = output_path or str(Path(video_path).with_suffix(".srt"))
-        self.video_path = video_path
-        self.model_size = model_size
-        self.language = language
-        self.signals = SubtitleGenerationSignals()
-
-    def run(self):
-        try:
-            path = generate_srt_from_video(
-                self.video_path,
-                output_path=self.output_path,
-                model_size=self.model_size,
-                language=self.language,
-                progress_callback=lambda msg: self.signals.progress.emit(msg),
-            )
-            try:
-                self.signals.finished.emit(path)
-            except RuntimeError:
-                return
-        except Exception as exc:
-            logger.error(f"Subtitle generation worker failed for {self.video_path}: {exc}", exc_info=True)
-            try:
-                self.signals.failed.emit(str(exc))
-            except RuntimeError:
-                return
+SUBTITLE_FILE_FILTER = f"Subtitles ({' '.join('*' + suffix for suffix in SUBTITLE_SUFFIXES)})"
 
 
 class _StartupOverlay(QWidget):
@@ -169,7 +137,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.resize(1680, 980)
 
         self.thread_pool = QThreadPool.globalInstance()
-        self._subtitle_thread_pool = QThreadPool.globalInstance()
         self.user_data = load_user_data()
         configure_anki(AnkiSettings.from_dict(self.user_data.get("anki")))
         self.appearance_manager = AppearanceManager(
@@ -298,6 +265,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.pdf_controller = PDFController(self, self.pdf_service, self.selection, self.mining_controller, self.content_browser_manager)
         self.find_controller = FindController(self, self.pdf_service, self.pdf_controller, self.find_bar)
         self.video_controller = VideoController(self, self.video_service, self.mining_controller, self.content_browser_manager)
+        self.subtitle_generation_controller = SubtitleGenerationController(self, self.video_controller, self.thread_pool)
         self.mining_controller.editing_started.connect(self.video_controller.pause_for_editing)
         self.mining_controller.editing_finished.connect(self.video_controller.resume_after_editing)
         self.workspace_controller = WorkspaceController(self, self.pdf_controller, self.video_controller)
@@ -322,6 +290,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self._refresh_anki_status()
         self.anki_service.start_watching()
         self._apply_theme(refresh_pdf=False)
+        self.transport_bar.set_generation_note(self.subtitle_generation_controller.explain_missing())
+        self.video_controller.apply_playback_preferences()
         self._startup_overlay = _StartupOverlay(self)
         self._startup_overlay.show()
         QTimer.singleShot(0, self._deferred_startup)
@@ -358,6 +328,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.media_player.playbackStateChanged.connect(self._on_playback_state_changed)
         self.media_player.errorOccurred.connect(self._on_media_error)
         self.media_player.mediaStatusChanged.connect(self._on_media_status_changed)
+        self.video_controller.apply_playback_preferences()
 
     def _build_ui(self):
         # Create main container
@@ -408,7 +379,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.translation_popover.add_requested.connect(self._add_now)
         self.translation_popover.edit_requested.connect(self._edit_card)
         self.translation_popover.retry_requested.connect(lambda: self.mining_controller.retry_translation())
-        self.translation_popover.closed.connect(self._on_popover_closed)
+        self.translation_popover.closed.connect(lambda: self.video_controller.resume_after_lookup())
         self.translation_popover.alternative_chosen.connect(self._on_alternative_chosen)
         self.feedback_controller = FeedbackController(self, self.status_state)
 
@@ -694,6 +665,18 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         seek_fwd_action.triggered.connect(lambda: self._seek_relative(5000))
         self.addAction(seek_fwd_action)
         self.shortcut_manager.add_shortcut('video', seek_fwd_action)
+
+        # VIDEO: Subtitle lines
+        for name, keys, action in (
+            ("Previous Subtitle", "Shift+Left", lambda: self.video_controller.go_to_subtitle(-1)),
+            ("Next Subtitle", "Shift+Right", lambda: self.video_controller.go_to_subtitle(1)),
+            ("Replay Subtitle", "R", self._replay_subtitle),
+        ):
+            line_action = QAction(name, self)
+            line_action.setShortcut(QKeySequence(keys))
+            line_action.triggered.connect(lambda _checked=False, action=action: action())
+            self.addAction(line_action)
+            self.shortcut_manager.add_shortcut('video', line_action)
 
         # VIDEO: Subtitle offset (Ctrl+Left/Right = ±500ms)
         sub_offset_back_action = QAction("Subtitle Offset -500ms", self)
@@ -1156,6 +1139,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.transport_bar = TransportBar()
         self.transport_bar.play_pause_clicked.connect(self._toggle_play_pause)
         self.transport_bar.replay_clicked.connect(self._replay_subtitle)
+        self.transport_bar.subtitle_step_requested.connect(lambda step: self.video_controller.go_to_subtitle(step))
         self.transport_bar.slider_pressed.connect(self._on_slider_pressed)
         self.transport_bar.slider_released.connect(self._on_slider_released)
         self.transport_bar.slider_moved.connect(self._on_slider_moved)
@@ -1174,9 +1158,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _set_status(self, message, level="info", timeout_ms=None):
         self.status_state.show(message, level, timeout_ms)
-
-    def create_subtitle_generation_worker(self, video_path: str, model_size: str, language: str, output_path=None):
-        return SubtitleGeneratorWorker(video_path, model_size, language, output_path)
 
     def _show_card_feedback(self, title: str, payload: dict, variant: str, reason: str = "", undo: bool = False):
         self.feedback_controller.show_card(title, payload, variant, reason, undo=undo)
@@ -1408,16 +1389,14 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         if self.mode_manager.current_mode in (WorkspaceMode.PDF, WorkspaceMode.VIDEO):
             self.mining_controller.edit_card()
 
-    def _on_popover_closed(self):
-        """Handle popover close event."""
-        pass
-
     def _on_escape(self):
-        """Close the popover first, then the find bar."""
+        """Close the popover first, then the find bar, then leave fullscreen."""
         if self.translation_popover.isVisible():
             self._close_popover()
         elif not self.find_bar.isHidden():
             self.find_controller.close()
+        elif self.isFullScreen():
+            self._toggle_fullscreen()
         elif self.mode_manager.current_mode == WorkspaceMode.LOOKUP:
             self.lookup_controller.cancel()
 
@@ -1483,13 +1462,11 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _on_speed_changed(self, speed: float):
         """Handle playback speed change."""
-        if self.media_player:
-            self.media_player.setPlaybackRate(speed)
+        self.video_controller.set_speed(speed)
 
     def _on_volume_changed(self, value: int):
         """Handle volume change (0-100)."""
-        if self.audio_output:
-            self.audio_output.setVolume(value / 100.0)
+        self.video_controller.set_volume(value)
 
     def _clean_word(self, value):
         start = 0
@@ -1660,7 +1637,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.pdf_controller.fit_width()
 
     def _open_subtitle_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Load subtitles", "", "SRT Files (*.srt)")
+        path, _ = QFileDialog.getOpenFileName(self, "Load subtitles", "", SUBTITLE_FILE_FILTER)
         if not path:
             return
         self._load_subtitles(path)
@@ -1675,12 +1652,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.current_srt_path = self.video_service.current_srt_path
 
     def _generate_subtitles_interactive(self):
-        self.video_controller.generate_subtitles_interactive()
-
-    def _on_subtitle_generation_finished(self, dialog, srt_path):
-        dialog.status_label.setText("Finished")
-        self._load_subtitles(srt_path)
-        self._set_status(f"Generated subtitles: {Path(srt_path).name}")
+        self.subtitle_generation_controller.open()
 
     def _on_subtitle_click(self, word, token_index, modifiers):
         self.video_controller.on_subtitle_click(token_index, modifiers)
@@ -1859,6 +1831,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.usage_tracker.finalize_current_session()
         self._persist_session()
         self.generate_content_controller.cancel()
+        self.subtitle_generation_controller.cancel()
         # Drop queued background work (prefetch translations etc.) and give running tasks a moment.
         self.thread_pool.clear()
         self.translation_service.shutdown(timeout_ms=1500)

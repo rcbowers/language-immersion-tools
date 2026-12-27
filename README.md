@@ -21,7 +21,7 @@ LIT also tracks analytics about your activity and progress if you're into that k
 ## Features
 
 - PDF/EPUB reader (EPUB page numbers depend on the reader's fixed page layout). Click a word to translate it, Shift+click to translate phrase, or hold Ctrl and hover for a quick lookup. 
-- Video player with clickable subtitles. Load an `.srt` file. Subtitles can be clicked and mined into Anki cards just like documents.
+- Video player with clickable subtitles. Load an `.srt`, `.vtt` or `.ass` file. Subtitles can be clicked and mined into Anki cards just like documents.
 - Automated Anki card generation. Following the Refold method (refold.la/roadmap/library/sentence-mining), you can click "add to Anki" after translating a word or phrase to automatically generate an Anki card. The front of the card contains the sentence the word came from (dynamically detected by the app) with the target word highlighted, and the back shows the target word's translation.
 - Automatic offline-first translation. Uses local MarianMT when available, with Google Translate fallback.
 - Screen Miner for mining subtitles from another application and Lookup Mode for words from paper or other external text. All four modes share translation, Anki settings and the card queue.
@@ -104,11 +104,12 @@ The **Getting started** checklist walks you through setup:
 | Find in the document (PDF/EPUB) | Ctrl+F, then Enter / Shift+Enter for next / previous |
 | Previous / next page (PDF) | ← / → |
 | Play / pause, seek 5 s (video) | Space, ← / → |
+| Previous / next subtitle, replay it (video) | Shift+← / Shift+→, R |
 | Shift subtitles ±0.5 s | Ctrl+← / Ctrl+→ |
 | Zoom in / out / fit width (PDF) | Ctrl+= / Ctrl+- / Ctrl+0 |
 | Subtitle size (video) | Ctrl+= / Ctrl+- |
 | Fullscreen | F11 or F |
-| Close the translation popover, then the find bar | Esc |
+| Close the translation popover, then the find bar, then leave fullscreen | Esc |
 | Settings | Ctrl+, |
 
 If Anki isn't ready when you add a card, the card waits in a queue and is sent by itself once Anki is open (turn this off in *Settings → Send waiting cards when Anki opens*). Cards you queue on purpose with Ctrl+Shift+Enter wait until you send them. *View queue* shows the waiting cards and why each one wasn't sent; edit, delete or send them there.

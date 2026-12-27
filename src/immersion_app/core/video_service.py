@@ -9,6 +9,9 @@ from PySide6.QtCore import QObject, Signal
 from immersion_app.media.subtitle_parser import SRTParser
 
 
+_SEEK_TOLERANCE_MS = 50
+
+
 class VideoService(QObject):
     subtitles_loaded = Signal(int)
     subtitles_cleared = Signal()
@@ -35,6 +38,14 @@ class VideoService(QObject):
             return None
         lookup_position = max(0, position_ms - self.subtitle_offset_ms)
         return self.subtitle_parser.get_subtitle_at_time(lookup_position)
+
+    def neighbour_start(self, position_ms: int, step: int) -> int | None:
+        """Where the next (``step`` 1) or previous (-1) line starts in the video, or ``None``."""
+        if self.subtitle_parser is None:
+            return None
+        # A seek can land a little before the start it aimed at.
+        subtitle = self.subtitle_parser.neighbour(position_ms - self.subtitle_offset_ms + _SEEK_TOLERANCE_MS, step)
+        return None if subtitle is None else max(0, subtitle.start_ms + self.subtitle_offset_ms)
 
     def set_offset(self, milliseconds: int):
         self.subtitle_offset_ms = milliseconds

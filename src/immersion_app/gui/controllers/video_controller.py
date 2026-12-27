@@ -9,24 +9,12 @@ logger = logging.getLogger(__name__)
 
 from PySide6.QtCore import QTimer, Qt, QUrl
 from PySide6.QtMultimedia import QMediaPlayer
-from PySide6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtWidgets import QMessageBox
 
-from immersion_app.core.language_config import get_whisper_language_code
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.recent_files import add_recent_file
 from immersion_app.core.user_data import save_user_data
-from immersion_app.gui.widgets.subtitle_generator_dialog import SubtitleGeneratorDialog
 from immersion_app.media.subtitle_matching import find_best_srt_for_video
-
-
-def free_subtitle_path(target: Path) -> Path:
-    """``film.srt`` -> ``film.generated.srt``, or a numbered name if that is taken too."""
-    candidate = target.with_name(f"{target.stem}.generated{target.suffix}")
-    number = 2
-    while candidate.exists():
-        candidate = target.with_name(f"{target.stem}.generated-{number}{target.suffix}")
-        number += 1
-    return candidate
 
 
 class VideoController:
@@ -45,6 +33,11 @@ class VideoController:
         self._pending_restore_ms = 0
         self._restore_connected = False
         self._resume_after_edit = False
+        self._resume_after_lookup = False
+        self._preferences_save_timer = QTimer()  # the volume slider reports every step
+        self._preferences_save_timer.setSingleShot(True)
+        self._preferences_save_timer.setInterval(1000)
+        self._preferences_save_timer.timeout.connect(lambda: save_user_data(self.window.user_data))
 
     def load_video(self, path: str, restore_position_ms: int = 0):
         video_path = Path(path)
@@ -66,6 +59,7 @@ class VideoController:
             self.window.media_player.mediaStatusChanged.disconnect(self._on_restore_status_changed)
             self._restore_connected = False
         self._pending_restore_ms = restore_position_ms
+        self._resume_after_lookup = False
         self.window._ensure_media_player()
         # Setting the source a player already holds is a no-op, so no "loaded" status
         # would arrive to restore the position when the same video is reopened.
@@ -120,49 +114,11 @@ class VideoController:
             return
         self.window.current_srt_path = srt_path
         self.window._persist_session()
-        self.window._set_status(f"Loaded subtitles: {Path(srt_path).name}")
         if parser.subtitles:
+            self.window._set_status(f"Loaded subtitles: {Path(srt_path).name}")
             self.current_subtitle = None
-
-    def generate_subtitles_interactive(self):
-        if not self.current_video_path:
-            QMessageBox.information(self.window, "No Video", "Open a video source first.")
-            return
-        dialog = SubtitleGeneratorDialog(self.window, default_language=get_whisper_language_code(self.window.learning_language))
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        output_path = self._choose_subtitle_output()
-        if output_path is None:
-            return
-        worker = self.window.create_subtitle_generation_worker(
-            self.current_video_path, dialog.selected_model(), dialog.selected_language(), output_path)
-        dialog.status_label.setText("Starting generation...")
-        dialog.progress_bar.setVisible(True)
-        worker.signals.progress.connect(dialog.status_label.setText)
-        worker.signals.finished.connect(lambda srt_path: self._on_generation_finished(dialog, srt_path))
-        worker.signals.failed.connect(lambda message: QMessageBox.critical(self.window, "Subtitle Generation Error", message))
-        self.window._subtitle_thread_pool.start(worker)
-
-    def _choose_subtitle_output(self) -> str | None:
-        """Where to write generated subtitles; asks before replacing a file. ``None``: cancelled."""
-        target = Path(self.current_video_path).with_suffix(".srt")
-        if not target.exists():
-            return str(target)
-        box = QMessageBox(QMessageBox.Icon.Question, "Subtitles already exist",
-                          f"{target.name} is already beside this video. Keep it?", parent=self.window)
-        keep = box.addButton("Keep both", QMessageBox.ButtonRole.AcceptRole)
-        replace = box.addButton("Replace it", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(keep)
-        box.exec()
-        if box.clickedButton() is replace:
-            return str(target)
-        return str(free_subtitle_path(target)) if box.clickedButton() is keep else None
-
-    def _on_generation_finished(self, dialog, srt_path: str):
-        dialog.status_label.setText("Finished")
-        self.load_subtitles(srt_path)
-        self.window._set_status(f"Generated subtitles: {Path(srt_path).name}")
+        else:
+            self.window._set_status(f"No subtitles were found in {Path(srt_path).name}.", "warning")
 
     def on_subtitle_click(self, token_index: int, modifiers):
         if not self.current_subtitle:
@@ -186,6 +142,11 @@ class VideoController:
         else:
             first, last = selected_indices[0], selected_indices[-1]
             translation_text = self.current_subtitle.text[words[first].start:words[last].end].strip()
+        # Changing the selection closes the open translation, which must not start the video in between.
+        paused_here, self._resume_after_lookup = self._resume_after_lookup, False
+        if self._pause_on_click and self._is_playing():
+            self.window.media_player.pause()
+            paused_here = True
         self.window.selection.set_video_selection(
             word=display_word,
             sentence=self.current_subtitle.text,
@@ -195,6 +156,7 @@ class VideoController:
         self.window.current_source_location = self.window._fmt_ms(self.window.media_player.position())
         self.window.subtitle_label.highlight_word_range(selected_indices[0], selected_indices[-1])
         self.mining_controller.request_translation(translation_text)
+        self._resume_after_lookup = paused_here
 
     def on_position_changed(self, position: int):
         # A paused video in the background must not overwrite another mode's source location.
@@ -251,28 +213,81 @@ class VideoController:
             self.mining_controller.prefetch_translations(words)
             self.window._close_popover()
 
+    def go_to_subtitle(self, step: int):
+        """Jump to the start of the next (1) or previous (-1) line."""
+        player = self.window.media_player
+        start = self.video_service.neighbour_start(player.position(), step) if player is not None else None
+        if start is not None:
+            player.setPosition(start)
+
+    # ---- speed and volume ------------------------------------------------
+    @property
+    def _preferences(self) -> dict:
+        return self.window.user_data.setdefault("preferences", {})
+
+    def apply_playback_preferences(self):
+        """Put the remembered speed and volume on the player and its controls."""
+        speed = float(self._preferences.get("video_playback_speed", 1.0))
+        volume = int(self._preferences.get("video_volume", 100))
+        self.window.transport_bar.set_speed(speed)
+        self.window.transport_bar.set_volume(volume / 100)
+        if self.window.media_player is not None:
+            self.window.media_player.setPlaybackRate(speed)
+            self.window.audio_output.setVolume(volume / 100)
+
+    def set_speed(self, speed: float):
+        self._remember("video_playback_speed", speed)
+
+    def set_volume(self, volume: int):
+        self._remember("video_volume", volume)
+
+    def _remember(self, name: str, value):
+        self._preferences[name] = value
+        self.apply_playback_preferences()
+        self._preferences_save_timer.start()
+
+    # ---- pausing ---------------------------------------------------------
+    @property
+    def _pause_on_click(self) -> bool:
+        return bool(getattr(self.window, "user_data", {}).get("preferences", {}).get("pause_on_click", True))
+
+    def _is_playing(self) -> bool:
+        player = self.window.media_player
+        return player is not None and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+
+    def resume_after_lookup(self):
+        """The translation was closed: go on if clicking the word paused the video."""
+        if not self._resume_after_lookup:
+            return
+        self._resume_after_lookup = False
+        if self.mining_controller.edit_dialog is not None:
+            self._resume_after_edit = True  # closed to edit the card
+        elif self.window.mode_manager.current_mode == WorkspaceMode.VIDEO:
+            self.window.media_player.play()
+
     def replay_subtitle(self):
         if self.current_subtitle:
             self.window.media_player.setPosition(self.current_subtitle.start_ms)
 
     def pause(self):
-        player = self.window.media_player
-        if player is not None and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
-            player.pause()
+        if self._is_playing():
+            self.window.media_player.pause()
 
     def pause_for_editing(self):
-        player = self.window.media_player
-        self._resume_after_edit = (
-            player is not None and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
-        )
+        self._resume_after_edit = self._resume_after_edit or self._is_playing()
         self.pause()
 
     def resume_after_editing(self):
-        if self._resume_after_edit and self.window.mode_manager.current_mode == WorkspaceMode.VIDEO:
+        resume, self._resume_after_edit = self._resume_after_edit, False
+        if not resume or self.window.mode_manager.current_mode != WorkspaceMode.VIDEO:
+            return
+        if self._pause_on_click and self.window.translation_popover.isVisible():
+            self._resume_after_lookup = True  # editing was cancelled and the translation is back
+        else:
             self.window.media_player.play()
-        self._resume_after_edit = False
 
     def toggle_play_pause(self):
+        self._resume_after_lookup = False
         if self.window.media_player.playbackState() == self.window.media_player.PlaybackState.PlayingState:
             self.window.media_player.pause()
         else:

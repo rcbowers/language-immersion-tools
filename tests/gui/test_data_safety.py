@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 from immersion_app.core.data_backup import Recovery
 from immersion_app.gui.controllers import backup_controller as bc
 from immersion_app.gui.controllers import settings_controller as sc
-from immersion_app.gui.controllers import video_controller as vc
+from immersion_app.gui.controllers import subtitle_generation_controller as sgc
 from immersion_app.gui.single_instance import SingleInstance
 
 SRC = Path(__file__).resolve().parents[2] / "src"
@@ -138,9 +138,9 @@ def test_running_app_repairs_a_damaged_file_from_memory(qapp, tmp_path, monkeypa
 def test_existing_subtitles_are_only_replaced_on_request(qtbot, tmp_path, monkeypatch, button, expected):
     window = QWidget()
     qtbot.addWidget(window)
-    controller = vc.VideoController(window, None, None)
-    controller.current_video_path = str(tmp_path / "film.mp4")
-    assert controller._choose_subtitle_output() == str(tmp_path / "film.srt")  # nothing to ask
+    controller = sgc.SubtitleGenerationController(window, None)
+    film = str(tmp_path / "film.mp4")
+    assert controller._choose_output(film) == str(tmp_path / "film.srt")  # nothing to ask
     (tmp_path / "film.srt").touch()
     (tmp_path / "film.generated.srt").touch()
 
@@ -148,4 +148,4 @@ def test_existing_subtitles_are_only_replaced_on_request(qtbot, tmp_path, monkey
         next(b for b in box.buttons() if b.text().replace("&", "") == button).click()
 
     monkeypatch.setattr(QMessageBox, "exec", click)
-    assert controller._choose_subtitle_output() == (expected and str(tmp_path / expected))
+    assert controller._choose_output(film) == (expected and str(tmp_path / expected))

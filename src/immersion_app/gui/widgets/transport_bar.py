@@ -28,6 +28,7 @@ class TransportBar(QWidget):
 
     play_pause_clicked = Signal()
     replay_clicked = Signal()
+    subtitle_step_requested = Signal(int)  # -1 previous line, 1 next line
     seek_requested = Signal(int)  # milliseconds
     speed_changed = Signal(float)  # 0.5 to 2.0
     slider_pressed = Signal()
@@ -73,27 +74,19 @@ class TransportBar(QWidget):
         self.play_pause_button.clicked.connect(self.play_pause_clicked.emit)
         layout.addWidget(self.play_pause_button)
 
-        # Replay button (jump to subtitle start)
+        # Subtitle lines: previous, replay, next (styled in refresh_theme)
+        self.previous_line_button = QPushButton("⏮")
+        self.previous_line_button.setToolTip("Previous subtitle (Shift+Left)")
+        self.previous_line_button.clicked.connect(lambda: self.subtitle_step_requested.emit(-1))
         self.replay_button = QPushButton("↻")
-        self.replay_button.setToolTip("Replay the current subtitle")
-        self.replay_button.setFixedSize(28, 28)
-        self.replay_button.setStyleSheet(f"""
-            QPushButton {{
-                background-color: transparent;
-                color: white;
-                border: none;
-                border-radius: 4px;
-                font-size: 16px;
-            }}
-            QPushButton:hover {{
-                background-color: rgba(255, 255, 255, 0.1);
-            }}
-            QPushButton:pressed {{
-                background-color: rgba(255, 255, 255, 0.2);
-            }}
-        """)
+        self.replay_button.setToolTip("Replay the current subtitle (R)")
         self.replay_button.clicked.connect(self.replay_clicked.emit)
-        layout.addWidget(self.replay_button)
+        self.next_line_button = QPushButton("⏭")
+        self.next_line_button.setToolTip("Next subtitle (Shift+Right)")
+        self.next_line_button.clicked.connect(lambda: self.subtitle_step_requested.emit(1))
+        self.line_buttons = (self.previous_line_button, self.replay_button, self.next_line_button)
+        for button in self.line_buttons:
+            layout.addWidget(button)
 
         # Time display
         self.time_label = QLabel("00:00 / 00:00")
@@ -214,7 +207,7 @@ class TransportBar(QWidget):
         self.subtitles_button.clicked.connect(self._show_subtitles_menu)
         self.subtitles_menu = QMenu(self)
         self.subtitles_menu.addAction("Load subtitles…\tCtrl+L", self.load_subtitles_requested.emit)
-        self.subtitles_menu.addAction("Generate subtitles…", self.generate_subtitles_requested.emit)
+        self.generate_action = self.subtitles_menu.addAction("Generate subtitles…", self.generate_subtitles_requested.emit)
         layout.addWidget(self.subtitles_button)
 
         # Volume slider
@@ -249,6 +242,17 @@ class TransportBar(QWidget):
         corner = self.subtitles_button.mapToGlobal(self.subtitles_button.rect().topLeft())
         corner.setY(corner.y() - self.subtitles_menu.sizeHint().height())
         self.subtitles_menu.popup(corner)
+
+    def set_generation_note(self, note: str):
+        """``note``: why subtitles can't be generated here; empty if they can."""
+        self.generate_action.setEnabled(not note)
+        self.generate_action.setText(note or "Generate subtitles…")
+
+    def set_speed(self, speed: float):
+        """Show ``speed`` without emitting a change."""
+        self.speed_combo.blockSignals(True)
+        self.speed_combo.setCurrentText(f"{speed:g}x")
+        self.speed_combo.blockSignals(False)
 
     def _on_speed_changed(self, text):
         """Parse speed text and emit signal."""
@@ -313,22 +317,23 @@ class TransportBar(QWidget):
                 background-color: #3d4ed9;
             }}
         """)
-        self.replay_button.setFixedSize(int(28 * s), int(28 * s))
-        self.replay_button.setStyleSheet(f"""
-            QPushButton {{
-                background-color: transparent;
-                color: white;
-                border: none;
-                border-radius: 4px;
-                font-size: {int(16 * s)}px;
-            }}
-            QPushButton:hover {{
-                background-color: rgba(255, 255, 255, 0.1);
-            }}
-            QPushButton:pressed {{
-                background-color: rgba(255, 255, 255, 0.2);
-            }}
-        """)
+        for button in self.line_buttons:
+            button.setFixedSize(int(28 * s), int(28 * s))
+            button.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: transparent;
+                    color: white;
+                    border: none;
+                    border-radius: 4px;
+                    font-size: {int(16 * s)}px;
+                }}
+                QPushButton:hover {{
+                    background-color: rgba(255, 255, 255, 0.1);
+                }}
+                QPushButton:pressed {{
+                    background-color: rgba(255, 255, 255, 0.2);
+                }}
+            """)
         self.time_label.setFixedWidth(int(110 * s))
         self.time_label.setStyleSheet(f"""
             QLabel {{

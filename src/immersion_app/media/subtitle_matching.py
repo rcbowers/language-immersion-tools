@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import unicodedata
 
+from immersion_app.media.subtitle_parser import SUBTITLE_SUFFIXES
+
 logger = logging.getLogger(__name__)
 
 
@@ -44,13 +46,14 @@ def find_best_srt_for_video(video_path: str) -> str | None:
         logger.warning(f"Video file not found: {video_path}")
         return None
 
-    exact = video.with_suffix(".srt")
-    if exact.exists():
-        logger.info(f"Found exact match subtitle file: {exact}")
-        return str(exact)
+    for suffix in SUBTITLE_SUFFIXES:
+        exact = video.with_suffix(suffix)
+        if exact.exists():
+            logger.info(f"Found exact match subtitle file: {exact}")
+            return str(exact)
 
     parent = video.parent
-    candidates = sorted(parent.glob("*.srt"))
+    candidates = sorted(path for path in parent.iterdir() if path.suffix.lower() in SUBTITLE_SUFFIXES)
     if not candidates:
         logger.info(f"No subtitle files found in {parent}")
         return None

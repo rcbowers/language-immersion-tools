@@ -5,6 +5,11 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Video: clicking a word pauses the video, and closing the translation continues it. Turn this off with *Settings → Pause the video while a translation is open*.
+- Video: subtitles in `.vtt`, `.ass` and `.ssa` files, also as Lookup sources.
+- Video: Shift+Left and Shift+Right (or ⏮ and ⏭) jump to the previous and next subtitle, and R replays the current one.
+- Video: playback speed and volume are remembered.
+- *Generate subtitles* shows how far it is and how long it will still take, can be cancelled, and lets you go on watching meanwhile. It can detect the spoken language.
 - Settings and history are backed up by themselves: the last few versions, and one for each of the last 14 days. If the file is ever damaged, the newest good copy is restored and the app says so, instead of starting empty.
 - *Settings → Export backup* saves settings, history, places and waiting cards to one file, and *Restore backup* brings them back on this or another computer.
 - Starting the app while it is open brings the open window forward, and `immerse read` and the like switch it to that mode. Two copies could overwrite each other's data.
@@ -43,6 +48,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- Esc also leaves fullscreen.
+- *Generate subtitles* is greyed out and says what is missing when Whisper or FFmpeg isn't installed.
 - A card is kept in the queue when its deck or note type is missing in Anki, instead of being refused.
 - The message after adding a card is short: word, translation and deck.
 - Android, *Read*: the title in a book's top bar has its own line.
@@ -63,6 +70,9 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Offline translation (MarianMT) runs through CTranslate2 when it is installed: about 4x faster per translation on CPU (a word ~0.03 s, a sentence ~0.25 s) and the model loads in about a second instead of 25-30 s, because torch and transformers are no longer imported. Each language pair is converted to int8 once on first use (about a minute, cached in the data folder under `models/ctranslate2`). int8 can word a short phrase slightly differently from the original model. Without `ctranslate2`, or if the conversion fails, the transformers/torch path is used as before.
 
 ### Fixed
+- Subtitle files that aren't UTF-8 (older Western European, Japanese and Chinese encodings) load correctly, and formatting tags such as `<i>` no longer show up as words.
+- Video: a long subtitle stays visible after a shorter one that overlaps it has ended.
+- *Generate subtitles* no longer closes its own progress window.
 - Reading and Video: when a word can't be translated, the translation box stays open, says why in plain words and offers *Retry*. It used to disappear without a message. You can also type the translation yourself with *Edit*.
 - Opening Anki late (or the app checking before Anki had finished loading) no longer leaves cards going to the offline queue. Each new card now tries AnkiConnect, and a successful add marks Anki as connected again.
 - The invisible Screen Miner no longer leaves a thin lavender line along its bottom edge on scaled displays.

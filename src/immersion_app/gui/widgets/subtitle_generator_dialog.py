@@ -1,65 +1,107 @@
-from PySide6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QVBoxLayout
+"""Choices for generating subtitles, and the progress while it runs."""
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QDialog, QFormLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.no_scroll_combo import NoScrollComboBox
+
+_QUALITIES = (
+    ("Fastest, many mistakes", "tiny"),
+    ("Fast", "base"),
+    ("Better, slow", "small"),
+    ("Best, very slow", "medium"),
+)
 
 
 class SubtitleGeneratorDialog(QDialog):
-    def __init__(self, parent=None, default_language="es"):
+    """Closing it while subtitles are being made only hides it; *Cancel* stops the work."""
+
+    start_requested = Signal()
+    cancel_requested = Signal()
+    hidden_while_running = Signal()
+
+    def __init__(self, parent=None, *, languages: list[tuple[str, str]], default_language: str = "es"):
+        """``languages``: (Whisper code, label) pairs."""
         super().__init__(parent)
-        self.setWindowTitle("Generate Subtitles")
-        self.resize(420, 220)
-        self.setStyleSheet(f"QDialog {{ background-color: {Theme.BG}; }}")
-
+        self.setWindowTitle("Generate subtitles")
+        self.setMinimumWidth(Theme.SUBTITLE_DIALOG_WIDTH)
+        self._running = False
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(16)
+        layout.setContentsMargins(*[Theme.DIALOG_MARGIN] * 4)
+        layout.setSpacing(Theme.DIALOG_SPACING)
 
-        model_row = QHBoxLayout()
-        model_label = QLabel("Model:")
-        model_label.setStyleSheet(Theme.get_label_style("body"))
-        model_row.addWidget(model_label)
-        self.model_combo = QComboBox()
-        self.model_combo.addItems(["tiny", "base", "small", "medium"])
-        self.model_combo.setCurrentText("base")
-        model_row.addWidget(self.model_combo)
-        layout.addLayout(model_row)
+        form = QFormLayout()
+        self.model_combo = NoScrollComboBox()
+        for label, model in _QUALITIES:
+            self.model_combo.addItem(label, model)
+        self.model_combo.setCurrentIndex(self.model_combo.findData("base"))
+        self.language_combo = NoScrollComboBox()
+        self.language_combo.addItem("Detect it", None)
+        for code, label in languages:
+            self.language_combo.addItem(label, code)
+        self.language_combo.setCurrentIndex(max(0, self.language_combo.findData(default_language)))
+        form.addRow("Quality", self.model_combo)
+        form.addRow("Spoken language", self.language_combo)
+        layout.addLayout(form)
 
-        language_row = QHBoxLayout()
-        lang_label = QLabel("Language:")
-        lang_label.setStyleSheet(Theme.get_label_style("body"))
-        language_row.addWidget(lang_label)
-        self.language_input = QLineEdit(default_language or "es")
-        self.language_input.setStyleSheet(Theme.get_input_style())
-        language_row.addWidget(self.language_input)
-        layout.addLayout(language_row)
-
-        self.status_label = QLabel("Ready")
-        self.status_label.setStyleSheet(Theme.get_label_style("caption"))
+        self.status_label = QLabel("Whisper listens to the video on this computer. The first time, it downloads its model.")
+        self.status_label.setWordWrap(True)
+        self.status_label.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.status_label)
         self.progress_bar = QProgressBar()
-        self.progress_bar.setRange(0, 0)
-        self.progress_bar.setVisible(False)
+        self.progress_bar.hide()
         layout.addWidget(self.progress_bar)
 
-        button_row = QHBoxLayout()
-        button_row.setSpacing(8)
-        start_button = QPushButton("Generate")
-        start_button.setStyleSheet(Theme.get_button_style("primary"))
-        cancel_button = QPushButton("Cancel")
-        cancel_button.setStyleSheet(Theme.get_button_style("secondary"))
-        start_button.clicked.connect(self.accept)
-        cancel_button.clicked.connect(self.reject)
-        button_row.addWidget(start_button)
-        button_row.addWidget(cancel_button)
-        layout.addLayout(button_row)
+        row = QHBoxLayout()
+        row.addStretch()
+        self.start_button = QPushButton("Generate")
+        self.start_button.clicked.connect(self.start_requested.emit)
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setAutoDefault(False)
+        self.cancel_button.clicked.connect(self._on_cancel)
+        row.addWidget(self.start_button)
+        row.addWidget(self.cancel_button)
+        layout.addLayout(row)
+        self.refresh_theme()
 
-    def refresh_theme(self):
-        self.setStyleSheet(f"QDialog {{ background-color: {Theme.BG}; }}")
-        self.language_input.setStyleSheet(Theme.get_input_style())
+    def selected_model(self) -> str:
+        return self.model_combo.currentData()
+
+    def selected_language(self) -> str | None:
+        return self.language_combo.currentData()
+
+    def set_running(self, running: bool) -> None:
+        self._running = running
+        self.model_combo.setEnabled(not running)
+        self.language_combo.setEnabled(not running)
+        self.start_button.setVisible(not running)
+        self.progress_bar.setVisible(running)
+        self.cancel_button.setEnabled(True)
+
+    def set_progress(self, message: str, share: float) -> None:
+        """``share`` 0-1, or negative while it is unknown."""
+        self.status_label.setText(message)
+        self.progress_bar.setRange(0, 0 if share < 0 else 100)
+        if share >= 0:
+            self.progress_bar.setValue(round(share * 100))
+
+    def _on_cancel(self) -> None:
+        if self._running:
+            self.cancel_button.setEnabled(False)
+            self.cancel_requested.emit()
+        else:
+            self.reject()
+
+    def reject(self) -> None:  # Esc and the window's close button
+        super().reject()
+        if self._running:
+            self.hidden_while_running.emit()
+
+    def refresh_theme(self) -> None:
+        self.setStyleSheet(Theme.get_dialog_style())
         self.status_label.setStyleSheet(Theme.get_label_style("caption"))
-
-    def selected_model(self):
-        return self.model_combo.currentText()
-
-    def selected_language(self):
-        return self.language_input.text().strip()
+        for combo in (self.model_combo, self.language_combo):
+            combo.setStyleSheet(Theme.get_input_style())
+        self.start_button.setStyleSheet(Theme.get_button_style("primary"))
+        self.cancel_button.setStyleSheet(Theme.get_button_style("secondary"))

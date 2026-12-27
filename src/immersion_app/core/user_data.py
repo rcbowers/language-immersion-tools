@@ -92,6 +92,8 @@ def default_user_data():
             "theme_mode": "light",
             "prefetch_enabled": True,
             "auto_send_queue": True,
+            "video_volume": 100,
+            "pause_on_click": True,
         },
         "anki": AnkiSettings().to_dict(),
         "onboarding": {
@@ -126,6 +128,10 @@ def default_user_data():
             "last_activity_timestamp": "",
         },
     }
+
+
+def _volume(value) -> int:
+    return min(100, max(0, int(value))) if isinstance(value, (int, float)) else 100
 
 
 def load_user_data():
@@ -170,6 +176,8 @@ def load_user_data():
         "theme_mode": AppearanceManager.normalize_mode(preferences.get("theme_mode")).value,
         "prefetch_enabled": bool(preferences.get("prefetch_enabled", True)),
         "auto_send_queue": bool(preferences.get("auto_send_queue", True)),
+        "video_volume": _volume(preferences.get("video_volume")),
+        "pause_on_click": bool(preferences.get("pause_on_click", True)),
     }
     payload["anki"] = AnkiSettings.from_dict(payload.get("anki")).to_dict()
     onboarding = payload.get("onboarding") if isinstance(payload.get("onboarding"), dict) else {}

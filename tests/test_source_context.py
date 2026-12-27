@@ -75,5 +75,5 @@ def test_load_source_contexts_rejects_unknown_suffix(tmp_path):
     path = tmp_path / "x.docx"
     path.write_text("x")
 
-    with pytest.raises(ValueError, match=r"\.pdf, \.epub or \.srt"):
+    with pytest.raises(ValueError, match=r"\.pdf, \.epub or subtitle"):
         source_context.load_source_contexts(path)

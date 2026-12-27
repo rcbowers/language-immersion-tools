@@ -80,6 +80,8 @@ def test_bad_values_are_normalised(state):
         "theme_mode": "dark",
         "prefetch_enabled": False,
         "auto_send_queue": True,
+        "video_volume": 100,
+        "pause_on_click": True,
     }
     assert data["analytics"] == {"cards_added_total": 7, "cards_added_by_day": {}, "vocabulary_seen": []}
     assert data["progress"] == {"completed_pages": {}, "completed_videos": {"a.mp4": True}}

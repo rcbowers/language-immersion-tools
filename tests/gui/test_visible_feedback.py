@@ -189,7 +189,8 @@ def test_video_pauses_while_a_card_is_edited(qapp, was_playing):
     player.playbackState = lambda: player.state
     player.pause = lambda: setattr(player, "state", states.PausedState)
     player.play = lambda: setattr(player, "state", states.PlayingState)
-    window = SimpleNamespace(media_player=player, mode_manager=SimpleNamespace(current_mode=WorkspaceMode.VIDEO))
+    window = SimpleNamespace(media_player=player, mode_manager=SimpleNamespace(current_mode=WorkspaceMode.VIDEO),
+                             translation_popover=SimpleNamespace(isVisible=lambda: False))
     controller = VideoController(window, None, None)
     controller.pause_for_editing()
     assert player.state == states.PausedState

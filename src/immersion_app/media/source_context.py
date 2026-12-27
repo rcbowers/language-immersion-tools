@@ -10,7 +10,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 from immersion_app.core.automine_queue import is_url
-from immersion_app.media.subtitle_parser import SRTParser
+from immersion_app.media.subtitle_parser import SRTParser, SUBTITLE_SUFFIXES
 
 
 @dataclass(frozen=True)
@@ -87,8 +87,7 @@ def extract_srt_contexts(path: str | Path) -> list[SourceContext]:
     parser = SRTParser.from_file(source_path)
     contexts: list[SourceContext] = []
     for subtitle in parser.subtitles:
-        visible_text = re.sub(r"<[^>]+>", "", subtitle.text)
-        if cleaned := _clean_text(visible_text):
+        if cleaned := _clean_text(subtitle.text):
             contexts.append(
                 SourceContext(cleaned, source_path.name, _format_timestamp(subtitle.start_ms))
             )
@@ -195,7 +194,7 @@ def extract_url_contexts(url: str, *, fetch: Callable[[str], str] | None = None)
 
 
 def load_source_contexts(path: str | Path) -> list[SourceContext]:
-    """Load contexts from a web page URL, PDF, EPUB or SRT source document."""
+    """Load contexts from a web page URL, PDF, EPUB or subtitle source document."""
     if is_url(str(path)):
         return extract_url_contexts(str(path))
     source_path = Path(path)
@@ -205,6 +204,6 @@ def load_source_contexts(path: str | Path) -> list[SourceContext]:
         return extract_pdf_contexts(source_path)
     if source_path.suffix.lower() == ".epub":
         return extract_epub_contexts(source_path)
-    if source_path.suffix.lower() == ".srt":
+    if source_path.suffix.lower() in SUBTITLE_SUFFIXES:
         return extract_srt_contexts(source_path)
-    raise ValueError("Unsupported source document. Use a .pdf, .epub or .srt file.")
+    raise ValueError("Unsupported source document. Use a .pdf, .epub or subtitle file (.srt, .vtt, .ass).")

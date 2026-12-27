@@ -26,7 +26,7 @@ from immersion_app.core.auto_mining import render_context_neighbor_words, render
 from immersion_app.core.lookup_state import LookupState, LookupStatus
 from immersion_app.gui.theme import Theme
 
-SOURCE_FILE_FILTER = "Sources (*.pdf *.epub *.srt);;All files (*)"
+SOURCE_FILE_FILTER = "Sources (*.pdf *.epub *.srt *.vtt *.ass *.ssa);;All files (*)"
 
 
 class LookupPanel(QWidget):

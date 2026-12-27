@@ -175,6 +175,13 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Restoring an export only prepares it; `apply_pending_restore()` swaps the files at the next start, before anything is in memory. New JSON files in `state/` or `queue/` are included by themselves.
 - `gui/single_instance.py` holds one lock per data folder. A second start sends its mode and file to the first (`startup.open_again`).
 
+### Video
+
+- `SRTParser` in `media/subtitle_parser.py` reads every subtitle format (`SUBTITLE_SUFFIXES`) and guesses the encoding; read subtitle files only through it.
+- Pausing has two owners in `VideoController`: `_resume_after_lookup` (a clicked word, ended by the popover's `closed` signal) and `_resume_after_edit` (the card dialog). Playing or pausing by hand clears the first.
+- Speed and volume live in the preferences; change them with `VideoController.set_speed/set_volume`.
+- `SubtitleGenerationController` runs Whisper. Progress and cancelling work through a stand-in for the `tqdm` bar in Whisper's own modules.
+
 ### Switching modes
 
 - `ModeSwitchController.switch_to(mode)` is the entry point for user-requested mode changes (`ModeSwitchButton` and Ctrl+1-4, listed in `MODE_CHOICES`). Reading and video stay loaded in the background and are resumed; without an open file the file dialog opens.

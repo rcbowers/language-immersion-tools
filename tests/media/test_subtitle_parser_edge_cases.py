@@ -31,13 +31,6 @@ def test_non_ascii_text_and_words(tmp_path):
     assert [w.word for w in parser.subtitles[0].words] == ["Qué", "pasó", "niño"]
 
 
-def test_non_utf8_file_raises_rather_than_returning_garbage(tmp_path):
-    path = tmp_path / "latin1.srt"
-    path.write_bytes("1\n00:00:01,000 --> 00:00:02,000\nQué pasó\n".encode("latin-1"))
-    with pytest.raises(UnicodeDecodeError):
-        SRTParser.from_file(str(path))
-
-
 def test_missing_file_raises():
     with pytest.raises(FileNotFoundError):
         SRTParser.from_file("definitely/not/here.srt")
@@ -51,11 +44,6 @@ def test_malformed_timestamps_are_skipped_without_losing_good_cues():
         "4\n00:00:05,000 --> 00:00:06,000\nOtra buena\n"
     )
     assert [s.text for s in SRTParser.from_text(text).subtitles] == ["Buena", "Otra buena"]
-
-
-def test_dot_milliseconds_are_not_accepted_and_cue_is_skipped():
-    parser = SRTParser.from_text("1\n00:00:01.000 --> 00:00:02.000\nHola\n")
-    assert parser.subtitles == []
 
 
 @pytest.mark.parametrize("value, ms", [("00:00:00,000", 0), ("00:01:01,500", 61_500), ("01:00:00,001", 3_600_001)])
@@ -95,8 +83,8 @@ def test_overlapping_cues_lookup_prefers_latest_started():
     )
     assert parser.get_subtitle_at_time(2500).text == "Corta"
     assert parser.get_subtitle_at_time(1500).text == "Larga"
-    # Known limitation: once a later cue has started and ended, the earlier long cue is no longer found.
-    assert parser.get_subtitle_at_time(4000) is None
+    assert parser.get_subtitle_at_time(4000).text == "Larga"  # still on screen after the short one
+    assert parser.get_subtitle_at_time(5001) is None
 
 
 def test_lookup_boundaries_and_empty_parser():

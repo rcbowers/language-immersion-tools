@@ -13,6 +13,7 @@ class ScreenMinerSettingsDialog(SettingsDialog):
     def __init__(self, parent: QWidget | None = None, *, languages, data_folder: str):
         super().__init__(parent, languages=languages, data_folder=data_folder)
         self.setWindowTitle("Screen Miner settings")
+        self.pause_checkbox.hide()
         self.prefetch_checkbox.hide()  # only the main app pre-translates pages
         self._general_form.setRowVisible(self.backup_row, False)  # it restarts the app; offered in the main window
 

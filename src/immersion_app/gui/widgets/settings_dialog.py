@@ -177,6 +177,9 @@ class SettingsDialog(QDialog):
         self.prefetch_checkbox = QCheckBox("Pre-translate words on each page in the background")
         form.addRow("", self.prefetch_checkbox)
 
+        self.pause_checkbox = QCheckBox("Pause the video while a translation is open")
+        form.addRow("", self.pause_checkbox)
+
         self.theme_combo = self._combo()
         for theme_id, theme_label in available_themes():
             self.theme_combo.addItem(theme_label, theme_id)
@@ -229,6 +232,7 @@ class SettingsDialog(QDialog):
         self._select_data(self.native_combo, values.get("native_language"))
         self.prefetch_checkbox.setChecked(bool(values.get("prefetch_enabled", True)))
         self.auto_send_checkbox.setChecked(bool(values.get("auto_send_queue", True)))
+        self.pause_checkbox.setChecked(bool(values.get("pause_on_click", True)))
         self._select_data(self.theme_combo, values.get("theme_mode"))
 
     def set_anki_options(self, decks: list[str], fields_by_note_type: dict[str, list[str]]) -> None:
@@ -266,6 +270,7 @@ class SettingsDialog(QDialog):
             "native_language": self.native_combo.currentData(),
             "prefetch_enabled": self.prefetch_checkbox.isChecked(),
             "auto_send_queue": self.auto_send_checkbox.isChecked(),
+            "pause_on_click": self.pause_checkbox.isChecked(),
             "theme_mode": self.theme_combo.currentData(),
         }
 
