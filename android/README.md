@@ -28,9 +28,9 @@ Reads PDFs and EPUBs with their text fitted to the screen.
 
 ### Listen
 
-1. Tap the top or bottom of the page and press ▶, then tap the word to start from, or press *Top of page*. The word being said is highlighted and the pages turn by themselves.
-2. Tap the page or the pause button to pause. Then you can tap words to translate and add them as usual; close the translation to get the listening panel back.
-3. *Keep playing* goes on from the start of the interrupted sentence. *Start elsewhere* lets you tap another word, *Back to where I was* returns to the page from before you began, and *Stop here* stays. Speed, voice and a sleep timer are there too.
+1. Press ▶ in the corner of the page to start with the first sentence that begins on it, or tap a word and press *Start audio here* to start with its sentence. The word being said is highlighted and the pages turn by themselves.
+2. Tap the page or the pause button to pause. *Translate sentence* translates the one you just heard, and you can tap words to translate and add them as usual; close the translation to get the listening panel back.
+3. *Keep playing* goes on from the start of the interrupted sentence. *Start elsewhere* lets you tap another sentence, *Back to where I was* returns to the page from before you began, and *Stop here* stays. Speed, voice and a sleep timer are there too.
 
 It goes on with the screen off, with controls on the lock screen. The voice is the phone's own, without a connection; install more in the phone's text-to-speech settings. Some voices don't tell which word they are at: then the whole sentence is highlighted, and the page turns at the next sentence.
 

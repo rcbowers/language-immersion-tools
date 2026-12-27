@@ -381,9 +381,18 @@ tests/
 After implementing features:
 
 - [ ] Update this document if you discovered new patterns
-- [ ] Add entry under *Unreleased* in `CHANGELOG.md`
+- [ ] Update `CHANGELOG.md` (see below)
 - [ ] Ensure tests are passing
 - [ ] Update `architecture_design_readme.md` if architectural decisions were made
+
+### Maintaining the changelog
+
+Every change a user would notice, in the desktop or the Android app, goes in `CHANGELOG.md` as part of the same piece of work, without being asked:
+
+- Put it under *Unreleased*, in *Added*, *Changed*, *Fixed* or *Removed*.
+- Say what the user sees or can do now, not how the code changed. Start with the mode, as in "Android, *Listen*: …" or "Screen Miner: …".
+- Correct older *Unreleased* entries that the change makes wrong.
+- Leave out refactoring and test-only changes.
 
 ---
 

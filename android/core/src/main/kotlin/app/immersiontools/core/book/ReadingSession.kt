@@ -60,17 +60,29 @@ class ReadingSession(
     }
 
     /** Pick the word at a character of a paragraph. */
-    fun tap(block: Int, offset: Int) {
+    fun tap(block: Int, offset: Int) = within(block) { pickAt(it, offset) }
+
+    /** Pick the whole sentence at a character of a paragraph, and translate it. */
+    fun tapSentence(block: Int, offset: Int) = within(block) { from ->
+        val word = from.tokens.indexOfFirst { it.end > offset }
+        if (word >= 0) {
+            pick(from, word..word)
+            pickSentence()
+        }
+    }
+
+    /** Do something with a paragraph once it is split into words. */
+    private fun within(block: Int, act: (Paragraph) -> Unit) {
         val text = (book?.blocks?.getOrNull(block) as? TextBlock)?.text ?: return
         splitting?.cancel()
-        paragraph?.takeIf { it.block == block }?.let { return pickAt(it, offset) }
+        paragraph?.takeIf { it.block == block }?.let { return act(it) }
         val language = language
         splitting = scope.launch {
             // Same offsets, but on one line, which is how sentences are translated and put on cards.
             val line = text.replace('\n', ' ')
             val split = withContext(worker) { Paragraph(block, line, tokenize(line, language), splitProse(line)) }
             paragraph = split
-            pickAt(split, offset)
+            act(split)
         }
     }
 

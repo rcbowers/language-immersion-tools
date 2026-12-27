@@ -13,6 +13,7 @@ import app.immersiontools.core.book.Library
 import app.immersiontools.core.book.Match
 import app.immersiontools.core.book.Narration
 import app.immersiontools.core.book.Narrator
+import app.immersiontools.core.book.Page
 import app.immersiontools.core.book.Position
 import app.immersiontools.core.book.ReadingSession
 import app.immersiontools.core.book.SpeechException
@@ -139,6 +140,26 @@ class ReaderModel(
         session.clear()
         found = null
         narrator.choose(position)
+    }
+
+    /** Read aloud from the sentence at [place]. */
+    fun listenFrom(place: Position) {
+        session.clear()
+        found = null
+        narrator.start(place, position)
+    }
+
+    /** Read aloud from the first sentence that starts on [page]. */
+    fun listenFrom(page: Page) {
+        session.clear()
+        found = null
+        narrator.startPage(page.start, page.end, position)
+    }
+
+    /** Translate the sentence that was interrupted. */
+    fun translateSpoken() {
+        val passage = narrator.state.value.passage ?: return
+        session.tapSentence(passage.block, passage.sentence.start)
     }
 
     /** Stop listening, and go back to the page from before. */

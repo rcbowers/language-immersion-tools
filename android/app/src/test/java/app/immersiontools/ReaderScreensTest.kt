@@ -201,6 +201,8 @@ class ReaderScreensTest {
             page().performTouchInput { down(point); up() }
             ui.waitForIdle()
             shadowOf(Looper.getMainLooper()).idle()
+            // Another paragraph is split on another thread, and the next tap would cancel that.
+            for (wait in 1..10) if (reader.session.picked.value == null) { Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() }
             if (words() == word) { until { !reader.session.mining.state.value.glossing }; ui.waitForIdle(); return point }
             ui.runOnIdle { reader.session.clear() }
         }
@@ -481,11 +483,11 @@ class ReaderScreensTest {
 
     private fun bars() { page().performTouchInput { down(Offset(centerX, 10f)); up() }; ui.waitForIdle() }
 
-    /** Tap down the page, which starts reading aloud, near the word at [y]. */
+    /** Tap the word at [y] down the page, and read aloud from its sentence. */
     private fun listenFrom(y: Float) {
-        bars(); icon("Listen")
-        ui.onNodeWithText("Tap where to start").assertIsDisplayed()
         page().performTouchInput { down(Offset(centerX, height * y)); up() }
+        until { reader.session.picked.value != null }; ui.waitForIdle()
+        click("Start audio here")
         until { phone.speaker.waiting.isNotEmpty() }
     }
 
@@ -493,14 +495,19 @@ class ReaderScreensTest {
     private fun said() { ui.runOnIdle { phone.speaker.finish() }; ui.waitForIdle() }
 
     @Test
-    fun `listening starts at a tapped word, pauses for a card, and goes on`() {
+    fun `listening starts at a tapped sentence, pauses for a card, and goes on`() {
         start(); openBook()
-        ui.onNodeWithContentDescription("Listen").assertDoesNotExist() // only with the bars
-        bars(); icon("Listen"); picture("listen_choose")
-        ui.onNodeWithContentDescription("Contents").assertDoesNotExist()
-        click("Cancel"); assertEquals(Stage.OFF, reader.narrator.state.value.stage)
+        ui.onNodeWithContentDescription("Play").assertIsDisplayed(); picture("listen_off")
+        for (color in listOf(PageColor.DARK, PageColor.WHITE)) {
+            reader.setLook(ReadingLook(color = color)); until { runBlocking { reader.look.first() }.color == color }; ready()
+            picture("listen_off_${color.name.lowercase()}")
+        }
+        reader.setLook(ReadingLook()); until { runBlocking { reader.look.first() } == ReadingLook() }; ready()
         val before = reader.position
         listenFrom(0.4f); say()
+        val began = reader.narrator.state.value.passage!!
+        val told = (reader.open!!.book.blocks[began.block] as TextBlock).text
+        assertTrue(began.sentence.start in app.immersiontools.core.book.splitProse(told).map { it.start })
         val sentence = phone.speaker.waiting.first().second
         said(); say("en"); picture("listen_playing")
         assertNull(reader.session.picked.value)
@@ -513,7 +520,12 @@ class ReaderScreensTest {
         until { reader.session.picked.value != null && !reader.session.mining.state.value.glossing }; ui.waitForIdle()
         ui.onNodeWithText("Keep playing").assertDoesNotExist(); picture("listen_word")
         click("Add to Anki"); assertEquals(1, phone.cards.size)
-        back(); click("Keep playing")
+        back(); click("Translate sentence")
+        until { reader.session.picked.value?.whole == true && !reader.session.mining.state.value.translating }; ui.waitForIdle()
+        assertEquals(interrupted.sentence, reader.session.picked.value!!.sentence); picture("listen_sentence")
+        back(); click("Start elsewhere"); picture("listen_choose")
+        click("Cancel"); assertEquals(Stage.PAUSED, reader.narrator.state.value.stage)
+        icon("Play")
         until { phone.speaker.waiting.isNotEmpty() }; say()
         assertEquals(interrupted.sentence, reader.narrator.state.value.passage!!.sentence)
         assertTrue(sentence.isNotBlank())
@@ -535,9 +547,9 @@ class ReaderScreensTest {
         start(); openBook()
         page().performTouchInput { down(Offset(width - 8f, centerY)); up() }; ui.waitForIdle()
         val top = reader.position
-        bars(); icon("Listen"); click("Top of page")
+        icon("Play")
         until { phone.speaker.waiting.isNotEmpty() }; say()
-        assertEquals(top.block, reader.position.block); assertTrue(reader.position.offset - top.offset in -20..1)
+        assertTrue(reader.position >= top) // a sentence that began before the page is passed over
         repeat(4) { said(); say() }
         val reached = reader.position
         back(); ui.onNodeWithText("Keep playing").assertIsDisplayed() // back pauses first
@@ -556,7 +568,7 @@ class ReaderScreensTest {
     @Test
     fun `a missing voice is explained`() {
         phone.speaker.problem = SpeechException("There is no Spanish voice on this phone. Install one in the text-to-speech settings.", needsVoice = true)
-        start(dark = true); openBook(); bars(); icon("Listen"); click("Top of page")
+        start(dark = true); openBook(); icon("Play")
         until { reader.narrator.state.value.problem != null }; ui.waitForIdle(); picture("listen_problem")
         ui.onNodeWithText("Settings").assertIsDisplayed()
     }
@@ -615,7 +627,7 @@ class ReaderScreensTest {
         tap("balsa"); click("Add to Anki"); back()
         use(5)
         bars(); picture("book_bars_long_title")
-        ui.onNodeWithContentDescription("Listen").assertIsDisplayed(); ui.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Settings").assertIsDisplayed()
         openLog(); picture("log")
         val number = reader.open!!.book.pageAt(place)
         assertTrue(textOf("log NOTE"), "Material: $title, page $number (1 page, 5 min)" in textOf("log NOTE"))

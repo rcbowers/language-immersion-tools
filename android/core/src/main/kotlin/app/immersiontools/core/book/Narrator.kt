@@ -2,10 +2,7 @@ package app.immersiontools.core.book
 
 import app.immersiontools.core.SPANISH
 import app.immersiontools.core.Span
-import app.immersiontools.core.tokenize
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** [CHOOSING] is waiting for the reader to tap where to start. */
 enum class Stage { OFF, CHOOSING, PLAYING, PAUSED }
@@ -38,7 +34,6 @@ data class Narration(
 class Narrator(
     private val scope: CoroutineScope,
     private val speaker: Speaker,
-    private val worker: CoroutineDispatcher = Dispatchers.Default,
     private val style: suspend (language: String) -> SpeechStyle,
 ) : SpeakerListener {
     private val _state = MutableStateFlow(Narration())
@@ -79,15 +74,20 @@ class Narrator(
         if (_state.value.passage == null) stop() else _state.update { it.copy(stage = Stage.PAUSED) }
     }
 
-    /** Read aloud from the word at [place]. */
-    fun start(place: Position) {
-        val text = (book?.blocks?.getOrNull(place.block) as? TextBlock)?.text
-        val language = language
-        play {
-            if (text == null) place
-            else withContext(worker) { tokenize(text.replace('\n', ' '), language) }
-                .firstOrNull { place.offset in it.start until it.end }?.let { place.copy(offset = it.start) } ?: place
-        }
+    /** Read aloud from the start of the sentence at [place]. [here] is the place to return to, unless there is one already. */
+    fun start(place: Position, here: Position = place) {
+        script?.let { begin(it.sentenceStart(place), here) }
+    }
+
+    /** Read aloud from the first sentence that starts on the page [from] until [until]. */
+    fun startPage(from: Position, until: Position, here: Position = from) {
+        script?.let { begin(it.firstBetween(from, until), here) }
+    }
+
+    private fun begin(place: Position, here: Position) {
+        _state.update { it.copy(returnTo = it.returnTo ?: here) }
+        resumeAt = place
+        play()
     }
 
     fun pause() {
@@ -99,7 +99,7 @@ class Narrator(
 
     /** Go on from the start of the sentence that was interrupted. */
     fun resume() {
-        if (_state.value.stage == Stage.PAUSED) play { resumeAt }
+        if (_state.value.stage == Stage.PAUSED) play()
     }
 
     /** Stop listening. */
@@ -113,13 +113,13 @@ class Narrator(
         if (_state.value.stage == Stage.PLAYING) countDown()
     }
 
-    private fun play(from: suspend () -> Position) {
+    /** Speak from [resumeAt]. */
+    private fun play() {
         val script = script ?: return
         silence()
         _state.update { it.copy(stage = Stage.PLAYING, problem = null) }
         starting = scope.launch {
             try {
-                resumeAt = from()
                 speaker.prepare(language, style(language))
                 next = resumeAt
                 fill(script)

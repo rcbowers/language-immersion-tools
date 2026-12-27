@@ -7,7 +7,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ### Added
 - **Android app** (`android/`) with a home page for its two modes, *Photo* and *Read*. Translates with Google Translate, or on the phone when that can't be reached, and shows how common a tapped word is.
 - Android, *Read*: PDFs and EPUBs with their text fitted to the screen, one page at a time. Tap a word to translate it, drag the carets at its ends to take in more words, or translate the whole sentence; edit the translation and add it to AnkiDroid from a panel over the bottom of the page, which scrolls while the panel is open; swipe the panel down to close it. Search the text, or go to a page by its number. Keeps your place in every book, with a contents list, text size, font, line spacing and page colour.
-- Android, *Listen*: reads a book aloud with the phone's own offline voices, from the word you tap. The word being said is highlighted and pages turn along. Pause to translate and mine words, then keep playing, start elsewhere, or go back to where you were. With speed, voice, a sleep timer, and lock-screen controls while the screen is off.
+- Android, *Listen*: reads a book aloud with the phone's own offline voices. Press the play button in the corner of the page, or tap a word and *Start audio here* to begin with its sentence. The word being said is highlighted and pages turn along. Pause to translate and mine words or the sentence you just heard, then keep playing, start elsewhere, or go back to where you were. With speed, voice, a sleep timer, and lock-screen controls while the screen is off.
 - Android, *Read*: the screen stays on while a book is open.
 - Android, *Log immersion*: one button, in a book's top bar and on the home page, drafts a log of the time, pages, words added and words translated since the last log. Edit it, and it is saved to a note in your Obsidian vault, and as rows in one of its tables if you like. Time stops while the phone lies idle; listening with the screen off can count separately, as reading, or not at all. The note, the place in it, the text and the table columns are settings for each language.
 - Android, *Photo*: photograph Spanish or Japanese text, tap a sentence (or drag across words) to translate it, tap a word to focus the card on it and add it to AnkiDroid. The sentence opens in place of the photo, with a way back to it, and its text and translations can be corrected. Text is read with the PaddleOCR models, which cope with curved, tilted, sideways and blurred pages and vertical Japanese; words and sentences broken across lines are joined. Follows the phone's dark mode. Cards look like Screen Miner's, so AnkiWeb sync brings them together. See [`android/README.md`](android/README.md).
@@ -34,6 +34,10 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 
 ### Changed
 - Android, *Read*: the title in a book's top bar has its own line.
+- Android, *Listen*: a plain play/pause button, in the colour of the page's text, is always in the bottom right corner of the page. It replaces the ▶ in the top bar, and starts with the first sentence that begins on the page or goes on after a pause.
+- Android, *Listen*: tapping a word offers *Start audio here*, next to its translation.
+- Android, *Listen*: the paused panel has *Translate sentence*, for the sentence you just heard.
+- Android, *Listen*: audio starts at the beginning of the chosen sentence instead of at the exact word.
 - Reading mode: the page uses a slightly lighter shade of the theme's background instead of plain white or black.
 - Reading mode: the translation popover sits beside the page, on the side nearer the word, and follows the word while scrolling.
 - The *Settings* button opens the settings window directly. *Load subtitles* and *Generate subtitles* moved to a *Subtitles* button on the video control bar.
