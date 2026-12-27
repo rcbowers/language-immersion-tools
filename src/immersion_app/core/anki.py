@@ -77,20 +77,30 @@ class AnkiSettings:
 
 
 _settings = AnkiSettings()
+_language = ""  # the one ``_settings`` are for
+_other_languages: dict[str, AnkiSettings] = {}
 
 
-def configure_anki(settings: AnkiSettings) -> None:
-    """Set the Anki settings used by all module functions (call on startup and when settings change)."""
-    global _settings
-    _settings = settings
+def configure_anki(settings: AnkiSettings, language: str = "", others: dict[str, AnkiSettings] | None = None) -> None:
+    """Set the Anki settings used by all module functions (call on startup and when settings change).
+
+    ``others`` are for cards of other languages than the one being learned, waiting to be sent.
+    """
+    global _settings, _language, _other_languages
+    _settings, _language, _other_languages = settings, language, dict(others or {})
     logger.info(
         "Anki configured: deck=%r note_type=%r fields=(%r, %r) url=%s",
         settings.deck_name, settings.note_type, settings.sentence_field, settings.translation_field, settings.connect_url,
     )
 
 
-def get_anki_settings() -> AnkiSettings:
-    return _settings
+def get_anki_settings(language: str = "") -> AnkiSettings:
+    """The settings for ``language``; by default for the one being learned."""
+    return _other_languages.get(language, _settings)
+
+
+def get_anki_language() -> str:
+    return _language
 
 
 def _default_anki_paths() -> list[str]:
@@ -381,10 +391,10 @@ def fetch_deck_words() -> set:
     return words
 
 
-def add_anki_card(sentence, target_word, translation, extra_tags=(), word_span=None):
+def add_anki_card(sentence, target_word, translation, extra_tags=(), word_span=None, language=""):
     logger.info(f"Adding Anki card: word='{target_word}', sentence_length={len(sentence)} chars")
     logger.debug(f"Card details: sentence='{sentence[:100]}...', translation='{translation}'")
-    settings = _settings
+    settings = get_anki_settings(language)
     note = {
         "deckName": settings.deck_name,
         "modelName": settings.note_type,

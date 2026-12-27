@@ -56,12 +56,15 @@ class ScreenWorkspaceController(QObject):
         if self.settings.geometry:
             self.window.setGeometry(*self.settings.geometry)
         self.window.apply_theme()
-        self.window.set_invisible(self.settings.invisible)
+        self.window.set_invisible(self.settings.invisible)  # before it is shown, or it would flicker
         self.window.show()
         self.main_window.hide()
         self.apply_settings()
 
     def apply_settings(self):
+        if not self._active:  # changed in the main window; ``enter`` applies them
+            return
+        self.window.set_invisible(self.settings.invisible)
         self.controller.clear_line()
         error = self.hotkey.start(self.settings.hotkey)
         self.window.set_hotkey("" if error else self.settings.hotkey)

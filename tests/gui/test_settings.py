@@ -89,6 +89,8 @@ class _Window:
         self.translation_setup_controller = SimpleNamespace(
             set_mode=lambda mode: self.calls.append(("mode", mode)), bind=lambda dialog: None)
         self.calls = []
+        self.language_controller = SimpleNamespace(
+            set_learning=self._set_learning_language, set_native=self._set_native_language)
 
     def _set_learning_language(self, code):
         self.calls.append(("learning", code))
@@ -161,6 +163,7 @@ def test_a_small_screen_scrolls_the_settings_and_keeps_save_visible(qtbot):
     qtbot.addWidget(dialog)
     dialog.show()
     assert dialog.height() <= dialog.screen().availableGeometry().height()
+    dialog.show_page("shortcuts")
     dialog.resize(dialog.width(), 400)
-    qtbot.waitUntil(lambda: dialog._scroll.verticalScrollBar().maximum() > 0)
+    qtbot.waitUntil(lambda: dialog._pages.currentWidget().verticalScrollBar().maximum() > 0)
     assert dialog.rect().contains(dialog.button_box.geometry())

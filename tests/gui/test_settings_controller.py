@@ -54,8 +54,10 @@ class _Dialog:
 def _window():
     return SimpleNamespace(
         translation_setup_controller=SimpleNamespace(set_mode=_Calls(), set_deepl_key=_Calls(), bind=lambda dialog: None),
-        _set_learning_language=_Calls(),
-        _set_native_language=_Calls(),
+        language_controller=SimpleNamespace(set_learning=_Calls(), set_native=_Calls()),
+        shortcuts=SimpleNamespace(apply=_Calls()),
+        screen_workspace_controller=SimpleNamespace(settings_controller=SimpleNamespace(
+            _screen_miner_values=lambda: {"hotkey": "Alt+L", "invisible": False}, apply_own=lambda values: "")),
         _on_prefetch_toggled=_Calls(),
         _set_appearance_mode=_Calls(),
     )
@@ -100,8 +102,8 @@ def test_apply_persists_every_section_and_calls_window_setters(env):
     )
     assert user_data["anki"]["deck_name"] == "Mine" and user_data["anki"]["tags"] == ["a", "b"]
     assert anki.get_anki_settings().deck_name == "Mine"  # configure_anki called
-    assert window._set_learning_language == [(("fr",), {})]
-    assert window._set_native_language == [(("it",), {})]
+    assert window.language_controller.set_learning == [(("fr",), {})]
+    assert window.language_controller.set_native == [(("it",), {})]
     assert window.translation_setup_controller.set_mode == [(("offline",), {})]
     assert window._on_prefetch_toggled == [((False,), {})]
     assert window._set_appearance_mode == [(("dark",), {})]
@@ -122,7 +124,7 @@ def test_apply_with_no_changes_only_saves(env):
             "prefetch_enabled": True,
         }
     )
-    assert window._set_learning_language == [] and window._set_native_language == []
+    assert window.language_controller.set_learning == [] and window.language_controller.set_native == []
     assert window.translation_setup_controller.set_mode == [] and window._on_prefetch_toggled == []
     assert service.refresh_connection == []  # Anki unchanged: no reconnect
     assert len(env.saved) == 1
@@ -145,9 +147,10 @@ def test_apply_blank_anki_values_fall_back_to_defaults(env):
 def _disk(monkeypatch, anki_values=None, **prefs):
     settings = {
         "anki": anki_values or AnkiSettings().to_dict(),
+        "anki_by_language": {},
         "preferences": {"learning_language": "es", "native_language": "en",
                         "prefetch_enabled": True, "translation_mode": "auto", "auto_send_queue": True, "pause_on_click": True,
-                        "theme_mode": "light", **prefs},
+                        "theme_mode": "light", "shortcuts": {}, **prefs},
     }
     monkeypatch.setattr(sc, "read_settings", lambda: settings)
     monkeypatch.setattr(sc, "flush_user_data", lambda timeout_ms=0: None)
@@ -160,7 +163,7 @@ def test_reload_from_disk_applies_cli_changes(env, monkeypatch):
     assert controller.reload_from_disk() is True
     assert anki.get_anki_settings().deck_name == "2025 Spanish Immersion"
     assert user_data["anki"]["deck_name"] == "2025 Spanish Immersion"
-    assert window._set_native_language == [(("it",), {})]
+    assert window.language_controller.set_native == [(("it",), {})]
     assert len(service.refresh_connection) == 1
 
 

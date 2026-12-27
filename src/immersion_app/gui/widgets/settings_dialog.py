@@ -1,4 +1,4 @@
-"""Settings dialog: Anki, languages, translation, appearance and data folder.
+"""Settings dialog: one page per subject, chosen from the list on the left.
 
 Pure presentation: it shows values it is given, emits signals for actions that
 need Anki (refresh lists, create deck), and returns the edited values from
@@ -17,12 +17,13 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QPushButton,
     QScrollArea,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -31,6 +32,7 @@ from immersion_app import __version__
 from immersion_app.core.appearance_manager import available_themes
 from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.no_scroll_combo import NoScrollComboBox
+from immersion_app.gui.widgets.shortcut_editor import ShortcutEditor
 from immersion_app.gui.widgets.touch_gestures import enable_touch_scrolling
 
 
@@ -56,31 +58,40 @@ class SettingsDialog(QDialog):
         self._style(self, Theme.get_dialog_style)
         self._fields_by_note_type: dict[str, list[str]] = {}
         self._languages = languages
+        # The Anki page shows the settings of the language being learned; the others wait here.
+        self._anki_profiles: dict[str, dict] = {}
+        self._edited_profiles: dict[str, dict] = {}
+        self._anki_language = ""
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN)
         layout.setSpacing(Theme.DIALOG_SPACING)
 
-        # Scroll the groups on a small screen, and keep Save/Cancel visible.
-        self._groups = QWidget()
-        self.groups_layout = QVBoxLayout(self._groups)
-        self.groups_layout.setContentsMargins(0, 0, 0, 0)
-        self.groups_layout.setSpacing(Theme.DIALOG_SPACING)
-        self.groups_layout.addWidget(self._build_anki_group())
-        self.groups_layout.addWidget(self._build_language_group())
-        self.groups_layout.addWidget(self._build_translation_group())
-        self.groups_layout.addWidget(self._build_general_group(data_folder))
-        self._scroll = QScrollArea()
-        enable_touch_scrolling(self._scroll)
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._scroll.setWidget(self._groups)
-        # Both would otherwise paint the platform's light background over dark themes.
-        self._groups.setAutoFillBackground(False)
-        self._scroll.viewport().setAutoFillBackground(False)
-        self._style(self._scroll, lambda: "QScrollArea { background: transparent; }" + Theme.get_scrollbar_style())
-        layout.addWidget(self._scroll, 1)
+        self.page_list = QListWidget()
+        self.page_list.setFixedWidth(Theme.SETTINGS_NAV_WIDTH)
+        self.page_list.setAccessibleName("Settings pages")
+        self._style(self.page_list, Theme.get_list_style)
+        self._pages = QStackedWidget()
+        self._page_names: list[str] = []
+        self.page_list.currentRowChanged.connect(self._pages.setCurrentIndex)
+        for name, title, build in (
+            ("general", "General", self._build_general_page),
+            ("languages", "Languages", self._build_languages_page),
+            ("anki", "Anki", self._build_anki_page),
+            ("translation", "Translation", self._build_translation_page),
+            ("reading", "Reading", self._build_reading_page),
+            ("video", "Video", self._build_video_page),
+            ("screen-miner", "Screen Miner", self._build_screen_miner_page),
+            ("shortcuts", "Shortcuts", self._build_shortcuts_page),
+            ("data", "Data", lambda form: self._build_data_page(form, data_folder)),
+        ):
+            self._add_page(name, title, build)
+        self.page_list.setCurrentRow(0)
+        body = QHBoxLayout()
+        body.setSpacing(Theme.DIALOG_MARGIN)
+        body.addWidget(self.page_list)
+        body.addWidget(self._pages, 1)
+        layout.addLayout(body, 1)
 
         buttons = QDialogButtonBox.StandardButton
         self.button_box = QDialogButtonBox(buttons.Save | buttons.Apply | buttons.Cancel)
@@ -93,13 +104,71 @@ class SettingsDialog(QDialog):
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
         layout.addWidget(self.button_box)
-        self.fit_height()
+        available = self.screen().availableGeometry()
+        self.resize(Theme.SETTINGS_DIALOG_WIDTH, min(Theme.SETTINGS_DIALOG_HEIGHT, int(available.height() * 0.85)))
 
-    def fit_height(self) -> None:
-        """As tall as the settings need, but never taller than the screen."""
-        wanted = (self._groups.sizeHint().height() + self.button_box.sizeHint().height()
-                  + Theme.DIALOG_SPACING + 2 * Theme.DIALOG_MARGIN)
-        self.resize(self.minimumWidth(), min(wanted, int(self.screen().availableGeometry().height() * 0.85)))
+    # ---- pages ----------------------------------------------------------
+    def _add_page(self, name: str, title: str, build: Callable[[QFormLayout], None]) -> None:
+        page = QWidget()
+        form = QFormLayout(page)
+        form.setContentsMargins(0, 0, Theme.DIALOG_SPACING, 0)
+        form.setVerticalSpacing(Theme.DIALOG_SPACING)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        heading = QLabel(title)
+        self._style(heading, lambda: Theme.get_label_style("title"))
+        form.addRow(heading)
+        build(form)
+        # Scroll the page on a small screen, and keep Save/Cancel visible.
+        scroll = QScrollArea()
+        enable_touch_scrolling(scroll)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(page)
+        # Both would otherwise paint the platform's light background over dark themes.
+        page.setAutoFillBackground(False)
+        scroll.viewport().setAutoFillBackground(False)
+        self._style(scroll, lambda: "QScrollArea { background: transparent; }" + Theme.get_scrollbar_style())
+        self._pages.addWidget(scroll)
+        self.page_list.addItem(title)
+        self._page_names.append(name)
+
+    def show_page(self, name: str) -> None:
+        self.page_list.setCurrentRow(self._page_names.index(name))
+
+    def hide_page(self, name: str) -> None:
+        self.page_list.item(self._page_names.index(name)).setHidden(True)
+
+    def _add_note(self, form: QFormLayout, text: str) -> QLabel:
+        note = QLabel(text)
+        note.setWordWrap(True)
+        self._style(note, lambda: Theme.get_label_style("caption"))
+        form.addRow(note)
+        return note
+
+    def _add_advanced(self, form: QFormLayout) -> QFormLayout:
+        """A closed *Advanced* section for technical options; returns the form to put them in."""
+        button = QPushButton("Advanced ▸")
+        button.setCheckable(True)
+        button.setAutoDefault(False)
+        self._style(button, lambda: Theme.get_button_style("ghost"))
+        section = QWidget()
+        inner = QFormLayout(section)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        section.hide()
+
+        def toggle(opened: bool) -> None:
+            section.setVisible(opened)
+            button.setText("Advanced ▾" if opened else "Advanced ▸")
+
+        button.toggled.connect(toggle)
+        row = QHBoxLayout()
+        row.addWidget(button)
+        row.addStretch()
+        form.addRow(row)
+        form.addRow(section)
+        return inner
 
     # ---- construction -------------------------------------------------
     def _style(self, widget: QWidget, get_style: Callable[[], str]) -> None:
@@ -110,6 +179,7 @@ class SettingsDialog(QDialog):
     def refresh_theme(self) -> None:
         for widget, get_style in self._styled:
             widget.setStyleSheet(get_style())
+        self.shortcut_editor.refresh_theme()
 
     def _combo(self, editable: bool = False) -> QComboBox:
         combo = NoScrollComboBox()
@@ -118,32 +188,8 @@ class SettingsDialog(QDialog):
         combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         return combo
 
-    def _build_anki_group(self) -> QGroupBox:
-        group = QGroupBox("Anki")
-        form = QFormLayout(group)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
-
-        intro = QLabel(
-            "Language Immersion Tools adds cards through the AnkiConnect add-on (code 2055492159). "
-            "Keep Anki open while you mine."
-        )
-        intro.setWordWrap(True)
-        self._style(intro, lambda: Theme.get_label_style("caption"))
-        form.addRow(intro)
-
-        url_row = QHBoxLayout()
-        self.url_edit = QLineEdit()
-        self._style(self.url_edit, Theme.get_input_style)
-        self.refresh_button = QPushButton("Load from Anki")
-        self._style(self.refresh_button, lambda: Theme.get_button_style("secondary"))
-        self.refresh_button.clicked.connect(lambda: self.refresh_anki_requested.emit(self.connect_url()))
-        self.start_anki_button = QPushButton("Start Anki")
-        self._style(self.start_anki_button, lambda: Theme.get_button_style("ghost"))
-        self.start_anki_button.clicked.connect(self.start_anki_requested.emit)
-        url_row.addWidget(self.url_edit, 1)
-        url_row.addWidget(self.refresh_button)
-        url_row.addWidget(self.start_anki_button)
-        form.addRow("AnkiConnect URL", url_row)
+    def _build_anki_page(self, form: QFormLayout) -> None:
+        self.anki_note = self._add_note(form, "")
 
         deck_row = QHBoxLayout()
         self.deck_combo = self._combo(editable=True)
@@ -178,12 +224,29 @@ class SettingsDialog(QDialog):
         self.anki_status_label.setWordWrap(True)
         self._style(self.anki_status_label, lambda: Theme.get_status_text_style(self._anki_status_state))
         form.addRow(self.anki_status_label)
-        return group
 
-    def _build_language_group(self) -> QGroupBox:
-        group = QGroupBox("Languages")
-        form = QFormLayout(group)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        button_row = QHBoxLayout()
+        self.refresh_button = QPushButton("Check again")
+        self.refresh_button.setToolTip("Look up the decks and note types in Anki")
+        self._style(self.refresh_button, lambda: Theme.get_button_style("secondary"))
+        self.refresh_button.clicked.connect(lambda: self.refresh_anki_requested.emit(self.connect_url()))
+        self.start_anki_button = QPushButton("Start Anki")
+        self._style(self.start_anki_button, lambda: Theme.get_button_style("ghost"))
+        self.start_anki_button.clicked.connect(self.start_anki_requested.emit)
+        for button in (self.refresh_button, self.start_anki_button, self.create_deck_button):
+            button.setAutoDefault(False)
+        button_row.addWidget(self.refresh_button)
+        button_row.addWidget(self.start_anki_button)
+        button_row.addStretch()
+        form.addRow(button_row)
+
+        advanced = self._add_advanced(form)
+        self.url_edit = QLineEdit()
+        self.url_edit.setToolTip("Where the AnkiConnect add-on answers. The same for every language.")
+        self._style(self.url_edit, Theme.get_input_style)
+        advanced.addRow("AnkiConnect address", self.url_edit)
+
+    def _build_languages_page(self, form: QFormLayout) -> None:
         self.learning_combo = self._combo()
         self.native_combo = self._combo()
         for code, label in self._languages:
@@ -193,12 +256,11 @@ class SettingsDialog(QDialog):
         form.addRow("Translate into", self.native_combo)
         for combo in (self.learning_combo, self.native_combo):
             combo.currentIndexChanged.connect(lambda _index: self.languages_edited.emit())
-        return group
+        self.learning_combo.currentIndexChanged.connect(lambda _index: self._on_learning_language_changed())
+        self._add_note(form, "Each language you learn has its own Anki deck and card settings. "
+                             "You can also switch language at the top of the main window.")
 
-    def _build_translation_group(self) -> QGroupBox:
-        group = QGroupBox("Translation")
-        form = QFormLayout(group)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+    def _build_translation_page(self, form: QFormLayout) -> None:
         self.mode_combo = self._combo()
         for mode, label in (
             ("auto", "Automatic: offline if possible, otherwise online"),
@@ -227,76 +289,111 @@ class SettingsDialog(QDialog):
         self.deepl_edit.setPlaceholderText("Optional, used instead of Google Translate")
         self.deepl_edit.setToolTip("The API key from your DeepL account. With DeepL only what you click is translated, to save your monthly characters")
         self._style(self.deepl_edit, Theme.get_input_style)
-        form.addRow("DeepL key", self.deepl_edit)
+        self._add_advanced(form).addRow("DeepL key", self.deepl_edit)
 
-        self.prefetch_checkbox = QCheckBox("Pre-translate words on each page in the background")
-        form.addRow("", self.prefetch_checkbox)
-        return group
-
-    def _build_general_group(self, data_folder: str) -> QGroupBox:
-        group = QGroupBox("Appearance and data")
-        form = QFormLayout(group)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
-
-        self.pause_checkbox = QCheckBox("Pause the video while a translation is open")
-        form.addRow("", self.pause_checkbox)
-
+    def _build_general_page(self, form: QFormLayout) -> None:
         self.theme_combo = self._combo()
         for theme_id, theme_label in available_themes():
             self.theme_combo.addItem(theme_label, theme_id)
         form.addRow("Appearance", self.theme_combo)
+        version_label = QLabel(__version__)
+        self._style(version_label, lambda: Theme.get_label_style("caption"))
+        form.addRow("Version", version_label)
 
-        data_row = QHBoxLayout()
+    def _build_reading_page(self, form: QFormLayout) -> None:
+        self.prefetch_checkbox = QCheckBox("Translate the new words of a page ahead of time")
+        self.prefetch_checkbox.setToolTip("They are then ready when you click them")
+        form.addRow(self.prefetch_checkbox)
+
+    def _build_video_page(self, form: QFormLayout) -> None:
+        self.pause_checkbox = QCheckBox("Pause the video while a translation is open")
+        form.addRow(self.pause_checkbox)
+
+    def _build_screen_miner_page(self, form: QFormLayout) -> None:
+        self.hotkey_edit = QLineEdit()
+        self.hotkey_edit.setToolTip("Captures text on the screen from any window while Screen Miner is open")
+        self._style(self.hotkey_edit, Theme.get_input_style)
+        form.addRow("Capture shortcut", self.hotkey_edit)
+        self.scheme_combo = self._combo()
+        self.scheme_combo.addItem("Like the app", False)
+        self.scheme_combo.addItem("Invisible", True)
+        form.addRow("Window", self.scheme_combo)
+        self._add_note(form, "Invisible: a transparent window with only the original and translated lines. "
+                             "Move the mouse over it for the controls; drag it to move it.")
+
+    def _build_shortcuts_page(self, form: QFormLayout) -> None:
+        self.shortcut_editor = ShortcutEditor()
+        self.shortcut_editor.changed.connect(self._on_shortcuts_changed)
+        form.addRow(self.shortcut_editor)
+
+    def _on_shortcuts_changed(self) -> None:
+        item = self.page_list.item(self._page_names.index("shortcuts")) if "shortcuts" in self._page_names else None
+        if item is not None:
+            item.setText("Shortcuts ⚠" if self.shortcut_editor.has_conflicts else "Shortcuts")
+
+    def _build_data_page(self, form: QFormLayout, data_folder: str) -> None:
         self.data_folder_label = QLabel(data_folder)
         self._style(self.data_folder_label, lambda: Theme.get_label_style("caption"))
         self.data_folder_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.data_folder_label.setWordWrap(True)
-        open_button = QPushButton("Open data folder")
-        self._style(open_button, lambda: Theme.get_button_style("secondary"))
-        open_button.clicked.connect(self.open_data_folder_requested.emit)
-        data_row.addWidget(self.data_folder_label, 1)
-        data_row.addWidget(open_button)
-        form.addRow("Data folder", data_row)
-
-        self.backup_row = QWidget()
-        backup_layout = QHBoxLayout(self.backup_row)
-        backup_layout.setContentsMargins(0, 0, 0, 0)
-        for text, tip, signal in (
-            ("Export backup…", "Save settings, history, places and waiting cards to one file", self.export_backup_requested),
-            ("Restore backup…", "Replace them with those from a backup file", self.restore_backup_requested),
+        form.addRow("Data folder", self.data_folder_label)
+        for label, buttons in (
+            ("", (("Open data folder", "Everything the app saves", self.open_data_folder_requested),)),
+            ("Backup", (
+                ("Export backup…", "Save settings, history, places and waiting cards to one file",
+                 self.export_backup_requested),
+                ("Restore backup…", "Replace them with those from a backup file", self.restore_backup_requested))),
         ):
-            button = QPushButton(text)
-            button.setToolTip(tip)
-            button.setAutoDefault(False)
-            self._style(button, lambda: Theme.get_button_style("secondary"))
-            button.clicked.connect(signal.emit)
-            backup_layout.addWidget(button)
-        backup_layout.addStretch()
-        form.addRow("Backup", self.backup_row)
-        self._general_form = form
-
-        version_label = QLabel(__version__)
-        self._style(version_label, lambda: Theme.get_label_style("caption"))
-        form.addRow("Version", version_label)
-        return group
+            row = QHBoxLayout()
+            for text, tip, signal in buttons:
+                button = QPushButton(text)
+                button.setToolTip(tip)
+                button.setAutoDefault(False)
+                self._style(button, lambda: Theme.get_button_style("secondary"))
+                button.clicked.connect(signal.emit)
+                row.addWidget(button)
+            row.addStretch()
+            form.addRow(label, row)
 
     # ---- population ---------------------------------------------------
     def set_values(self, values: dict) -> None:
-        anki = values.get("anki", {})
-        self.url_edit.setText(anki.get("connect_url", ""))
-        self._set_combo_text(self.deck_combo, anki.get("deck_name", ""))
-        self._set_combo_text(self.note_type_combo, anki.get("note_type", ""))
-        self._set_combo_text(self.sentence_field_combo, anki.get("sentence_field", ""))
-        self._set_combo_text(self.translation_field_combo, anki.get("translation_field", ""))
-        self.tags_edit.setText(" ".join(anki.get("tags", [])))
+        self._anki_profiles = dict(values.get("anki_profiles", {}))
+        self._edited_profiles = {}
         self._select_data(self.learning_combo, values.get("learning_language"))
         self._select_data(self.native_combo, values.get("native_language"))
+        self._anki_language = self.learning_combo.currentData()
+        self.url_edit.setText(values.get("anki", {}).get("connect_url", ""))
+        self._show_anki_profile(values.get("anki", {}))
         self._select_data(self.mode_combo, values.get("translation_mode", "auto"))
         self.deepl_edit.setText(values.get("deepl_key", ""))
         self.prefetch_checkbox.setChecked(bool(values.get("prefetch_enabled", True)))
         self.auto_send_checkbox.setChecked(bool(values.get("auto_send_queue", True)))
         self.pause_checkbox.setChecked(bool(values.get("pause_on_click", True)))
         self._select_data(self.theme_combo, values.get("theme_mode"))
+        self.hotkey_edit.setText(values.get("hotkey", ""))
+        self._select_data(self.scheme_combo, bool(values.get("invisible")))
+        self.shortcut_editor.set_overrides(values.get("shortcuts", {}))
+
+    def _show_anki_profile(self, anki: dict) -> None:
+        self._set_combo_text(self.deck_combo, anki.get("deck_name", ""))
+        self._set_combo_text(self.note_type_combo, anki.get("note_type", ""))
+        self._set_combo_text(self.sentence_field_combo, anki.get("sentence_field", ""))
+        self._set_combo_text(self.translation_field_combo, anki.get("translation_field", ""))
+        self.tags_edit.setText(" ".join(anki.get("tags", [])))
+        self.anki_note.setText(
+            f"Cards for {self.learning_combo.currentText()}. Other languages have their own deck and card settings. "
+            "Keep Anki open while you read or watch; the AnkiConnect add-on (code 2055492159) lets the app add cards."
+        )
+
+    def _on_learning_language_changed(self) -> None:
+        """Show the Anki settings of the newly chosen language and keep what was typed for the other."""
+        language = self.learning_combo.currentData()
+        if not self._anki_language or language == self._anki_language:
+            return
+        self._edited_profiles[self._anki_language] = self._anki_values()
+        self._anki_language = language
+        self._show_anki_profile(self._edited_profiles.get(language) or self._anki_profiles.get(language) or self._anki_values())
+        self.refresh_anki_requested.emit(self.connect_url())
 
     def set_anki_options(self, decks: list[str], fields_by_note_type: dict[str, list[str]]) -> None:
         """Fill the dropdowns with what exists in Anki, keeping the current choices."""
@@ -335,16 +432,22 @@ class SettingsDialog(QDialog):
     def connect_url(self) -> str:
         return self.url_edit.text().strip()
 
+    def _anki_values(self) -> dict:
+        return {
+            "connect_url": self.connect_url(),
+            "deck_name": self.deck_combo.currentText().strip(),
+            "note_type": self.note_type_combo.currentText().strip(),
+            "sentence_field": self.sentence_field_combo.currentText().strip(),
+            "translation_field": self.translation_field_combo.currentText().strip(),
+            "tags": self.tags_edit.text().replace(",", " ").split(),
+        }
+
     def values(self) -> dict:
         return {
-            "anki": {
-                "connect_url": self.connect_url(),
-                "deck_name": self.deck_combo.currentText().strip(),
-                "note_type": self.note_type_combo.currentText().strip(),
-                "sentence_field": self.sentence_field_combo.currentText().strip(),
-                "translation_field": self.translation_field_combo.currentText().strip(),
-                "tags": self.tags_edit.text().replace(",", " ").split(),
-            },
+            "anki": self._anki_values(),
+            # Only what was changed: a language that was just looked at gets no settings of its own.
+            "anki_profiles": {code: profile for code, profile in self._edited_profiles.items()
+                              if code != self._anki_language and profile != self._anki_profiles.get(code)},
             "learning_language": self.learning_combo.currentData(),
             "native_language": self.native_combo.currentData(),
             "translation_mode": self.mode_combo.currentData(),
@@ -353,6 +456,9 @@ class SettingsDialog(QDialog):
             "auto_send_queue": self.auto_send_checkbox.isChecked(),
             "pause_on_click": self.pause_checkbox.isChecked(),
             "theme_mode": self.theme_combo.currentData(),
+            "hotkey": self.hotkey_edit.text().strip(),
+            "invisible": self.scheme_combo.currentData(),
+            "shortcuts": self.shortcut_editor.overrides(),
         }
 
     # ---- helpers ------------------------------------------------------

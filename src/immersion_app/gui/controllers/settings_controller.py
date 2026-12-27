@@ -10,7 +10,6 @@ from PySide6.QtGui import QGuiApplication
 from immersion_app.core.anki import (
     AnkiSettings,
     check_anki_setup,
-    configure_anki,
     create_deck,
     get_anki_settings,
     load_anki_options,
@@ -19,6 +18,7 @@ from immersion_app.core.appearance_manager import available_themes
 from immersion_app.core.data_backup import is_damaged
 from immersion_app.core.deepl_key import read_deepl_key
 from immersion_app.core.language_config import get_language_label, list_language_codes
+from immersion_app.core.language_profiles import activate_profiles, get_profile, set_profile
 from immersion_app.core.paths import DATA_ROOT, USER_STATE_PATH
 from immersion_app.core.signals import safe_emit
 from immersion_app.core.settings_store import read_settings
@@ -71,6 +71,7 @@ class SettingsController(QObject):
         self._thread_pool = thread_pool or QThreadPool.globalInstance()
         self._dialog: SettingsDialog | None = None
         self._option_tasks: set[AnkiOptionsTask] = set()
+        self._latest_options: AnkiOptionsTask | None = None
         app = QGuiApplication.instance()
         if app is not None and watch_external:
             app.applicationStateChanged.connect(self._on_application_state_changed)
@@ -91,16 +92,18 @@ class SettingsController(QObject):
             return False
         disk = read_settings()
         prefs = self.user_data.get("preferences", {})
-        names = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode")
-        defaults = {"translation_mode": "auto", "pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "theme_mode": "light"}
+        names = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode", "shortcuts")
+        defaults = {"translation_mode": "auto", "pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "theme_mode": "light", "shortcuts": {}}
         same_prefs = all(disk["preferences"][name] == prefs.get(name, defaults.get(name)) for name in names)
-        if same_prefs and disk["anki"] == get_anki_settings().to_dict():
+        same_anki = (disk["anki"] == get_anki_settings().to_dict()
+                     and disk["anki_by_language"] == self.user_data.get("anki_by_language", {}))
+        if same_prefs and same_anki:
             return False
-        self.apply({"anki": disk["anki"], **disk["preferences"]})
+        self.apply({"anki": disk["anki"], "anki_profiles": disk["anki_by_language"], **disk["preferences"]})
         return True
 
     # ---- dialog lifecycle --------------------------------------------
-    def show_dialog(self) -> None:
+    def show_dialog(self, page: str = "") -> None:
         languages = [(code, get_language_label(code)) for code in list_language_codes()]
         dialog = SettingsDialog(self.window, languages=languages, data_folder=str(DATA_ROOT))
         dialog.set_values(self.current_values())
@@ -114,6 +117,8 @@ class SettingsController(QObject):
         dialog.apply_requested.connect(lambda: self._apply_open_dialog(dialog))
         dialog.finished.connect(lambda _result: self._forget(dialog))
         self.window.translation_setup_controller.bind(dialog)
+        if page:
+            dialog.show_page(page)
         self._dialog = dialog
         self._load_options(dialog, dialog.connect_url())
         dialog.open()
@@ -132,6 +137,7 @@ class SettingsController(QObject):
         prefs = self.user_data.get("preferences", {})
         return {
             "anki": get_anki_settings().to_dict(),
+            "anki_profiles": {code: get_profile(self.user_data, code).to_dict() for code in list_language_codes()},
             "learning_language": prefs.get("learning_language"),
             "native_language": prefs.get("native_language"),
             "translation_mode": prefs.get("translation_mode", "auto"),
@@ -140,7 +146,12 @@ class SettingsController(QObject):
             "auto_send_queue": prefs.get("auto_send_queue", True),
             "pause_on_click": prefs.get("pause_on_click", True),
             "theme_mode": prefs.get("theme_mode", "light"),
+            "shortcuts": prefs.get("shortcuts", {}),
+            **self._screen_miner_values(),
         }
+
+    def _screen_miner_values(self) -> dict:
+        return self.window.screen_workspace_controller.settings_controller._screen_miner_values()
 
     # ---- Anki options --------------------------------------------------
     def _load_options(self, dialog: SettingsDialog, connect_url: str, create_deck_name: str = "") -> None:
@@ -152,14 +163,17 @@ class SettingsController(QObject):
         # destroying it first loses the result or crashes. Released once handled.
         task.setAutoDelete(False)
         self._option_tasks.add(task)
+        self._latest_options = task  # an earlier answer may be about another language's deck
 
         def finished(decks, fields, status):
             self._option_tasks.discard(task)
-            self._on_options_loaded(dialog, decks, fields, status)
+            if task is self._latest_options:
+                self._on_options_loaded(dialog, decks, fields, status)
 
         def failed(message):
             self._option_tasks.discard(task)
-            self._on_options_failed(dialog, message)
+            if task is self._latest_options:
+                self._on_options_failed(dialog, message)
 
         task.signals.finished.connect(finished)
         task.signals.failed.connect(failed)
@@ -189,16 +203,20 @@ class SettingsController(QObject):
 
     # ---- apply ---------------------------------------------------------
     def apply(self, values: dict) -> None:
+        prefs = self.user_data.setdefault("preferences", {})
+        # First, since it swaps the Anki settings: those in ``values`` are for the new language.
+        if values.get("learning_language") and values["learning_language"] != prefs.get("learning_language"):
+            self.window.language_controller.set_learning(values["learning_language"])
+        for code, profile in values.get("anki_profiles", {}).items():
+            if code != values.get("learning_language", prefs.get("learning_language")):
+                set_profile(self.user_data, code, AnkiSettings.from_dict(profile))
         anki_settings = AnkiSettings.from_dict(values.get("anki"))
         anki_changed = anki_settings != get_anki_settings()
         self.user_data["anki"] = anki_settings.to_dict()
-        configure_anki(anki_settings)
+        activate_profiles(self.user_data)
 
-        prefs = self.user_data.setdefault("preferences", {})
-        if values.get("learning_language") and values["learning_language"] != prefs.get("learning_language"):
-            self.window._set_learning_language(values["learning_language"])
         if values.get("native_language") and values["native_language"] != prefs.get("native_language"):
-            self.window._set_native_language(values["native_language"])
+            self.window.language_controller.set_native(values["native_language"])
         mode = values.get("translation_mode")
         if mode in TRANSLATION_MODES and mode != prefs.get("translation_mode", "auto"):
             self.window.translation_setup_controller.set_mode(mode)
@@ -211,6 +229,13 @@ class SettingsController(QObject):
         self.anki_service.auto_send_queue = prefs["auto_send_queue"]
         if values.get("theme_mode") in {theme_id for theme_id, _ in available_themes()}:
             self.window._set_appearance_mode(values["theme_mode"])
+        if "shortcuts" in values and values["shortcuts"] != prefs.get("shortcuts", {}):
+            prefs["shortcuts"] = values["shortcuts"]
+            self.window.shortcuts.apply(values["shortcuts"])
+        if "hotkey" in values:
+            screen_miner = self.window.screen_workspace_controller.settings_controller
+            if problem := screen_miner.apply_own(values):
+                self.window._set_status(f"Screen Miner: {problem}", "error")
 
         save_user_data(self.user_data)
         if anki_changed:

@@ -13,6 +13,7 @@ from immersion_app.core.anki import (
     create_deck,
     delete_note,
     fetch_deck_words,
+    get_anki_language,
     get_anki_settings,
     is_setup_error,
 )
@@ -42,6 +43,8 @@ def _card_options(entry: dict) -> dict:
         options["extra_tags"] = entry["tags"]
     if entry.get("word_span"):
         options["word_span"] = entry["word_span"]
+    if entry.get("language"):
+        options["language"] = entry["language"]
     return options
 
 
@@ -130,9 +133,11 @@ def process_entries(entries, sentence_counter=None):
     """Send ``entries``; returns ``(sent, unsent)``. Unsent ones carry the reason as ``error``."""
     successful, failed = [], []
     counter = sentence_counter or SentenceCounter()
-    not_ready = ""
+    unreachable = ""
+    missing: dict[str, str] = {}  # language -> what its deck or note type lacks
     for entry in entries:
-        if not_ready:  # nothing is wrong with the card itself, so it keeps waiting
+        language = entry.get("language", "")
+        if not_ready := unreachable or missing.get(language, ""):  # nothing is wrong with the card itself, so it keeps waiting
             failed.append({**entry, "error": not_ready})
             continue
         sentence = counter(entry["sentence"])
@@ -143,8 +148,11 @@ def process_entries(entries, sentence_counter=None):
             logger.warning("Queued card failed for %r: %s", entry.get("word"), exc)
             if isinstance(exc, ConnectionError) or is_setup_error(str(exc)):
                 counter.release(entry["sentence"])
-                not_ready = str(exc)
-                failed.append({**entry, "error": not_ready})
+                if isinstance(exc, ConnectionError):
+                    unreachable = str(exc)
+                else:
+                    missing[language] = str(exc)
+                failed.append({**entry, "error": str(exc)})
             else:
                 # Anki refused this card: don't offer it again until the user has looked at it.
                 failed.append({**entry, "error": str(exc), "auto_send": False})
@@ -310,6 +318,8 @@ class AnkiService(QObject):
         if not card.usable:
             return False
         queue_payload = card.queue_payload()
+        if language := get_anki_language():
+            queue_payload["language"] = language  # it keeps its deck if the user switches language
         payload = {
             **queue_payload,
             "sentence": queue_payload["sentence"] if queue_only else self._sentence_counter(queue_payload["sentence"]),

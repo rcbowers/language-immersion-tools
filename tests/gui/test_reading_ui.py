@@ -159,7 +159,7 @@ def window(qtbot, tmp_path, monkeypatch):
 
 def test_settings_button_opens_the_dialog_directly(window):
     opened = []
-    window.settings_controller.show_dialog = lambda: opened.append(True)
+    window.settings_controller.show_dialog = lambda page="": opened.append(True)
     window.command_bar.settings_button.click()
     assert opened == [True]
 

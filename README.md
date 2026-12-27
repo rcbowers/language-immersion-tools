@@ -83,7 +83,7 @@ The **Getting started** checklist walks you through setup:
 
 ![Welcome screen](docs/screenshots/welcome.png)
 
-1. **Connect Anki.** The checklist on the start page shows what is missing, with a button that fixes it: start Anki, get the add-on, or create the deck. To choose your own deck, open Anki and go to **Settings** (Ctrl+,) → *Load from Anki*. Pick the deck you want cards to go to, the note type, and which fields should hold the sentence and the translation. By default it uses a deck called `Language Immersion Tools` with the built-in `Basic` note type (`Front` / `Back`). If the deck doesn't exist yet, *Create deck* will make it.
+1. **Connect Anki.** The checklist on the start page shows what is missing, with a button that fixes it: start Anki, get the add-on, or create the deck. To choose your own deck, open Anki and go to **Settings** (Ctrl+,) → *Anki*. Each language you learn has its own deck and card settings; switch language at the top of the window. Pick the deck you want cards to go to, the note type, and which fields should hold the sentence and the translation. By default it uses a deck called `Language Immersion Tools` with the built-in `Basic` note type (`Front` / `Back`). If the deck doesn't exist yet, *Create deck* will make it.
 2. **Select native and target languages.** 
 
 ![Settings](docs/screenshots/settings.png)

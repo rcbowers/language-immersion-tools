@@ -1,0 +1,66 @@
+"""The main window's keyboard shortcuts: which key runs what."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QAction, QKeySequence
+
+from immersion_app.core.mode import WorkspaceMode
+from immersion_app.core.shortcut_specs import SHORTCUTS, all_keys
+
+
+class ShortcutController(QObject):
+    def __init__(self, window, manager, overrides: dict[str, str]):
+        """``manager`` (``ShortcutManager``) switches the shortcuts of a mode on and off."""
+        super().__init__(window)
+        handlers = self._handlers(window)
+        self.actions: dict[str, QAction] = {}
+        for spec in SHORTCUTS:
+            action = QAction(spec.label, window)
+            action.triggered.connect(lambda _checked=False, run=handlers[spec.id]: run())
+            window.addAction(action)
+            manager.add_shortcut(spec.context, action)
+            self.actions[spec.id] = action
+        self.apply(overrides)
+
+    def apply(self, overrides: dict[str, str]) -> None:
+        for name, keys in all_keys(overrides).items():
+            self.actions[name].setShortcut(QKeySequence(keys, QKeySequence.SequenceFormat.PortableText))
+
+    @staticmethod
+    def _handlers(window) -> dict:
+        def switch(mode):
+            return lambda: window.mode_switch_controller.switch_to(mode)
+
+        return {
+            "mode-reading": switch(WorkspaceMode.PDF),
+            "mode-video": switch(WorkspaceMode.VIDEO),
+            "mode-screen": switch(WorkspaceMode.SCREEN),
+            "mode-lookup": switch(WorkspaceMode.LOOKUP),
+            "close": window._on_escape,
+            "add-card": window._add_now,
+            "queue-card": window._add_to_queue,
+            "edit-card": window._edit_card,
+            "open": window._open_content_dialog,
+            "load-subtitles": window._open_subtitle_dialog,
+            "settings": window._open_settings,
+            "fullscreen": window._toggle_fullscreen,
+            "fullscreen-2": window._toggle_fullscreen,
+            "quick-add": window._add_now,
+            "previous-page": window._prev_page,
+            "next-page": window._next_page,
+            "find": lambda: window.find_controller.open(),
+            "zoom-in": window._zoom_in,
+            "zoom-out": window._zoom_out,
+            "fit-width": window._fit_width,
+            "play-pause": window._toggle_play_pause,
+            "back": lambda: window._seek_relative(-5000),
+            "forward": lambda: window._seek_relative(5000),
+            "previous-subtitle": lambda: window.video_controller.go_to_subtitle(-1),
+            "next-subtitle": lambda: window.video_controller.go_to_subtitle(1),
+            "replay-subtitle": window._replay_subtitle,
+            "subtitles-earlier": lambda: window._adjust_subtitle_offset(-500),
+            "subtitles-later": lambda: window._adjust_subtitle_offset(500),
+            "larger": window._zoom_in,
+            "smaller": window._zoom_out,
+        }

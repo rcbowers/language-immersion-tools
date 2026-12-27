@@ -107,7 +107,7 @@ def test_cancelling_an_edit_adds_nothing_and_brings_the_translation_back(window,
     window.translator.error = None
     _click(window, 1)
     qtbot.waitUntil(lambda: window.selection.translation == "world")
-    window._sc_edit_card.trigger()
+    window.shortcuts.actions["edit-card"].trigger()
     window.mining_controller.edit_dialog.reject()
     assert window.submitted == []
     assert window.translation_popover.isVisible()

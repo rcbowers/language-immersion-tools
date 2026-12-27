@@ -24,7 +24,7 @@ if str(SRC_ROOT) not in sys.path:
 
 from immersion_app.core.anki import AnkiSettings, check_anki_setup, load_anki_options
 from immersion_app.core.paths import USER_STATE_PATH
-from immersion_app.core.settings_store import SETTING_SPECS, apply_pairs, flatten, read_settings
+from immersion_app.core.settings_store import SETTING_SPECS, anki_settings_for, apply_pairs, flatten, parse_setting, read_settings
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -56,6 +56,8 @@ def format_settings(settings: dict) -> str:
     width = max(len(key) for key in rows)
     lines = []
     for key, value in rows.items():
+        if isinstance(value, dict):
+            value = [f"{name}={keys}" for name, keys in value.items()]
         shown = " ".join(value) if isinstance(value, list) else value
         lines.append(f"  {key.ljust(width)}  {shown}")
     return "\n".join(lines)
@@ -87,7 +89,15 @@ def _pick(label: str, current: str, options: list[str], input_fn: Callable, prin
 def run_wizard(input_fn: Callable = input, print_fn: Callable = print, load_options: Callable = load_anki_options) -> dict:
     """Ask for each setting (blank keeps the current value), then save. Returns the saved settings."""
     settings = read_settings()
-    anki = settings["anki"]
+    language = settings["preferences"]["learning_language"]
+    while True:  # first, because each language has its own deck and note type
+        answer = input_fn(f"learning-language [{language}]: ").strip() or language
+        try:
+            language = parse_setting("learning-language", answer)[2]
+            break
+        except ValueError as exc:
+            print_fn(f"Invalid: {exc}")
+    anki = settings["anki"] = anki_settings_for(language)
     decks: list[str] = []
     fields_by_note_type: dict[str, list[str]] = {}
     try:
@@ -96,7 +106,7 @@ def run_wizard(input_fn: Callable = input, print_fn: Callable = print, load_opti
     except Exception:
         print_fn("Anki isn't reachable, so type names by hand. Blank keeps the current value.\n")
 
-    pairs: dict[str, str] = {}
+    pairs: dict[str, str] = {"learning-language": language}
     current = flatten(settings)
     pairs["url"] = input_fn(f"url [{current['url']}]: ").strip() or current["url"]
     pairs["deck"] = _pick("deck", current["deck"], decks, input_fn, print_fn)
@@ -105,7 +115,7 @@ def run_wizard(input_fn: Callable = input, print_fn: Callable = print, load_opti
     pairs["sentence-field"] = _pick("sentence-field", current["sentence-field"], fields, input_fn, print_fn)
     pairs["translation-field"] = _pick("translation-field", current["translation-field"], fields, input_fn, print_fn)
     pairs["tags"] = input_fn(f"tags [{' '.join(current['tags'])}]: ").strip() or " ".join(current["tags"])
-    for key in ("learning-language", "native-language", "prefetch", "auto-send", "theme"):
+    for key in ("native-language", "prefetch", "auto-send", "theme"):
         shown = "on" if current[key] is True else "off" if current[key] is False else current[key]
         pairs[key] = input_fn(f"{key} [{shown}]: ").strip() or str(shown)
 

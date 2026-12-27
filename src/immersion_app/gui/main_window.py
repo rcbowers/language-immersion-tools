@@ -10,7 +10,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QThreadPool, QTimer, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from immersion_app.core.anki import AnkiSettings, configure_anki
+from immersion_app.core.language_profiles import activate_profiles
 from immersion_app.core.activity_analytics import ActivityAnalyticsManager
 from immersion_app.core.anki_analytics import AnkiAnalyticsManager
 from immersion_app.core.anki_service import AnkiService
@@ -46,7 +46,6 @@ from immersion_app.core.language_config import (
     DEFAULT_NATIVE_LANGUAGE,
     get_language_label,
     list_language_codes,
-    normalize_language_code,
 )
 from immersion_app.core.lookup_state import LookupState
 from immersion_app.core.mode import WorkspaceMode, ModeManager
@@ -73,7 +72,9 @@ from immersion_app.gui.controllers.backup_controller import BackupController
 from immersion_app.gui.controllers.feedback_controller import FeedbackController
 from immersion_app.gui.controllers.generate_content_controller import GenerateContentController
 from immersion_app.gui.controllers.queue_controller import QueueController
+from immersion_app.gui.controllers.language_controller import LanguageController
 from immersion_app.gui.controllers.settings_controller import SettingsController
+from immersion_app.gui.controllers.shortcut_controller import ShortcutController
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
 from immersion_app.gui.controllers.subtitle_generation_controller import SubtitleGenerationController
 from immersion_app.gui.controllers.translation_setup_controller import TranslationSetupController
@@ -85,7 +86,6 @@ from immersion_app.gui.widgets.pdf_clickable_label import ClickablePdfLabel as P
 from immersion_app.gui.widgets.subtitle_widget import ClickableSubtitleLabel
 from immersion_app.gui.controllers.mode_switch_controller import ModeSwitchController
 from immersion_app.gui.widgets.command_bar import CommandBar
-from immersion_app.gui.widgets.mode_switch_button import MODE_CHOICES
 from immersion_app.gui.widgets.translation_popover import TranslationPopover
 from immersion_app.gui.widgets.touch_gestures import TouchGestures, TouchScroller
 from immersion_app.gui.widgets.find_bar import FindBar
@@ -140,7 +140,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
         self.thread_pool = QThreadPool.globalInstance()
         self.user_data = load_user_data()
-        configure_anki(AnkiSettings.from_dict(self.user_data.get("anki")))
+        activate_profiles(self.user_data)
         self.appearance_manager = AppearanceManager(
             self.user_data["preferences"].get("theme_mode", AppearanceMode.LIGHT.value)
         )
@@ -279,7 +279,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.screen_workspace_controller = ScreenWorkspaceController(self)
         self.mode_switch_controller = ModeSwitchController(self)
         self.anki_setup_controller = AnkiSetupController(self, self.anki_service, self.thread_pool)
-        self.anki_setup_controller.settings_requested.connect(self._open_settings)
+        self.anki_setup_controller.settings_requested.connect(lambda: self._open_settings("anki"))
         self.queue_controller = QueueController(self, self.anki_service, self.anki_setup_controller)
         self.queue_controller.count_changed.connect(self._on_queue_count_changed)
         self.feedback_controller.undo_requested.connect(self.anki_service.undo_card_async)
@@ -290,6 +290,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self._determine_translation_mode()
         self.welcome_controller = WelcomeController(self, self.welcome_page)
         self.file_drop_controller = FileDropController(self)
+        self.language_controller = LanguageController(self)
         self._refresh_anki_status()
         self.anki_service.start_watching()
         self._apply_theme(refresh_pdf=False)
@@ -348,7 +349,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.command_bar.open_requested.connect(self._open_content_dialog)
         self.command_bar.close_requested.connect(self._close_current_file)
         self.command_bar.analytics_requested.connect(self._show_activity_analytics)
-        self.command_bar.settings_requested.connect(self._open_settings)
+        self.command_bar.settings_requested.connect(lambda: self._open_settings())
         self.command_bar.previous_page_requested.connect(self._prev_page)
         self.command_bar.next_page_requested.connect(self._next_page)
         self.command_bar.page_jump_requested.connect(self._jump_to_page)
@@ -426,8 +427,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.shortcut_panel.refresh_theme
         )
 
-        # Setup keyboard shortcuts
-        self._setup_keyboard_shortcuts()
+        self.shortcuts = ShortcutController(
+            self, self.shortcut_manager, self.user_data["preferences"].get("shortcuts", {}))
 
         # Connect mode manager signals
         self.mode_manager.mode_changed.connect(self._on_mode_changed_internal)
@@ -532,181 +533,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         if hasattr(self, 'shortcut_panel') and self.shortcut_panel.isVisible():
             self.shortcut_panel.position_on_parent()
 
-    def _setup_keyboard_shortcuts(self):
-        """Setup mode-aware keyboard shortcuts."""
-        # GLOBAL: File operations
-        self._sc_settings = QAction("Settings", self)
-        self._sc_settings.setShortcut(QKeySequence("Ctrl+,"))
-        self._sc_settings.triggered.connect(self._open_settings)
-        self.addAction(self._sc_settings)
-
-        self._sc_open = QAction("Open source", self)
-        self._sc_open.setShortcut(QKeySequence("Ctrl+O"))
-        self._sc_open.triggered.connect(self._open_content_dialog)
-        self.addAction(self._sc_open)
-        self.shortcut_manager.add_shortcut('global', self._sc_open)
-
-        # GLOBAL: Mode switching
-        for mode, label, keys in MODE_CHOICES:
-            if not keys:
-                continue
-            switch_action = QAction(f"Switch to {label}", self)
-            switch_action.setShortcut(QKeySequence(keys))
-            switch_action.triggered.connect(
-                lambda _checked=False, mode=mode: self.mode_switch_controller.switch_to(mode)
-            )
-            self.addAction(switch_action)
-            self.shortcut_manager.add_shortcut('global', switch_action)
-
-        self._sc_load_subs = QAction("Load subtitles", self)
-        self._sc_load_subs.setShortcut(QKeySequence("Ctrl+L"))
-        self._sc_load_subs.triggered.connect(self._open_subtitle_dialog)
-        self.addAction(self._sc_load_subs)
-        self.shortcut_manager.add_shortcut('global', self._sc_load_subs)
-
-        # GLOBAL: Study actions
-        self._sc_add_now = QAction("Add now", self)
-        self._sc_add_now.setShortcut(QKeySequence("Ctrl+Return"))
-        self._sc_add_now.triggered.connect(self._add_now)
-        self.addAction(self._sc_add_now)
-        self.shortcut_manager.add_shortcut('global', self._sc_add_now)
-
-        self._sc_add_queue = QAction("Add to queue", self)
-        self._sc_add_queue.setShortcut(QKeySequence("Ctrl+Shift+Return"))
-        self._sc_add_queue.triggered.connect(self._add_to_queue)
-        self.addAction(self._sc_add_queue)
-        self.shortcut_manager.add_shortcut('global', self._sc_add_queue)
-
-        self._sc_edit_card = QAction("Edit card", self)
-        self._sc_edit_card.setShortcut(QKeySequence("Ctrl+E"))
-        self._sc_edit_card.triggered.connect(self._edit_card)
-        self.addAction(self._sc_edit_card)
-        self.shortcut_manager.add_shortcut('global', self._sc_edit_card)
-
-        # PDF: Quick add to Anki
-        quick_add_action = QAction("Quick Add to Anki", self)
-        quick_add_action.setShortcut(QKeySequence("Ctrl+Space"))
-        quick_add_action.triggered.connect(self._add_now)
-        self.addAction(quick_add_action)
-        self.shortcut_manager.add_shortcut('pdf', quick_add_action)
-
-        # GLOBAL: Close popover
-        escape_action = QAction("Close Popover", self)
-        escape_action.setShortcut(QKeySequence(Qt.Key.Key_Escape))
-        escape_action.triggered.connect(self._on_escape)
-        self.addAction(escape_action)
-        self.shortcut_manager.add_shortcut('global', escape_action)
-
-        # VIDEO: Playback
-        play_action = QAction("Play/Pause", self)
-        play_action.setShortcut(QKeySequence(Qt.Key.Key_Space))
-        play_action.triggered.connect(self._toggle_play_pause)
-        self.addAction(play_action)
-        self.shortcut_manager.add_shortcut('video', play_action)
-
-        # VIDEO: Seek ±5 seconds
-        seek_back_action = QAction("Seek Back 5s", self)
-        seek_back_action.setShortcut(QKeySequence(Qt.Key.Key_Left))
-        seek_back_action.triggered.connect(lambda: self._seek_relative(-5000))
-        self.addAction(seek_back_action)
-        self.shortcut_manager.add_shortcut('video', seek_back_action)
-
-        seek_fwd_action = QAction("Seek Forward 5s", self)
-        seek_fwd_action.setShortcut(QKeySequence(Qt.Key.Key_Right))
-        seek_fwd_action.triggered.connect(lambda: self._seek_relative(5000))
-        self.addAction(seek_fwd_action)
-        self.shortcut_manager.add_shortcut('video', seek_fwd_action)
-
-        # VIDEO: Subtitle lines
-        for name, keys, action in (
-            ("Previous Subtitle", "Shift+Left", lambda: self.video_controller.go_to_subtitle(-1)),
-            ("Next Subtitle", "Shift+Right", lambda: self.video_controller.go_to_subtitle(1)),
-            ("Replay Subtitle", "R", self._replay_subtitle),
-        ):
-            line_action = QAction(name, self)
-            line_action.setShortcut(QKeySequence(keys))
-            line_action.triggered.connect(lambda _checked=False, action=action: action())
-            self.addAction(line_action)
-            self.shortcut_manager.add_shortcut('video', line_action)
-
-        # VIDEO: Subtitle offset (Ctrl+Left/Right = ±500ms)
-        sub_offset_back_action = QAction("Subtitle Offset -500ms", self)
-        sub_offset_back_action.setShortcut(QKeySequence("Ctrl+Left"))
-        sub_offset_back_action.triggered.connect(lambda: self._adjust_subtitle_offset(-500))
-        self.addAction(sub_offset_back_action)
-        self.shortcut_manager.add_shortcut('video', sub_offset_back_action)
-
-        sub_offset_fwd_action = QAction("Subtitle Offset +500ms", self)
-        sub_offset_fwd_action.setShortcut(QKeySequence("Ctrl+Right"))
-        sub_offset_fwd_action.triggered.connect(lambda: self._adjust_subtitle_offset(500))
-        self.addAction(sub_offset_fwd_action)
-        self.shortcut_manager.add_shortcut('video', sub_offset_fwd_action)
-
-        # VIDEO: UI scale (Ctrl+=/Ctrl+- mirror the PDF zoom shortcuts but in the video group)
-        video_scale_up_action = QAction("UI Scale Up", self)
-        video_scale_up_action.setShortcut(QKeySequence("Ctrl+="))
-        video_scale_up_action.triggered.connect(self._zoom_in)
-        self.addAction(video_scale_up_action)
-        self.shortcut_manager.add_shortcut('video', video_scale_up_action)
-
-        video_scale_down_action = QAction("UI Scale Down", self)
-        video_scale_down_action.setShortcut(QKeySequence("Ctrl+-"))
-        video_scale_down_action.triggered.connect(self._zoom_out)
-        self.addAction(video_scale_down_action)
-        self.shortcut_manager.add_shortcut('video', video_scale_down_action)
-
-        # PDF: Navigation
-        prev_page_action = QAction("Previous Page", self)
-        prev_page_action.setShortcut(QKeySequence(Qt.Key.Key_Left))
-        prev_page_action.triggered.connect(self._prev_page)
-        self.addAction(prev_page_action)
-        self.shortcut_manager.add_shortcut('pdf', prev_page_action)
-
-        next_page_action = QAction("Next Page", self)
-        next_page_action.setShortcut(QKeySequence(Qt.Key.Key_Right))
-        next_page_action.triggered.connect(self._next_page)
-        self.addAction(next_page_action)
-        self.shortcut_manager.add_shortcut('pdf', next_page_action)
-
-        # PDF: Zoom
-        self._sc_zoom_in = QAction("Zoom In", self)
-        self._sc_zoom_in.setShortcut(QKeySequence("Ctrl+="))
-        self._sc_zoom_in.triggered.connect(self._zoom_in)
-        self.addAction(self._sc_zoom_in)
-        self.shortcut_manager.add_shortcut('pdf', self._sc_zoom_in)
-
-        self._sc_zoom_out = QAction("Zoom Out", self)
-        self._sc_zoom_out.setShortcut(QKeySequence("Ctrl+-"))
-        self._sc_zoom_out.triggered.connect(self._zoom_out)
-        self.addAction(self._sc_zoom_out)
-        self.shortcut_manager.add_shortcut('pdf', self._sc_zoom_out)
-
-        self._sc_fit_width = QAction("Fit to Width", self)
-        self._sc_fit_width.setShortcut(QKeySequence("Ctrl+0"))
-        self._sc_fit_width.triggered.connect(self._fit_width)
-        self.addAction(self._sc_fit_width)
-        self.shortcut_manager.add_shortcut('pdf', self._sc_fit_width)
-
-        # PDF: Find in document
-        self._sc_find = QAction("Find", self)
-        self._sc_find.setShortcut(QKeySequence("Ctrl+F"))
-        self._sc_find.triggered.connect(lambda: self.find_controller.open())
-        self.addAction(self._sc_find)
-        self.shortcut_manager.add_shortcut('pdf', self._sc_find)
-
-        # GLOBAL: Fullscreen toggle
-        self._sc_fullscreen = QAction("Toggle Fullscreen", self)
-        self._sc_fullscreen.setShortcut(QKeySequence(Qt.Key.Key_F11))
-        self._sc_fullscreen.triggered.connect(self._toggle_fullscreen)
-        self.addAction(self._sc_fullscreen)
-        self.shortcut_manager.add_shortcut('global', self._sc_fullscreen)
-
-        self._sc_fullscreen_f = QAction("Toggle Fullscreen (F)", self)
-        self._sc_fullscreen_f.setShortcut(QKeySequence(Qt.Key.Key_F))
-        self._sc_fullscreen_f.triggered.connect(self._toggle_fullscreen)
-        self.addAction(self._sc_fullscreen_f)
-        self.shortcut_manager.add_shortcut('global', self._sc_fullscreen_f)
-
     def _on_recent_file_selected(self, file_path: str, file_type: str):
         self.workspace_controller.on_recent_file_selected(file_path, file_type)
 
@@ -790,8 +616,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self._initial_layout_pending = False
             self._reposition_overlays()
 
-    def _open_settings(self):
-        self.settings_controller.show_dialog()
+    def _open_settings(self, page: str = ""):
+        self.settings_controller.show_dialog(page)
 
     def _init_legacy_widgets(self):
         """
@@ -1050,30 +876,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _set_appearance_mode(self, mode: str):
         self.appearance_manager.set_mode(mode)
-
-    def _set_learning_language(self, code):
-        self.learning_language = normalize_language_code(code, DEFAULT_LEARNING_LANGUAGE)
-        self.lookup_controller.invalidate_translations()
-        self.mining_controller.clear_selection()
-        self.screen_workspace_controller.controller.clear_line()
-        self.mining_controller.set_languages(self.learning_language, self.native_language)
-        self.user_data["preferences"]["learning_language"] = self.learning_language
-        self.video_controller.set_language(self.learning_language)
-        self.pdf_controller.render_current_page()  # its words depend on the language
-        save_user_data(self.user_data)
-        self._set_status(f"Learning language: {get_language_label(self.learning_language)}")
-        self.welcome_controller.refresh()
-
-    def _set_native_language(self, code):
-        self.native_language = normalize_language_code(code, DEFAULT_NATIVE_LANGUAGE)
-        self.lookup_controller.invalidate_translations()
-        self.mining_controller.clear_selection()
-        self.screen_workspace_controller.controller.clear_line()
-        self.mining_controller.set_languages(self.learning_language, self.native_language)
-        self.user_data["preferences"]["native_language"] = self.native_language
-        save_user_data(self.user_data)
-        self._set_status(f"Native language: {get_language_label(self.native_language)}")
-        self.welcome_controller.refresh()
 
     def _reset_translation_cache(self):
         self.translation_service.clear_cache()

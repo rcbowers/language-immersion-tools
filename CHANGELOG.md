@@ -5,6 +5,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Each language you learn has its own Anki deck, note type, fields and tags. Switch language at the top of the window; cards waiting for Anki still go to the deck of their own language.
+- Settings, *Shortcuts*: change the keyboard shortcuts of the main window. The page warns when two actions share the same keys.
 - New users get a short setup: languages, translation and Anki (which can be skipped), then a story to make a first card from. There is a public-domain story for every language.
 - Start page: *Continue* reopens your last file where you left it, and the four modes have an icon and one line that says what they are for.
 - Drop a book, a video or a subtitle file on the window to open it.
@@ -56,6 +58,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- Settings are sorted into pages: General, Languages, Anki, Translation, Reading, Video, Screen Miner, Shortcuts and Data. Technical options are under *Advanced*, and Screen Miner's options are now in the main window's Settings too.
 - *Space out sentences* and *Cards waiting for Anki* are in a new *Tools* menu at the top. Waiting cards also appear on the start page while there are any.
 - The start page is called that everywhere (it was also called *Launcher*), and its choices have the same names as in the *Mode* menu.
 - Reading: furigana in Japanese EPUBs is shown small behind its word instead of full size in the text.

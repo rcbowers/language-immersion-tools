@@ -21,6 +21,14 @@ from immersion_app.integrations.translation_backends import MarianMTTranslationB
 
 logger = logging.getLogger(__name__)
 
+# Separate limited pool for background prefetch — caps concurrent HTTP requests
+# to 2 so they don't all start (and timeout) simultaneously, which causes burst
+# signal floods that delay Qt's video frame delivery callbacks.
+# Shared, because a pool that is garbage-collected waits for its threads while they
+# wait for the garbage collector's lock on the interpreter: a deadlock.
+_PREFETCH_POOL = QThreadPool()
+_PREFETCH_POOL.setMaxThreadCount(2)
+
 
 class TranslateSignals(QObject):
     finished = Signal(int, str, str, bool)
@@ -156,11 +164,7 @@ class TranslationService(QObject):
     ):
         super().__init__(parent)
         self._thread_pool = thread_pool or QThreadPool.globalInstance()
-        # Separate limited pool for background prefetch — caps concurrent HTTP requests
-        # to 2 so they don't all start (and timeout) simultaneously, which causes burst
-        # signal floods that delay Qt's video frame delivery callbacks.
-        self._prefetch_pool = QThreadPool()
-        self._prefetch_pool.setMaxThreadCount(2)
+        self._prefetch_pool = _PREFETCH_POOL
         self.learning_language = learning_language
         self.native_language = native_language
         self.translation_mode = mode

@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
-
 from immersion_app.core.anki import start_anki_if_needed
 from immersion_app.core.language_config import get_language_label, list_language_codes
 from immersion_app.core.lookup_tasks import LookupTask
@@ -23,10 +20,10 @@ class ScreenMinerSettingsController(SettingsController):
         self.settings = settings
         self.state = window.state
 
-    def current_values(self) -> dict:
-        return {**super().current_values(), "hotkey": self.settings.hotkey, "invisible": self.settings.invisible}
+    def _screen_miner_values(self) -> dict:
+        return {"hotkey": self.settings.hotkey, "invisible": self.settings.invisible}
 
-    def show_dialog(self) -> None:
+    def show_dialog(self, _page: str = "") -> None:
         if self._dialog is not None:
             return
         languages = [(code, get_language_label(code)) for code in list_language_codes()]
@@ -34,9 +31,6 @@ class ScreenMinerSettingsController(SettingsController):
         dialog.set_values(self.current_values())
         dialog.refresh_anki_requested.connect(lambda url: self._load_options(dialog, url))
         dialog.create_deck_requested.connect(lambda url, name: self._load_options(dialog, url, create_deck_name=name))
-        dialog.open_data_folder_requested.connect(
-            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(DATA_ROOT)))
-        )
         dialog.start_anki_requested.connect(self.start_anki)
         dialog.accepted.connect(lambda: self.apply(dialog.values()))
         dialog.apply_requested.connect(lambda: self._apply_open_dialog(dialog))
@@ -55,21 +49,25 @@ class ScreenMinerSettingsController(SettingsController):
         self.state.set_status(message, "error")
 
     def apply(self, values: dict) -> None:
-        self.shared_controller.apply(values)
+        own = {name: values[name] for name in ("hotkey", "invisible") if name in values}
+        self.shared_controller.apply({name: value for name, value in values.items() if name not in own})
         self.window.apply_theme()
-        invisible = values.get("invisible", self.settings.invisible)
-        if invisible != self.settings.invisible:
-            self.settings.invisible = invisible
-            self.settings.save()
-        self.window.set_invisible(invisible)
-        hotkey = values.get("hotkey")
-        if hotkey and hotkey != self.settings.hotkey:
+        if problem := self.apply_own(own):
+            self.state.set_status(problem, "error")
+
+    def apply_own(self, values: dict) -> str:
+        """Save the shortcut and the window style; returns what is wrong with the shortcut, or ""."""
+        hotkey = values.get("hotkey") or self.settings.hotkey
+        invisible = bool(values.get("invisible", self.settings.invisible))
+        problem = ""
+        if hotkey != self.settings.hotkey:
             try:
                 parse_hotkey(hotkey)
             except ValueError as exc:
-                self.state.set_status(str(exc), "error")
-                return
-            else:
-                self.settings.hotkey = hotkey
-                self.settings.save()
-        self.settings_applied.emit()
+                hotkey, problem = self.settings.hotkey, str(exc)
+        if (hotkey, invisible) != (self.settings.hotkey, self.settings.invisible):
+            self.settings.hotkey, self.settings.invisible = hotkey, invisible
+            self.settings.save()
+        if not problem:
+            self.settings_applied.emit()
+        return problem

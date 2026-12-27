@@ -12,8 +12,10 @@ from PySide6.QtCore import QRunnable, QThreadPool
 from .anki import AnkiSettings
 from .appearance_manager import AppearanceManager
 from .data_backup import BACKUP_INTERVAL, Recovery, back_up, is_damaged, recover
+from .language_profiles import load_profiles
 from .language_config import DEFAULT_LEARNING_LANGUAGE, DEFAULT_NATIVE_LANGUAGE, normalize_language_code
 from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
+from .shortcut_specs import clean_overrides
 
 logger = logging.getLogger(__name__)
 
@@ -95,8 +97,10 @@ def default_user_data():
             "auto_send_queue": True,
             "video_volume": 100,
             "pause_on_click": True,
+            "shortcuts": {},
         },
         "anki": AnkiSettings().to_dict(),
+        "anki_by_language": {},
         "onboarding": {
             "dismissed": False,
             "started_immersion": False,
@@ -185,8 +189,10 @@ def load_user_data():
         "auto_send_queue": bool(preferences.get("auto_send_queue", True)),
         "video_volume": _volume(preferences.get("video_volume")),
         "pause_on_click": bool(preferences.get("pause_on_click", True)),
+        "shortcuts": clean_overrides(preferences.get("shortcuts")),
     }
     payload["anki"] = AnkiSettings.from_dict(payload.get("anki")).to_dict()
+    payload["anki_by_language"] = load_profiles(payload.get("anki_by_language"))
     onboarding = payload.get("onboarding") if isinstance(payload.get("onboarding"), dict) else {}
     payload["onboarding"] = {
         "dismissed": bool(onboarding.get("dismissed", False)),

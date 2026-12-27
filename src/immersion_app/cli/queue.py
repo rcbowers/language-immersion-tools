@@ -3,7 +3,8 @@
 import logging
 
 from immersion_app.core.logging_config import setup_cli_logging
-from immersion_app.core.anki import AnkiSettings, configure_anki, get_anki_settings, test_anki_connection
+from immersion_app.core.anki import get_anki_settings, test_anki_connection
+from immersion_app.core.language_profiles import activate_profiles
 from immersion_app.core.paths import PROCESSED_LOG_PATH, QUEUE_JSON_PATH
 from immersion_app.core.anki_service import process_saved_queue
 from immersion_app.core.user_data import load_user_data
@@ -18,7 +19,7 @@ def main():
     logger.info("=" * 60)
     logger.info(f"Queue file: {QUEUE_JSON_PATH}")
     # Use the deck/note type chosen in the desktop app's Settings.
-    configure_anki(AnkiSettings.from_dict(load_user_data().get("anki")))
+    activate_profiles(load_user_data())
 
     if not test_anki_connection():
         settings = get_anki_settings()

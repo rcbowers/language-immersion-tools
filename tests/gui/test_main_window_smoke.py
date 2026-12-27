@@ -196,7 +196,9 @@ def test_global_paste_hotkey_fills_screen_miner_and_reports_when_taken(qtbot, wi
     monkeypatch.setattr(screen.hotkey, "start", lambda key: "")
     monkeypatch.setattr(screen.paste_hotkey, "start", lambda key: "another program already uses it")
     monkeypatch.setattr(screen.controller, "_run", lambda *args: None)  # no translation
+    screen._active = True
     screen.apply_settings()
+    screen._active = False
     assert "Ctrl+Alt+V unavailable" in screen.state.status and screen.state.status_kind == "warning"
     QGuiApplication.clipboard().setText("Hola mundo")
     screen.paste_hotkey.triggered.emit()

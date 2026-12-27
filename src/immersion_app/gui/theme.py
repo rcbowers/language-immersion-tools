@@ -242,7 +242,10 @@ class Theme:
     # Dialog layout
     DIALOG_MARGIN = 20
     DIALOG_SPACING = 12
-    SETTINGS_DIALOG_WIDTH = 560
+    SETTINGS_DIALOG_WIDTH = 760
+    SETTINGS_DIALOG_HEIGHT = 600
+    SETTINGS_NAV_WIDTH = 150
+    SHORTCUT_EDIT_WIDTH = 170
     SUBTITLE_DIALOG_WIDTH = 420
     QUEUE_DIALOG_WIDTH = 640
     QUEUE_DIALOG_HEIGHT = 440
@@ -692,6 +695,7 @@ class Theme:
                 border: 1px solid {Theme.BORDER};
                 border-radius: 8px;
                 padding: 6px;
+                outline: 0;
                 font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
                 font-size: 13px;
             }}

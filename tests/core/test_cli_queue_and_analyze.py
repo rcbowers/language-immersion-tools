@@ -6,7 +6,7 @@ import pytest
 
 from immersion_app.cli import analyze
 from immersion_app.cli import queue as queue_cli
-from immersion_app.core import anki_service
+from immersion_app.core import anki, anki_service
 
 
 # --- cli/queue.py --------------------------------------------------------
@@ -30,7 +30,7 @@ def cli(monkeypatch):
     monkeypatch.setattr(anki_service, "add_anki_card", add)
     original = queue_cli.get_anki_settings()
     yield state
-    queue_cli.configure_anki(original)
+    anki.configure_anki(original)
 
 
 def _entry(word, sentence="Frase."):

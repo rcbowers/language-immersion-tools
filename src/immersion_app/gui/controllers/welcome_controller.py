@@ -32,7 +32,7 @@ class WelcomeController(QObject):
         setup.languages_chosen.connect(self._set_languages)
         setup.translation_explained.connect(window.translation_setup_controller.google_was_explained)
         setup.anki_fix_requested.connect(window.anki_setup_controller.fix)
-        setup.settings_requested.connect(window._open_settings)
+        setup.settings_requested.connect(lambda: window._open_settings("anki"))
         setup.finished.connect(self._finish_setup)
         setup.sample_requested.connect(self.open_sample)
         window.anki_setup_controller.guide_changed.connect(lambda _guide: self._refresh_steps())
@@ -84,9 +84,9 @@ class WelcomeController(QObject):
     def _set_languages(self, learning: str, native: str) -> None:
         window = self.window
         if learning != window.learning_language:
-            window._set_learning_language(learning)
+            window.language_controller.set_learning(learning)
         if native != window.native_language:
-            window._set_native_language(native)
+            window.language_controller.set_native(native)
         self.refresh()
 
     def _finish_setup(self, _result: int) -> None:

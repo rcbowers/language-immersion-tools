@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.language_button import LanguageButton
 from immersion_app.gui.widgets.mode_switch_button import ModeSwitchButton
 from immersion_app.gui.widgets.tools_button import ToolsButton
 
@@ -126,6 +127,10 @@ class CommandBar(QWidget):
         self.mode_button.setFixedHeight(28)
         self.mode_button.mode_requested.connect(self.mode_requested)
         layout.addWidget(self.mode_button)
+
+        self.language_button = LanguageButton()
+        self.language_button.setFixedHeight(28)
+        layout.addWidget(self.language_button)
 
         # Recent files button
         self.recent_button = QPushButton("Recent ▾")
@@ -243,6 +248,7 @@ class CommandBar(QWidget):
         self.stats_chip.refresh_theme()
         self.mode_button.refresh_theme()
         self.tools_button.refresh_theme()
+        self.language_button.refresh_theme()
         self.translation_label.setStyleSheet(Theme.get_label_style("caption"))
         self.recent_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.open_button.setStyleSheet(Theme.get_button_style("secondary"))

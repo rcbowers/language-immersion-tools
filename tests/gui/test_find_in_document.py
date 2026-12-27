@@ -43,7 +43,7 @@ def window(qtbot, tmp_path, monkeypatch):
 
 
 def test_find_jumps_across_pages_and_escape_closes(window, qtbot):
-    window._sc_find.trigger()
+    window.shortcuts.actions["find"].trigger()
     assert window.find_bar.isVisible()
     qtbot.keyClicks(window.find_bar.input, "casa")
     qtbot.waitUntil(lambda: window.find_bar.count_label.text() == "1 of 2")

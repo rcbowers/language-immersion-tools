@@ -232,9 +232,16 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Each sentence is a one-cell table: MuPDF ignores `page-break-inside`, but never cuts a cell.
 - `QProgressDialog.setValue()` runs the event loop when the dialog is modal; update its `QProgressBar` instead.
 
+### Language profiles and shortcuts
+
+- `user_data["anki"]` holds the settings of the language being learned, `anki_by_language` those of the others. Change language only through `LanguageController.set_learning` (`language_profiles.switch_language` swaps the two), and call `activate_profiles` after changing either. `AnkiService` stamps each card with its language.
+- Main-window shortcuts are listed in `core/shortcut_specs.py` and connected in `ShortcutController`. Add new ones in both; a test checks that the usual keys don't clash.
+- Settings pages are built by `SettingsDialog._add_page`; put technical options in `_add_advanced`.
+- Don't create a `QThreadPool` per object: a garbage-collected pool can deadlock with its own threads. Use a module-level one.
+
 ### Settings CLI
 
-- `immersion_settings.py` (root) is the CLI twin of the Settings dialog; `core/settings_store.py` (no GUI) holds the key specs, validation and an atomic read-modify-write of only `anki` and `preferences` in the shared user-data file. When you add a setting to the dialog, add it to `SETTING_SPECS` too.
+- `immersion_settings.py` (root) is the CLI twin of the Settings dialog; `core/settings_store.py` (no GUI) holds the key specs, validation and an atomic read-modify-write of only `anki` and `preferences` in the shared user-data file (plus the language swap). When you add a setting to the dialog, add it to `SETTING_SPECS` too.
 - `SettingsController.reload_from_disk()` adopts external changes when the app window becomes active.
 
 ---

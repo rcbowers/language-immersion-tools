@@ -20,7 +20,7 @@ def japanese(qtbot, window, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(window.translation_service, "_get_translation_backend", lambda: backend)
     # The window fixture moves only one of the two paths this compares.
     monkeypatch.setattr(window.settings_controller, "reload_from_disk", lambda: False)
-    window._set_learning_language("ja")
+    window.language_controller.set_learning("ja")
     window._load_pdf(write_epub(tmp_path / "book.epub", "<p>母は花が好きだ。今日は雨です、寒いです。</p>"))
     qtbot.waitUntil(lambda: bool(window.pdf_controller.page_words) and not window.pdf_controller.render_pending)
     return window
@@ -45,9 +45,9 @@ def test_clicking_words_and_phrases_in_a_book(japanese):
 
 
 def test_changing_the_language_splits_the_open_page_again(qtbot, japanese):
-    japanese._set_learning_language("es")
+    japanese.language_controller.set_learning("es")
     qtbot.waitUntil(lambda: any("母は花" in w[4] for w in japanese.pdf_controller.page_word_order))
-    japanese._set_learning_language("ja")
+    japanese.language_controller.set_learning("ja")
     qtbot.waitUntil(lambda: any(w[4] == "母" for w in japanese.pdf_controller.page_word_order))
 
 

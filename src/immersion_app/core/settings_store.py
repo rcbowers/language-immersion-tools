@@ -16,7 +16,9 @@ from .anki import AnkiSettings
 from .appearance_manager import available_themes
 from .data_backup import is_damaged, recover
 from .language_config import SUPPORTED_LANGUAGES
+from .language_profiles import get_profile, load_profiles, switch_language
 from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
+from .shortcut_specs import clean_overrides, parse_overrides
 from .user_data import TRANSLATION_MODES, default_user_data
 
 _BOOL_TRUE = {"1", "true", "yes", "on", "y"}
@@ -69,6 +71,7 @@ def _tags(value) -> list[str]:
 
 # CLI key -> (section, field, parser, help text)
 SETTING_SPECS: dict[str, tuple[str, str, object, str]] = {
+    # The Anki settings are those of the language being learned; each language has its own.
     "deck": ("anki", "deck_name", _text, "Anki deck new cards go into"),
     "note-type": ("anki", "note_type", _text, "Anki note type (model)"),
     "sentence-field": ("anki", "sentence_field", _text, "Note field that receives the sentence"),
@@ -83,6 +86,8 @@ SETTING_SPECS: dict[str, tuple[str, str, object, str]] = {
     "auto-send": ("preferences", "auto_send_queue", _bool, "Send waiting cards when Anki opens (on/off)"),
     "pause-on-click": ("preferences", "pause_on_click", _bool, "Pause the video while a translation is open (on/off)"),
     "theme": ("preferences", "theme_mode", _theme, "Appearance theme id"),
+    "shortcuts": ("preferences", "shortcuts", parse_overrides,
+                  "Changed keyboard shortcuts, e.g. 'add-card=Ctrl+D find=Ctrl+G' (all others get their usual keys)"),
 }
 
 
@@ -112,13 +117,15 @@ def _read_raw(path: Path | None = None) -> dict:
 
 
 def read_settings(path: Path | None = None) -> dict:
-    """Return ``{"anki": {...}, "preferences": {...}}`` with defaults filled in."""
+    """Return ``{"anki": {...}, "anki_by_language": {...}, "preferences": {...}}`` with defaults filled in."""
     raw = _read_raw(path)
     defaults = default_user_data()
     prefs = {**defaults["preferences"], **(raw.get("preferences") if isinstance(raw.get("preferences"), dict) else {})}
-    keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode")
+    keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode", "shortcuts")
+    prefs["shortcuts"] = clean_overrides(prefs["shortcuts"])
     return {
         "anki": AnkiSettings.from_dict(raw.get("anki")).to_dict(),
+        "anki_by_language": load_profiles(raw.get("anki_by_language")),
         "preferences": {name: prefs[name] for name in keep},
     }
 
@@ -132,6 +139,8 @@ def update_settings(changes: dict[str, dict], path: Path | None = None) -> dict:
     if is_damaged(target):
         recover(target)  # never save defaults over a file that only has to be repaired
     payload = _read_raw(path) or default_user_data()
+    if language := (changes.get("preferences") or {}).get("learning_language"):
+        switch_language(payload, language)  # first: the Anki changes are for the new language
     if isinstance(changes.get("anki"), dict):
         merged = {**AnkiSettings.from_dict(payload.get("anki")).to_dict(), **changes["anki"]}
         payload["anki"] = AnkiSettings.from_dict(merged).to_dict()
@@ -143,6 +152,11 @@ def update_settings(changes: dict[str, dict], path: Path | None = None) -> dict:
     temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(temp, target)
     return read_settings(target)
+
+
+def anki_settings_for(language: str) -> dict:
+    """The Anki settings ``language`` has, or would get when switching to it."""
+    return get_profile(_read_raw() or default_user_data(), language).to_dict()
 
 
 def apply_pairs(pairs: dict[str, object], path: Path | None = None) -> dict:
