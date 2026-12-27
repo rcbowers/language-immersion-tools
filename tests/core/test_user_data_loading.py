@@ -79,6 +79,7 @@ def test_bad_values_are_normalised(state):
         "video_playback_speed": 1.0,
         "theme_mode": "dark",
         "prefetch_enabled": False,
+        "auto_send_queue": True,
     }
     assert data["analytics"] == {"cards_added_total": 7, "cards_added_by_day": {}, "vocabulary_seen": []}
     assert data["progress"] == {"completed_pages": {}, "completed_videos": {"a.mp4": True}}

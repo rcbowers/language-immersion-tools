@@ -17,6 +17,26 @@ _STATE_GLYPHS = {"ok": "✓", "warning": "!", "error": "✕", "pending": "○", 
 _STATE_STYLES = {"ok": "ok", "warning": "warning", "error": "error", "pending": "muted", "checking": "muted"}
 
 
+class _WrappedLabel(QLabel):
+    """Asks for the height its text needs at the width it has, also in a layout that centres its parent."""
+
+    def __init__(self):
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.RichText)
+        self.setWordWrap(True)
+
+    def fit(self) -> None:
+        self.setMinimumHeight(self.heightForWidth(self.width()))
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.fit()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.fit()
+
+
 class _StepRow(QWidget):
     """One checklist line: status glyph, title + detail (one rich-text label), action button."""
 
@@ -30,9 +50,7 @@ class _StepRow(QWidget):
         self.glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._title = title
         self._detail = ""
-        self.text = QLabel()
-        self.text.setTextFormat(Qt.TextFormat.RichText)
-        self.text.setWordWrap(True)
+        self.text = _WrappedLabel()
         self.button = QPushButton(button_text)
         self.button.setFixedSize(104, 32)
         layout.addWidget(self.glyph, alignment=Qt.AlignmentFlag.AlignVCenter)
@@ -68,7 +86,7 @@ class _StepRow(QWidget):
 
 class GettingStartedPanel(QFrame):
     settings_requested = Signal()
-    start_anki_requested = Signal()
+    anki_fix_requested = Signal()  # do what the Anki step's button says
     open_requested = Signal()
     dismissed = Signal()
 
@@ -86,14 +104,14 @@ class GettingStartedPanel(QFrame):
         header = QHBoxLayout()
         self.heading = QLabel("Getting started")
         self.hide_button = QPushButton("Hide")
-        self.hide_button.setFixedHeight(24)
+        self.hide_button.setFixedHeight(32)
         self.hide_button.clicked.connect(self.dismissed.emit)
         header.addWidget(self.heading, 1)
         header.addWidget(self.hide_button)
         layout.addLayout(header)
 
         self.anki_step = _StepRow("Connect Anki", "Settings…")
-        self.anki_step.button.clicked.connect(self._on_anki_button)
+        self.anki_step.button.clicked.connect(self.anki_fix_requested.emit)
         self.language_step = _StepRow("Choose your languages", "Change…")
         self.language_step.button.clicked.connect(self.settings_requested.emit)
         self.open_step = _StepRow("Choose an immersion mode", "Open…")
@@ -102,14 +120,13 @@ class GettingStartedPanel(QFrame):
         for step in (self.anki_step, self.language_step, self.open_step):
             layout.addWidget(step)
 
-        self._anki_needs_start = False
         self.refresh_theme()
 
     # ---- state ---------------------------------------------------------
-    def set_anki_state(self, state: str, detail: str = "", needs_start: bool = False) -> None:
-        """``state``: ok / warning / error / checking. ``needs_start``: offer a Start Anki button."""
-        self._anki_needs_start = needs_start
-        self.anki_step.set_state(state, detail, "Start Anki" if needs_start else "Settings…")
+    def set_anki_state(self, state: str, detail: str = "", button: str = "") -> None:
+        """``state``: ok / warning / error / checking. ``button``: the step that fixes it, if any."""
+        self.anki_step.set_state(state, detail, button)
+        self.anki_step.button.setVisible(bool(button))
 
     def set_languages(self, summary: str) -> None:
         self.language_step.set_state("ok", summary)
@@ -122,12 +139,6 @@ class GettingStartedPanel(QFrame):
 
     def is_complete(self) -> bool:
         return all(step.state == "ok" for step in (self.anki_step, self.language_step, self.open_step))
-
-    def _on_anki_button(self) -> None:
-        if self._anki_needs_start:
-            self.start_anki_requested.emit()
-        else:
-            self.settings_requested.emit()
 
     def refresh_theme(self) -> None:
         self.setStyleSheet(f"""

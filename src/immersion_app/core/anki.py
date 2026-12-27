@@ -11,6 +11,7 @@ import socket
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field, replace
 
@@ -195,7 +196,7 @@ def anki_connect_invoke(action, _timeout: float = ANKI_REQUEST_TIMEOUT_SECONDS, 
         with urllib.request.urlopen(urllib.request.Request(url, request_json), timeout=_timeout) as handle:
             response = json.load(handle)
     except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
-        logger.warning(f"Failed to reach AnkiConnect at {url}: {exc}")
+        logger.debug(f"Failed to reach AnkiConnect at {url}: {exc}")
         raise ConnectionError(
             f"Failed to connect to AnkiConnect at {url}. "
             f"Make sure Anki is running and AnkiConnect (add-on {ANKICONNECT_ADDON_CODE}) is installed."
@@ -237,10 +238,21 @@ class AnkiSetupStatus:
     note_type_exists: bool = False
     missing_fields: tuple[str, ...] = ()
     message: str = ""
+    anki_running: bool = False  # only looked up when not connected: Anki is open but does not answer
 
     @property
     def ok(self) -> bool:
         return self.connected and self.deck_exists and self.note_type_exists and not self.missing_fields
+
+
+def _is_this_computer(url: str) -> bool:
+    return urllib.parse.urlsplit(url).hostname in {"localhost", "127.0.0.1", "::1"}
+
+
+def is_setup_error(message: str) -> bool:
+    """Whether AnkiConnect refused a note because the deck or note type is gone, not because of the note."""
+    lowered = message.lower()
+    return "deck was not found" in lowered or "model was not found" in lowered
 
 
 def check_anki_setup(settings: AnkiSettings | None = None) -> AnkiSetupStatus:
@@ -251,7 +263,10 @@ def check_anki_setup(settings: AnkiSettings | None = None) -> AnkiSetupStatus:
         deck_names = anki_connect_invoke("deckNames", _url=settings.connect_url)
         model_names = anki_connect_invoke("modelNames", _url=settings.connect_url)
     except (ConnectionError, RuntimeError) as exc:
-        return AnkiSetupStatus(connected=False, message=str(exc))
+        return AnkiSetupStatus(
+            connected=False, message=str(exc),
+            anki_running=_is_this_computer(settings.connect_url) and _anki_process_is_running(),
+        )
     deck_exists = settings.deck_name in deck_names
     note_type_exists = settings.note_type in model_names
     missing_fields: tuple[str, ...] = ()
@@ -291,6 +306,12 @@ def list_note_fields(note_type: str, connect_url: str | None = None) -> list[str
 
 def create_deck(deck_name: str, connect_url: str | None = None):
     return anki_connect_invoke("createDeck", _url=connect_url, deck=deck_name)
+
+
+def delete_note(note_id: int) -> None:
+    """Remove one note and its cards."""
+    logger.info("Deleting Anki note %s", note_id)
+    anki_connect_invoke("deleteNotes", notes=[note_id])
 
 
 def _escape_html(text):

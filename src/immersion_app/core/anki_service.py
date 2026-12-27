@@ -4,15 +4,35 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
-from immersion_app.core.anki import AnkiSetupStatus, add_anki_card, check_anki_setup, fetch_deck_words
+from immersion_app.core.anki import (
+    AnkiSetupStatus,
+    add_anki_card,
+    check_anki_setup,
+    create_deck,
+    delete_note,
+    fetch_deck_words,
+    get_anki_settings,
+    is_setup_error,
+)
+from immersion_app.core.lookup_tasks import LookupTask
 from immersion_app.core.mining_card import MiningCard, SentenceCounter
 from immersion_app.core.paths import PROCESSED_LOG_PATH
 from immersion_app.core.signals import safe_emit
-from immersion_app.core.queue_store import append_processed_log, append_queue_entry, load_queue_entries, save_queue_entries, queue_lock
+from immersion_app.core.queue_store import (
+    append_processed_log,
+    append_queue_entry,
+    load_queue_entries,
+    queue_lock,
+    remove_queue_entry,
+    same_card,
+    save_queue_entries,
+)
 
 logger = logging.getLogger(__name__)
+
+WATCH_INTERVAL_MS = 10_000  # how soon a newly opened Anki is noticed
 
 
 def _card_options(entry: dict) -> dict:
@@ -44,8 +64,6 @@ class AnkiStatusTask(QRunnable):
             logger.error("Anki status task failed (request_id=%s): %s", self.request_id, exc, exc_info=True)
             safe_emit(self.signals.failed, self.request_id, str(exc))
             return
-        if not status.ok:
-            logger.warning("Anki not ready: %s", status.message)
         safe_emit(self.signals.finished, self.request_id, status.ok, words, status)
 
 
@@ -64,8 +82,13 @@ class AnkiAddTask(QRunnable):
         self.signals = AnkiAddTaskSignals()
 
     def _queue(self, reason: str):
+        entry = self.payload["queue_payload"]
+        if not self.queue_only:
+            # Meant for Anki right away, so it may go there by itself later. Cards the
+            # user chose to queue wait until they send them.
+            entry["auto_send"] = True
         try:
-            append_queue_entry(self.payload["queue_payload"])
+            append_queue_entry(entry)
         except Exception as exc:
             safe_emit(self.signals.failed, self.payload, f"Queue write failed: {exc}", False)
             return
@@ -87,6 +110,10 @@ class AnkiAddTask(QRunnable):
                 self.payload["connection_lost"] = True
                 self._queue(str(exc))
                 return
+            if self.payload.get("submission") and is_setup_error(str(exc)):
+                self.payload["setup_changed"] = True
+                self._queue(str(exc))
+                return
             # The last status check said Anki was not ready: keep the card unless it is a duplicate.
             if self.payload.get("unverified") and "duplicate" not in str(exc).lower():
                 self._queue(str(exc))
@@ -100,35 +127,56 @@ class AnkiAddTask(QRunnable):
 
 
 def process_entries(entries, sentence_counter=None):
+    """Send ``entries``; returns ``(sent, unsent)``. Unsent ones carry the reason as ``error``."""
     successful, failed = [], []
     counter = sentence_counter or SentenceCounter()
+    not_ready = ""
     for entry in entries:
+        if not_ready:  # nothing is wrong with the card itself, so it keeps waiting
+            failed.append({**entry, "error": not_ready})
+            continue
         sentence = counter(entry["sentence"])
         try:
             add_anki_card(sentence, entry["word"], entry["translation"], **_card_options(entry))
             successful.append(entry)
         except Exception as exc:
             logger.warning("Queued card failed for %r: %s", entry.get("word"), exc)
-            failed.append(entry)
+            if isinstance(exc, ConnectionError) or is_setup_error(str(exc)):
+                counter.release(entry["sentence"])
+                not_ready = str(exc)
+                failed.append({**entry, "error": not_ready})
+            else:
+                # Anki refused this card: don't offer it again until the user has looked at it.
+                failed.append({**entry, "error": str(exc), "auto_send": False})
     return successful, failed
 
 
-def process_saved_queue(sentence_counter=None):
-    """Process one snapshot and remove only successes, preserving concurrent additions."""
+def process_saved_queue(sentence_counter=None, wanted=None):
+    """Process one snapshot and remove only successes, preserving concurrent additions.
+
+    ``wanted(entry)`` picks the entries to send; by default all of them.
+    """
     with queue_lock(processing=True):
         with queue_lock():
             entries = load_queue_entries()
             if entries:
                 # Materialize legacy records so their generated timestamps stay stable.
                 save_queue_entries(entries)
+        if wanted is not None:
+            entries = [entry for entry in entries if wanted(entry)]
         successful, failed = process_entries(entries, sentence_counter)
         with queue_lock():
             remaining = load_queue_entries()
             for entry in successful:
                 if entry in remaining:
                     remaining.remove(entry)
-            if successful:
+            for entry in failed:
+                index = next((i for i, other in enumerate(remaining) if same_card(entry, other)), None)
+                if index is not None:
+                    remaining[index] = entry
+            if successful or failed:
                 save_queue_entries(remaining)
+            if successful:
                 append_processed_log(successful)
         return successful, failed
 
@@ -139,16 +187,17 @@ class QueueProcessTaskSignals(QObject):
 
 
 class QueueProcessTask(QRunnable):
-    def __init__(self, entries: list[dict] | None = None, sentence_counter=None):
+    def __init__(self, entries: list[dict] | None = None, sentence_counter=None, wanted=None):
         super().__init__()
         self.entries = entries
+        self.wanted = wanted
         self.sentence_counter = sentence_counter
         self.signals = QueueProcessTaskSignals()
 
     def run(self):
         try:
             if self.entries is None:
-                successful, failed = process_saved_queue(self.sentence_counter)
+                successful, failed = process_saved_queue(self.sentence_counter, self.wanted)
             else:
                 successful, failed = process_entries(self.entries, self.sentence_counter)
         except Exception as exc:
@@ -171,6 +220,10 @@ class AnkiService(QObject):
     queue_processing_failed = Signal(str)
     queue_processed = Signal(int, int, str)
     queue_entries_processed = Signal(list, list)  # (successful_entries, failed_entries)
+    queue_processing_started = Signal()
+    card_removed = Signal(object)  # payload of the card that was undone
+    card_remove_failed = Signal(object, str)
+    deck_create_failed = Signal(str)
 
     def __init__(self, thread_pool: QThreadPool | None = None, parent: QObject | None = None):
         super().__init__(parent)
@@ -181,10 +234,32 @@ class AnkiService(QObject):
         self._sentence_counter = SentenceCounter()
         self._processing_queue = False
         self._pending_adds = 0
+        self.auto_send_queue = True
+        self._quiet_check = False  # the check under way was not asked for by the user
+        self._undo_id = 0
+        self._undoing: dict[int, dict] = {}
+        self._watch_timer = QTimer(self)
+        self._watch_timer.setInterval(WATCH_INTERVAL_MS)
+        self._watch_timer.timeout.connect(self._watch)
+
+    def start_watching(self) -> None:
+        """Keep looking for Anki while it isn't ready, so opening it is enough."""
+        self._watch_timer.start()
+
+    def stop_watching(self) -> None:
+        self._watch_timer.stop()
+
+    def _watch(self) -> None:
+        if not self._is_connected and not self.busy:
+            self.refresh_connection(quiet=True)
 
     @property
     def busy(self):
         return self._processing_queue or self._pending_adds > 0
+
+    @property
+    def processing_queue(self) -> bool:
+        return self._processing_queue
 
     def _finish_add(self):
         self._pending_adds = max(0, self._pending_adds - 1)
@@ -195,10 +270,13 @@ class AnkiService(QObject):
     def is_connected(self) -> bool:
         return self._is_connected
 
-    def refresh_connection(self) -> None:
+    def refresh_connection(self, quiet: bool = False) -> None:
+        """Check Anki again. ``quiet`` checks only report when something has changed."""
         self._request_id += 1
         request_id = self._request_id
-        self.status_check_started.emit(request_id)
+        self._quiet_check = quiet
+        if not quiet:
+            self.status_check_started.emit(request_id)
         task = AnkiStatusTask(request_id)
         task.signals.finished.connect(self._on_status_finished)
         task.signals.failed.connect(self._on_status_failed)
@@ -261,8 +339,9 @@ class AnkiService(QObject):
 
     def _on_card_queued(self, payload: dict, reason: str):
         if payload.get("connection_lost"):
-            self._is_connected = False
-            self.connection_changed.emit(False)
+            self._mark_unreachable(reason)
+        elif payload.get("setup_changed"):
+            self.refresh_connection()  # find out what is missing
         if payload.get("counted"):
             # Never reached Anki, so queue processing should number it afresh.
             self._sentence_counter.release(payload["queue_payload"]["sentence"])
@@ -278,8 +357,7 @@ class AnkiService(QObject):
 
     def _on_add_failed(self, payload: dict, message: str, is_connection_error: bool):
         if is_connection_error or payload.get("connection_lost"):
-            self._is_connected = False
-            self.connection_changed.emit(False)
+            self._mark_unreachable(message)
         self.card_add_failed.emit(payload, message, is_connection_error)
         self.card_failed.emit(message)
         self._finish_add()
@@ -296,11 +374,66 @@ class AnkiService(QObject):
         self.card_added.emit(payload)
         return note_id
 
-    def process_queue_async(self):
+    def _mark_unreachable(self, message: str) -> None:
+        self._set_status(AnkiSetupStatus(connected=False, message=message))
+
+    # ---- undo and deck -------------------------------------------------
+    def undo_card_async(self, payload: dict) -> None:
+        """Take back a card: delete its note, or drop it from the queue if it never reached Anki."""
+        self._undo_id += 1
+        self._undoing[self._undo_id] = payload
+        note_id = payload.get("note_id")
+        if note_id is None and self._processing_queue:
+            self._on_undo_failed(self._undo_id, "the queue is being sent to Anki right now")
+            return
+
+        def undo():
+            if note_id is not None:
+                delete_note(note_id)
+            elif not remove_queue_entry(payload):
+                raise RuntimeError("the card was already sent or changed")
+
+        task = LookupTask(self._undo_id, undo)
+        task.signals.finished.connect(self._on_undone)
+        task.signals.failed.connect(self._on_undo_failed)
+        self._thread_pool.start(task)
+
+    def _on_undone(self, undo_id: int, _result) -> None:
+        payload = self._undoing.pop(undo_id)
+        if payload.get("note_id") is not None:
+            self._sentence_counter.release((payload.get("queue_payload") or payload)["sentence"])
+        self.card_removed.emit(payload)
+
+    def _on_undo_failed(self, undo_id: int, message: str) -> None:
+        self.card_remove_failed.emit(self._undoing.pop(undo_id), message)
+
+    def create_deck_async(self) -> None:
+        """Create the deck chosen in Settings, then check Anki again."""
+        settings = get_anki_settings()
+        task = LookupTask(0, lambda: create_deck(settings.deck_name, settings.connect_url))
+        task.signals.finished.connect(self._on_deck_created)
+        task.signals.failed.connect(self._on_deck_create_failed)
+        self._thread_pool.start(task)
+
+    def _on_deck_created(self, _task_id: int, _result) -> None:
+        self.refresh_connection()
+
+    def _on_deck_create_failed(self, _task_id: int, message: str) -> None:
+        self.deck_create_failed.emit(message)
+        self.refresh_connection()
+
+    # ---- queue ---------------------------------------------------------
+    def send_waiting_cards(self) -> None:
+        """Send the cards that are only queued because Anki wasn't ready."""
+        if self.auto_send_queue and any(entry.get("auto_send") for entry in load_queue_entries()):
+            self.process_queue_async(lambda entry: bool(entry.get("auto_send")))
+
+    def process_queue_async(self, wanted=None):
         if self._processing_queue:
             return
         self._processing_queue = True
-        task = QueueProcessTask(sentence_counter=self._sentence_counter)
+        self.queue_processing_started.emit()
+        task = QueueProcessTask(sentence_counter=self._sentence_counter, wanted=wanted)
         task.signals.finished.connect(self._on_queue_processed)
         task.signals.failed.connect(self._on_queue_failed)
         self._thread_pool.start(task)
@@ -313,23 +446,33 @@ class AnkiService(QObject):
     def _on_status_finished(self, request_id: int, connected: bool, words: object, status: object = None) -> None:
         if request_id != self._request_id:
             return
-        self._is_connected = connected
-        self.setup_status = status if isinstance(status, AnkiSetupStatus) else AnkiSetupStatus(
-            connected=connected, deck_exists=connected, note_type_exists=connected, message="Ready" if connected else ""
-        )
-        self.setup_status_changed.emit(self.setup_status)
-        self.connection_changed.emit(connected)
+        if not isinstance(status, AnkiSetupStatus):
+            status = AnkiSetupStatus(
+                connected=connected, deck_exists=connected, note_type_exists=connected,
+                message="Ready" if connected else "",
+            )
+        became_ready = connected and not self._is_connected
+        self._set_status(status, only_changes=self._quiet_check)
         if words is not None:
             self.vocabulary_loaded.emit(words)
+        if became_ready:
+            self.send_waiting_cards()
+
+    def _set_status(self, status: AnkiSetupStatus, *, only_changes: bool = False) -> None:
+        if only_changes and status == self.setup_status and status.ok == self._is_connected:
+            return
+        if status != self.setup_status:
+            logger.info("Anki: %s", "ready" if status.ok else f"not ready ({status.message})")
+        self._is_connected = status.ok
+        self.setup_status = status
+        self.setup_status_changed.emit(status)
+        self.connection_changed.emit(status.ok)
 
     def _on_status_failed(self, request_id: int, error_message: str) -> None:
         if request_id != self._request_id:
             return
         logger.warning("Anki status refresh failed (request_id=%s): %s", request_id, error_message)
-        self._is_connected = False
-        self.setup_status = AnkiSetupStatus(connected=False, message=error_message)
-        self.setup_status_changed.emit(self.setup_status)
-        self.connection_changed.emit(False)
+        self._set_status(AnkiSetupStatus(connected=False, message=error_message), only_changes=self._quiet_check)
 
     def _on_queue_processed(self, successful_entries: list[dict], failed_entries: list[dict]):
         self._processing_queue = False

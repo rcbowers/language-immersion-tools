@@ -85,7 +85,7 @@ class FakeWindow:
     def _refresh_queue_summary(self):
         self.queue_refreshes += 1
 
-    def _show_card_feedback(self, title, payload, variant, reason=""):
+    def _show_card_feedback(self, title, payload, variant, reason="", undo=False):
         self.feedback.append((title, payload, variant, reason))
 
 
@@ -255,7 +255,7 @@ def test_add_while_disconnected_queues_with_toast(setup):
     anki.report_queued(anki.add_calls[0], "Failed to connect to AnkiConnect")
     assert anki.queued[0]["word"] == "gato"
     assert resets == [1]
-    assert window.feedback[0][0] == "Queued for later"
+    assert window.feedback[0][0] == "Waiting for Anki"
 
 
 def test_card_added_records_analytics_toasts_and_resets(setup):
@@ -286,7 +286,7 @@ def test_connection_error_queues_the_card(setup):
     controller.add("cat", "")
     anki.report_queued(anki.add_calls[0], "no connection")
     assert anki.queued[0]["word"] == "gato"
-    assert window.feedback[-1][0] == "Queued for later"
+    assert window.feedback[-1][0] == "Waiting for Anki"
 
 
 def test_anki_rejection_is_a_toast_not_a_modal(setup):

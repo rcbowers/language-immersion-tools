@@ -105,7 +105,7 @@ def run_wizard(input_fn: Callable = input, print_fn: Callable = print, load_opti
     pairs["sentence-field"] = _pick("sentence-field", current["sentence-field"], fields, input_fn, print_fn)
     pairs["translation-field"] = _pick("translation-field", current["translation-field"], fields, input_fn, print_fn)
     pairs["tags"] = input_fn(f"tags [{' '.join(current['tags'])}]: ").strip() or " ".join(current["tags"])
-    for key in ("learning-language", "native-language", "prefetch", "theme"):
+    for key in ("learning-language", "native-language", "prefetch", "auto-send", "theme"):
         shown = "on" if current[key] is True else "off" if current[key] is False else current[key]
         pairs[key] = input_fn(f"{key} [{shown}]: ").strip() or str(shown)
 

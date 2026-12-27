@@ -253,8 +253,9 @@ def test_processing_preserves_cards_appended_during_batch(service, queue_io, mon
 
     monkeypatch.setattr(svc, "add_anki_card", add)
     processed = _Recorder(service.queue_processed)
-    assert service.process_queue_now() == ([ok], [bad])
-    assert queue_io["queue"] == [bad, later]
+    refused = {**bad, "error": "duplicate", "auto_send": False}
+    assert service.process_queue_now() == ([ok], [refused])
+    assert queue_io["queue"] == [refused, later]
     assert queue_io["log"] == [[ok]]
     assert processed.calls[0][:2] == (1, 1)
 

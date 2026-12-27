@@ -79,6 +79,7 @@ def default_user_data():
             "video_playback_speed": 1.0,
             "theme_mode": "light",
             "prefetch_enabled": True,
+            "auto_send_queue": True,
         },
         "anki": AnkiSettings().to_dict(),
         "onboarding": {
@@ -151,6 +152,7 @@ def load_user_data():
         "video_playback_speed": float(preferences.get("video_playback_speed") or 1.0),
         "theme_mode": AppearanceManager.normalize_mode(preferences.get("theme_mode")).value,
         "prefetch_enabled": bool(preferences.get("prefetch_enabled", True)),
+        "auto_send_queue": bool(preferences.get("auto_send_queue", True)),
     }
     payload["anki"] = AnkiSettings.from_dict(payload.get("anki")).to_dict()
     onboarding = payload.get("onboarding") if isinstance(payload.get("onboarding"), dict) else {}

@@ -121,7 +121,7 @@ class PDFStatusBar(QWidget):
 
         self.anki_status_label = ClickableStatusLabel("Anki: Checking...")
         self.anki_status_label.setStyleSheet(self._get_badge_style())
-        self.anki_status_label.setToolTip("Click to retry the Anki connection check")
+        
         self.anki_status_label.clicked.connect(self.anki_status_clicked.emit)
         right_layout.addWidget(self.anki_status_label, alignment=Qt.AlignmentFlag.AlignVCenter)
 
@@ -189,7 +189,7 @@ class PDFStatusBar(QWidget):
         right_layout.addStretch()
         layout.addWidget(right_region, stretch=1)
 
-        self.set_anki_status(connected=False, checking=True)
+        self.set_anki_status("Checking…")
         self.refresh_theme()
 
     def _get_badge_style(self) -> str:
@@ -327,20 +327,11 @@ class PDFStatusBar(QWidget):
         mode_text = {"online": "Online fallback", "offline": "Offline", "auto": "Automatic"}.get(mode, "Automatic")
         self.translation_mode_label.setText(f"Translation: {mode_text}")
 
-    def set_anki_status(self, connected: bool, checking: bool = False):
-        """Update Anki status text and clickability."""
-        if checking:
-            self.anki_status_label.setText("Anki: Checking...")
-            self.anki_status_label.set_clickable(False)
-            return
-
-        if connected:
-            self.anki_status_label.setText("Anki: Connected \u2713")
-            self.anki_status_label.set_clickable(False)
-            return
-
-        self.anki_status_label.setText("Anki: Not connected")
-        self.anki_status_label.set_clickable(True)
+    def set_anki_status(self, label: str, detail: str = "", clickable: bool = False):
+        """``clickable``: there is something a click can fix."""
+        self.anki_status_label.setText(f"Anki: {label}")
+        self.anki_status_label.setToolTip(detail)
+        self.anki_status_label.set_clickable(clickable)
 
     def set_usage_tracking_active(self, active: bool):
         """Update usage tracking indicator."""

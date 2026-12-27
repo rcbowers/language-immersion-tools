@@ -110,6 +110,29 @@ def append_queue_entry(entry):
         save_queue_entries(entries)
 
 
+def same_card(first: dict, second: dict) -> bool:
+    """Whether two queue entries are one card, whatever happened when it was last sent."""
+    ignored = ("error", "auto_send")
+    return {k: v for k, v in first.items() if k not in ignored} == {k: v for k, v in second.items() if k not in ignored}
+
+
+def remove_queue_entry(entry) -> bool:
+    """Delete one queued card. False if it is no longer there (sent or changed meanwhile)."""
+    return replace_queue_entry(entry, None)
+
+
+def replace_queue_entry(entry, replacement) -> bool:
+    """Swap one queued card for an edited version (``None`` deletes it), keeping its place."""
+    with queue_lock():
+        entries = load_queue_entries()
+        index = next((i for i, other in enumerate(entries) if same_card(entry, other)), None)
+        if index is None:
+            return False
+        entries[index:index + 1] = [] if replacement is None else [replacement]
+        save_queue_entries(entries)
+        return True
+
+
 def queue_count():
     return len(load_queue_entries())
 

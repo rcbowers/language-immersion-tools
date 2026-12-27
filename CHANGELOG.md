@@ -5,6 +5,10 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- The start page and the Anki badge say exactly what is missing (Anki closed, AnkiConnect add-on missing, deck missing, or a wrong note type), with one button that fixes it. *Create deck* makes the deck without opening Settings.
+- Opening Anki is noticed within about 10 seconds, and cards that were waiting for it are sent by themselves. Turn this off with *Settings → Send waiting cards when Anki opens*, or `auto-send` in `immersion_settings.py`. Cards queued on purpose (Ctrl+Shift+Enter) still wait for you.
+- *Undo* on the message after adding a card, in Reading, Video and Lookup, removes the card from Anki or from the queue.
+- The queue window shows why each card wasn't sent, and lets you edit, delete and send single cards. The number of waiting cards is shown on the buttons that open it.
 - Reading and Video: *Edit* beside a translation (or Ctrl+E) lets you change the translation and the sentence before the card is added. A playing video pauses while you edit.
 - Messages such as "Loaded subtitles" or "Could not render page" now appear at the bottom of the window in every mode. They were written to a place nobody could see.
 - **Android app** (`android/`) with a home page for its two modes, *Photo* and *Read*. Translates with Google Translate, or on the phone when that can't be reached, and shows how common a tapped word is.
@@ -35,6 +39,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- A card is kept in the queue when its deck or note type is missing in Anki, instead of being refused.
 - The message after adding a card is short: word, translation and deck.
 - Android, *Read*: the title in a book's top bar has its own line.
 - Android, *Listen*: a plain play/pause button, in the colour of the page's text, is always in the bottom right corner of the page. It replaces the ▶ in the top bar, and starts with the first sentence that begins on the page or goes on after a pause.

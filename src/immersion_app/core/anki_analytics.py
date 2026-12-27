@@ -19,6 +19,7 @@ class AnkiAnalyticsManager(QObject):
         super().__init__()
         self._user_data = user_data
         self._today = today  # injectable clock (tests)
+        self._first_seen_with: dict[str, set[str]] = {}  # card word -> words it added this session
         analytics = self._ensure_analytics()
         self._persisted_vocabulary = {
             token.lower()
@@ -66,13 +67,27 @@ class AnkiAnalyticsManager(QObject):
         analytics = self._user_data["analytics"]
         analytics["cards_added_total"] = self.total_cards_added() + 1
 
-        for token in re.findall(r"\b\w+\b", word_text, flags=re.UNICODE):
-            self._persisted_vocabulary.add(token.lower())
+        tokens = {token.lower() for token in re.findall(r"\b\w+\b", word_text, flags=re.UNICODE)}
+        new_tokens = tokens - self.vocabulary_seen
+        if new_tokens:
+            self._first_seen_with[word_text] = new_tokens
+        self._persisted_vocabulary |= tokens
         analytics["vocabulary_seen"] = sorted(self._persisted_vocabulary)
 
         added_on = (added_at or datetime.now()).date().isoformat()
         daily_counts = analytics["cards_added_by_day"]
         daily_counts[added_on] = int(daily_counts.get(added_on) or 0) + 1
 
+        save_user_data(self._user_data)
+        self.stats_changed.emit(self.today_count(), self.total_vocabulary_count())
+
+    def undo_card_add(self, word_text: str) -> None:
+        """Take back :meth:`record_successful_card_add` for a card that was just removed again."""
+        analytics = self._user_data["analytics"]
+        analytics["cards_added_total"] = max(0, self.total_cards_added() - 1)
+        self._persisted_vocabulary -= self._first_seen_with.pop(word_text, set())
+        analytics["vocabulary_seen"] = sorted(self._persisted_vocabulary)
+        day_key = self._today().isoformat()
+        analytics["cards_added_by_day"][day_key] = max(0, self.today_count() - 1)
         save_user_data(self._user_data)
         self.stats_changed.emit(self.today_count(), self.total_vocabulary_count())

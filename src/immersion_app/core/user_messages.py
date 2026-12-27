@@ -35,6 +35,10 @@ def explain_card_problem(message: str) -> str:
     lowered = text.lower()
     if "failed to connect" in lowered or "ankiconnect at" in lowered:
         return "Anki isn't reachable"
+    if "deck was not found" in lowered:
+        return "The deck doesn't exist in Anki"
+    if "model was not found" in lowered:
+        return "The note type doesn't exist in Anki"
     if "duplicate" in lowered:
         return "Anki already has this card"
     return text.removeprefix("AnkiConnect error:").strip()

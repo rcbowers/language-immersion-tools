@@ -147,7 +147,7 @@ def _disk(monkeypatch, anki_values=None, **prefs):
     settings = {
         "anki": anki_values or AnkiSettings().to_dict(),
         "preferences": {"learning_language": "es", "native_language": "en", "translation_mode": "online",
-                        "prefetch_enabled": True, "theme_mode": "light", **prefs},
+                        "prefetch_enabled": True, "auto_send_queue": True, "theme_mode": "light", **prefs},
     }
     monkeypatch.setattr(sc, "read_settings", lambda: settings)
     monkeypatch.setattr(sc, "flush_user_data", lambda timeout_ms=0: None)

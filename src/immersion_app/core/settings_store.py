@@ -77,6 +77,7 @@ SETTING_SPECS: dict[str, tuple[str, str, object, str]] = {
     "learning-language": ("preferences", "learning_language", _language, "Language you are learning"),
     "native-language": ("preferences", "native_language", _language, "Language translations are shown in"),
     "prefetch": ("preferences", "prefetch_enabled", _bool, "Pre-translate pages in the background (on/off)"),
+    "auto-send": ("preferences", "auto_send_queue", _bool, "Send waiting cards when Anki opens (on/off)"),
     "theme": ("preferences", "theme_mode", _theme, "Appearance theme id"),
 }
 
@@ -111,7 +112,7 @@ def read_settings(path: Path | None = None) -> dict:
     raw = _read_raw(path)
     defaults = default_user_data()
     prefs = {**defaults["preferences"], **(raw.get("preferences") if isinstance(raw.get("preferences"), dict) else {})}
-    keep = ("learning_language", "native_language", "prefetch_enabled", "theme_mode")
+    keep = ("learning_language", "native_language", "prefetch_enabled", "auto_send_queue", "theme_mode")
     return {
         "anki": AnkiSettings.from_dict(raw.get("anki")).to_dict(),
         "preferences": {name: prefs[name] for name in keep},

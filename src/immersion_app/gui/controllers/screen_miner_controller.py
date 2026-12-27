@@ -11,6 +11,7 @@ from immersion_app.core.lookup_tasks import LookupTask
 from immersion_app.core.screen_miner_service import build_card, gloss_query, translation_blocks
 from immersion_app.core.screen_miner_state import ScreenMinerState
 from immersion_app.core.tokenizer import tokenize
+from immersion_app.core.user_messages import explain_card_problem
 from immersion_app.gui.widgets.snip_overlay import SnipOverlay
 
 logger = logging.getLogger(__name__)
@@ -290,13 +291,13 @@ class ScreenMinerController(QObject):
         if result.get("origin") != "screen":
             return
         self._adding = False
-        self.state.set_status("Anki isn't reachable: card queued for later.", "warning")
+        self.state.set_status(f"{explain_card_problem(reason)}: card queued for later.", "warning")
 
     def _on_card_add_failed(self, payload: dict, message: str, is_connection_error: bool) -> None:
         if payload.get("origin") != "screen":
             return
         self._adding = False
-        self.state.set_status(f"Card save failed: {message}", "error")
+        self.state.set_status(f"Card not added: {explain_card_problem(message)}", "error")
 
     def deactivate(self):
         self._close_overlay()

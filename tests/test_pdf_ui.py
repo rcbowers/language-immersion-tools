@@ -65,7 +65,7 @@ class PdfWidgetTests(unittest.TestCase):
         bar = PDFStatusBar()
         captured = []
         bar.anki_status_clicked.connect(lambda: captured.append(True))
-        bar.set_anki_status(False, checking=False)
+        bar.set_anki_status("Closed", clickable=True)
 
         bar.anki_status_label.mousePressEvent(None)
 
@@ -75,7 +75,7 @@ class PdfWidgetTests(unittest.TestCase):
         bar = PDFStatusBar()
         captured = []
         bar.anki_status_clicked.connect(lambda: captured.append(True))
-        bar.set_anki_status(True, checking=False)
+        bar.set_anki_status("Ready ✓")
 
         bar.anki_status_label.mousePressEvent(None)
 
@@ -89,7 +89,7 @@ class PdfWidgetTests(unittest.TestCase):
 
         self.assertIs(right_layout.itemAt(0).widget(), bar.usage_tracking_label)
         self.assertEqual(right_layout.itemAt(1).widget().text(), "Translation: Offline")
-        self.assertEqual(right_layout.itemAt(2).widget().text(), "Anki: Checking...")
+        self.assertEqual(right_layout.itemAt(2).widget().text(), "Anki: Checking…")
         self.assertEqual(right_layout.itemAt(3).widget().layout().itemAt(0).widget().text(), "200%")
 
 
@@ -112,22 +112,6 @@ class WindowAnkiBindingTests(unittest.TestCase):
         UnifiedSentenceMinerWindow._refresh_anki_status(window)
 
         self.assertEqual(window.anki_service.calls, 1)
-
-    def test_anki_connection_update_updates_pdf_status_bar(self):
-        window = UnifiedSentenceMinerWindow.__new__(UnifiedSentenceMinerWindow)
-        window.is_anki_connected = False
-        window.anki_status_label = SimpleNamespace(text=None, setText=lambda value: setattr(window.anki_status_label, "text", value))
-        window.health_label = SimpleNamespace(text=None, setText=lambda value: setattr(window.health_label, "text", value))
-        window.translation_mode = "auto"
-        window.translation_service = SimpleNamespace(active_backend="online")
-        window.pdf_status_bar = PDFStatusBar()
-
-        UnifiedSentenceMinerWindow._on_anki_connection_changed(window, True)
-
-        self.assertTrue(window.is_anki_connected)
-        self.assertEqual(window.anki_status_label.text, "Anki: connected")
-        self.assertEqual(window.pdf_status_bar.anki_status_label.text(), "Anki: Connected ✓")
-
 
 
 class PDFControllerActivityTests(unittest.TestCase):

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -32,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from immersion_app.core.anki import AnkiSettings, configure_anki, find_anki_executable, get_anki_settings
+from immersion_app.core.anki import AnkiSettings, configure_anki
 from immersion_app.core.activity_analytics import ActivityAnalyticsManager
 from immersion_app.core.anki_analytics import AnkiAnalyticsManager
 from immersion_app.core.anki_service import AnkiService
@@ -59,8 +58,7 @@ from immersion_app.core.status_state import StatusState
 from immersion_app.core.translation_service import TranslationService
 from immersion_app.core.user_messages import explain_translation_error
 from immersion_app.core.video_service import VideoService
-from immersion_app.core.paths import DATA_ROOT, PREVIEW_DIR, PROCESSED_LOG_PATH, QUEUE_JSON_PATH
-from immersion_app.core.queue_store import load_queue_entries, queue_count
+from immersion_app.core.paths import DATA_ROOT, PREVIEW_DIR
 from immersion_app.core.user_data import flush_user_data, load_user_data, save_user_data
 from immersion_app.gui.controllers import (
     AnalyticsController,
@@ -70,8 +68,10 @@ from immersion_app.gui.controllers import (
     VideoController,
     WorkspaceController,
 )
+from immersion_app.gui.controllers.anki_setup_controller import AnkiSetupController
 from immersion_app.gui.controllers.feedback_controller import FeedbackController
 from immersion_app.gui.controllers.generate_content_controller import GenerateContentController
+from immersion_app.gui.controllers.queue_controller import QueueController
 from immersion_app.gui.controllers.settings_controller import SettingsController
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
@@ -79,7 +79,6 @@ from immersion_app.gui.widgets.getting_started_panel import GettingStartedPanel
 from immersion_app.gui.widgets.lookup_panel import LookupPanel
 from immersion_app.gui.widgets.immersion_launcher import ImmersionLauncher
 from immersion_app.gui.widgets.pdf_clickable_label import ClickablePdfLabel as PdfClickableLabelWidget
-from immersion_app.gui.widgets.queue_dialog import QueueDialog as QueueDialogWidget
 from immersion_app.gui.widgets.subtitle_widget import ClickableSubtitleLabel
 from immersion_app.gui.controllers.mode_switch_controller import ModeSwitchController
 from immersion_app.gui.widgets.command_bar import CommandBar
@@ -264,7 +263,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.translation_mode = "auto"
         self.learning_language = self.user_data["preferences"].get("learning_language", DEFAULT_LEARNING_LANGUAGE)
         self.native_language = self.user_data["preferences"].get("native_language", DEFAULT_NATIVE_LANGUAGE)
-        self.anki_process = None
 
         self.current_pdf_path = ""
         self.current_page_index = 0
@@ -284,8 +282,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.video_ui_scale = 1.0
         self._is_slider_dragging = False
         self._initial_layout_pending = True
-
-        self.queue_dialog = None
 
         self._build_ui()
         self.mining_controller = MiningController(
@@ -309,11 +305,18 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.appearance_manager.appearance_changed.connect(self._on_appearance_changed)
         self.screen_workspace_controller = ScreenWorkspaceController(self)
         self.mode_switch_controller = ModeSwitchController(self)
+        self.anki_setup_controller = AnkiSetupController(self, self.anki_service, self.thread_pool)
+        self.anki_setup_controller.settings_requested.connect(self._open_settings)
+        self.queue_controller = QueueController(self, self.anki_service, self.anki_setup_controller)
+        self.queue_controller.count_changed.connect(self._on_queue_count_changed)
+        self.feedback_controller.undo_requested.connect(self.anki_service.undo_card_async)
+        self.anki_service.auto_send_queue = self.user_data["preferences"].get("auto_send_queue", True)
         self._bind_anki_service()
         self.anki_analytics.stats_changed.connect(self._on_anki_analytics_changed)
         self.anki_analytics.stats_changed.connect(self.activity_analytics.refresh)
         self._determine_translation_mode()
         self._refresh_anki_status()
+        self.anki_service.start_watching()
         self._apply_theme(refresh_pdf=False)
         self._startup_overlay = _StartupOverlay(self)
         self._startup_overlay.show()
@@ -325,7 +328,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.command_bar.set_current_mode(self.mode_manager.current_mode)
         self.command_bar.set_welcome_mode(self.mode_manager.current_mode == WorkspaceMode.WELCOME)
         self._update_getting_started()
-        self._refresh_queue_summary()
+        self.queue_controller.refresh()
         self._update_command_bar_stats()
         self._startup_overlay.deleteLater()
         self._startup_overlay = None
@@ -482,8 +485,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self._refresh_video_page_theme()
         if hasattr(self, "analytics_controller"):
             self.analytics_controller.refresh()
-        if self.queue_dialog is not None:
-            self.queue_dialog.refresh_theme()
+        if hasattr(self, "queue_controller"):
+            self.queue_controller.refresh_theme()
         if self.doc and refresh_pdf:
             self._render_current_page()
 
@@ -566,9 +569,8 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _bind_anki_service(self):
         """Bind Anki service state changes into window UI updates."""
-        self.anki_service.status_check_started.connect(self._on_anki_status_check_started)
         self.anki_service.connection_changed.connect(self._on_anki_connection_changed)
-        self.anki_service.setup_status_changed.connect(self._on_anki_setup_status_changed)
+        self.anki_setup_controller.guide_changed.connect(self._on_anki_guide_changed)
         self.anki_service.vocabulary_loaded.connect(self._on_anki_vocabulary_loaded)
 
     def resizeEvent(self, event):
@@ -864,25 +866,10 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         save_user_data(self.user_data)
         self._update_getting_started()
 
-    def _on_anki_setup_status_changed(self, status):
-        self._update_getting_started(status)
-
-    def _update_getting_started(self, status=None):
+    def _update_getting_started(self):
         panel = self.getting_started_panel
-        status = status if status is not None else self.anki_service.setup_status
-        settings = get_anki_settings()
-        if status is None:
-            panel.set_anki_state("checking", "Checking for Anki…")
-        elif status.ok:
-            panel.set_anki_state("ok", f"Cards go to the '{settings.deck_name}' deck.")
-        elif not status.connected:
-            panel.set_anki_state(
-                "error",
-                "Not reachable. Open Anki with AnkiConnect (add-on 2055492159).",
-                needs_start=find_anki_executable() is not None,
-            )
-        else:
-            panel.set_anki_state("warning", f"Anki is running, but {status.message}. Pick a deck in Settings.")
+        guide = self.anki_setup_controller.guide
+        panel.set_anki_state(guide.level, guide.detail, guide.button)
         panel.set_languages(
             f"Learning {get_language_label(self.learning_language)}, translating into {get_language_label(self.native_language)}."
         )
@@ -931,7 +918,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         # First-run checklist (hidden once complete or dismissed)
         self.getting_started_panel = GettingStartedPanel()
         self.getting_started_panel.settings_requested.connect(self._open_settings)
-        self.getting_started_panel.start_anki_requested.connect(self._start_anki)
+        self.getting_started_panel.anki_fix_requested.connect(lambda: self.anki_setup_controller.fix())
         self.getting_started_panel.open_requested.connect(self._open_content_dialog)
         self.getting_started_panel.dismissed.connect(self._dismiss_getting_started)
         layout.addWidget(self.getting_started_panel, alignment=Qt.AlignmentFlag.AlignHCenter)
@@ -1002,7 +989,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         """
         # Legacy widgets from source dock (hidden)
         self.source_summary_label = QLabel("No source loaded")
-        self.queue_summary_label = QLabel()
 
         # Legacy widgets from inspector dock (hidden)
         self.source_header_label = QLabel("Nothing selected")
@@ -1014,11 +1000,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.process_queue_button = QPushButton("Process Queue")
         self.mode_indicator_label = QLabel()
         self.subtitle_offset_label = QLabel("Subtitle Offset: 0.00s")
-        self.health_label = QLabel()
 
         # Legacy widgets from status bar (hidden)
         self.translation_status_label = QLabel("Translation: checking...")
-        self.anki_status_label = QLabel("Anki: checking...")
 
         # Connect legacy button signals (will be replaced by popover)
         self.add_now_button.clicked.connect(self._add_now)
@@ -1091,7 +1075,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.pdf_status_bar.zoom_out_clicked.connect(self._zoom_out)
         self.pdf_status_bar.fit_width_clicked.connect(self._fit_width)
         self.pdf_status_bar.reset_zoom_clicked.connect(self._reset_zoom)
-        self.pdf_status_bar.anki_status_clicked.connect(self._refresh_anki_status)
+        self.pdf_status_bar.anki_status_clicked.connect(lambda: self.anki_setup_controller.fix())
         page_layout.addWidget(self.pdf_status_bar)
 
         return page
@@ -1188,22 +1172,15 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def create_subtitle_generation_worker(self, video_path: str, model_size: str, language: str):
         return SubtitleGeneratorWorker(video_path, model_size, language)
 
-    def _show_card_feedback(self, title: str, payload: dict, variant: str, reason: str = ""):
-        self.feedback_controller.show_card(title, payload, variant, reason)
+    def _show_card_feedback(self, title: str, payload: dict, variant: str, reason: str = "", undo: bool = False):
+        self.feedback_controller.show_card(title, payload, variant, reason, undo=undo)
 
     def _open_data_folder(self):
         DATA_ROOT.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(DATA_ROOT)))
 
     def _show_queue_dialog(self):
-        entries = load_queue_entries()
-        if self.queue_dialog is None:
-            self.queue_dialog = QueueDialogWidget(self)
-            self.queue_dialog.process_button.clicked.connect(self._process_queue_from_dialog)
-        self.queue_dialog.refresh(entries)
-        self.queue_dialog.show()
-        self.queue_dialog.raise_()
-        self.queue_dialog.activateWindow()
+        self.queue_controller.show()
 
     def _show_activity_analytics(self):
         if hasattr(self, "analytics_controller"):
@@ -1238,15 +1215,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         else:
             self.shortcut_panel.hide()
 
-    def _process_queue_from_dialog(self):
-        # The dialog is refreshed when the background worker finishes.
-        self._process_queue()
-
-    def _refresh_queue_summary(self):
-        count = queue_count()
-        self.queue_summary_label.setText(
-            f"Queued cards: {count}\nStructured queue: {QUEUE_JSON_PATH}\nProcessed log: {PROCESSED_LOG_PATH}"
-        )
+    def _on_queue_count_changed(self, count: int):
+        self.launcher.set_queue_count(count)
+        self.shortcut_panel.set_queue_count(count)
 
     def _determine_translation_mode(self):
         self._update_translation_status_label("auto")
@@ -1264,7 +1235,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.mode_indicator_label.setText(f"Translation: {label}")
         self.pdf_status_bar.set_translation_mode(backend)
         self.command_bar.set_translation_backend(label)
-        self.health_label.setText(f"Anki: {'ready' if self.is_anki_connected else 'not connected'}\nTranslation: {label}")
 
     def _set_appearance_mode(self, mode: str):
         self.appearance_manager.set_mode(mode)
@@ -1527,20 +1497,12 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def _refresh_anki_status(self):
         self.anki_service.refresh_connection()
 
-    def _on_anki_status_check_started(self, request_id):
-        logger.info(f"Refreshing Anki connection state (request_id={request_id})")
-        self.anki_status_label.setText("Anki: checking...")
-        if hasattr(self, "pdf_status_bar"):
-            self.pdf_status_bar.set_anki_status(connected=False, checking=True)
-
     def _on_anki_connection_changed(self, connected):
         self.is_anki_connected = connected
-        self.anki_status_label.setText("Anki: connected" if connected else "Anki: not connected")
-        self.health_label.setText(
-            f"Anki: {'ready' if connected else 'not connected'}\nTranslation backend: {self.translation_service.active_backend or 'automatic'}"
-        )
-        if hasattr(self, "pdf_status_bar"):
-            self.pdf_status_bar.set_anki_status(connected=connected, checking=False)
+
+    def _on_anki_guide_changed(self, guide):
+        self.pdf_status_bar.set_anki_status(guide.label, guide.detail, clickable=guide.action is not None)
+        self._update_getting_started()
 
     def _on_anki_vocabulary_loaded(self, words):
         save_snapshot(words)
@@ -1556,26 +1518,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.subtitle_label.set_vocabulary_seen(self.analytics_vocabulary)
 
     def _start_anki(self):
-        executable = find_anki_executable()
-        if executable is None:
-            logger.warning("Anki executable not found")
-            QMessageBox.warning(
-                self,
-                "Anki Not Found",
-                "Couldn't find the Anki desktop app.\n\n"
-                "Install it from https://apps.ankiweb.net, or set the ANKI_PATH environment variable "
-                "to your anki executable, then try again.",
-            )
-            return
-        try:
-            logger.info(f"Starting Anki process: {executable}")
-            self.anki_process = subprocess.Popen([executable], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception as exc:
-            logger.error(f"Failed to start Anki: {exc}", exc_info=True)
-            QMessageBox.critical(self, "Start Anki Failed", str(exc))
-            return
-        self._set_status("Anki started. Checking connection...")
-        QTimer.singleShot(3500, self._refresh_anki_status)
+        self.anki_setup_controller.start_anki()
 
     def _record_successful_card_add(self, word_text):
         self.anki_analytics.record_successful_card_add(word_text)
@@ -1595,7 +1538,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.mining_controller.add_to_queue()
 
     def _process_queue(self):
-        self.mining_controller.process_queue()
+        self.queue_controller.send()
 
     def _open_content_dialog(self):
         self.workspace_controller.open_content_dialog()
@@ -1890,6 +1833,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self._set_status("Finishing with Anki before closing…", timeout_ms=0)
             event.ignore()
             return
+        self.anki_service.stop_watching()
         # Finalize usage time session before closing
         self.usage_tracker.finalize_current_session()
         self._persist_session()

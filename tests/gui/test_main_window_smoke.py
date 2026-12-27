@@ -13,6 +13,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 
+from immersion_app.core.anki import AnkiSetupStatus
 from immersion_app.core import user_data
 from immersion_app.core.anki_service import AnkiService
 from immersion_app.core.mode import WorkspaceMode
@@ -27,7 +28,7 @@ class _OfflineAnkiService(AnkiService):
         super().__init__(*args, **kwargs)
         self.refresh_calls = 0
 
-    def refresh_connection(self) -> None:
+    def refresh_connection(self, quiet: bool = False) -> None:
         self.refresh_calls += 1
         self.status_check_started.emit(self.refresh_calls)
 
@@ -89,6 +90,23 @@ def test_close_event_flushes_user_data(qtbot, window):
     assert saved["analytics"]["cards_added_total"] == 7
     assert saved["last_session"]["pdf_path"] == "" and saved["last_session"]["video_path"] == ""
     assert not window._state_path.with_suffix(".tmp").exists()
+
+
+@pytest.mark.parametrize("status, button", [
+    (AnkiSetupStatus(connected=True, note_type_exists=True), "Create deck"),
+    (AnkiSetupStatus(connected=False, anki_running=True), "Get add-on"),
+    (AnkiSetupStatus(connected=True, deck_exists=True, note_type_exists=True), ""),
+])
+def test_start_page_says_what_anki_needs_without_cutting_it_off(qtbot, window, status, button):
+    window.resize(1366, 768)
+    window.show()
+    _wait_for_startup(qtbot, window)
+    window.anki_service.setup_status = status
+    window.anki_setup_controller._on_status_changed(status)
+    row = window.getting_started_panel.anki_step
+    assert row.button.isVisible() is bool(button) and row.button.text() == button
+    qtbot.waitUntil(lambda: row.text.height() >= row.text.heightForWidth(row.text.width()), timeout=2000)
+    assert ("Create deck" == button) == ("Deck missing" in window.pdf_status_bar.anki_status_label.text())
 
 
 def test_translation_policy_is_automatic(qtbot, window):

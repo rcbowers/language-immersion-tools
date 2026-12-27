@@ -124,7 +124,7 @@ def test_anki_down_queues_and_rejection_does_not(app_parts):
     pool.drain()
     window.add_requested.emit()
     anki.card_add_failed.emit(anki.added[0], "duplicate", False)
-    assert anki.queued == [] and "duplicate" in state.status
+    assert anki.queued == [] and "already has this card" in state.status
     window.add_requested.emit()
     anki.report_queued(anki.added[1], "no connection")
     assert anki.queued[0]["translation"] == "EN(El niño corrió a casa)"

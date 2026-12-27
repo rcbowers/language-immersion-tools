@@ -111,6 +111,9 @@ class ShortcutPanel(QWidget):
             self.prefetch_button,
         ]
 
+    def set_queue_count(self, count: int):
+        self.queue_button.setText(f"≡ View queue ({count})" if count else "≡ View queue")
+
     def refresh_theme(self):
         """Apply theme colors to panel."""
         self.setStyleSheet(f"""

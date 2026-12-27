@@ -139,6 +139,10 @@ class SettingsDialog(QDialog):
         self.tags_edit.setPlaceholderText("space-separated, e.g. sentence-mining language-immersion-tools")
         form.addRow("Tags", self.tags_edit)
 
+        self.auto_send_checkbox = QCheckBox("Send waiting cards when Anki opens")
+        self.auto_send_checkbox.setToolTip("Cards you queue yourself (Ctrl+Shift+Enter) always wait for you to send them")
+        form.addRow("", self.auto_send_checkbox)
+
         self.anki_status_label = QLabel("")
         self.anki_status_label.setWordWrap(True)
         self._style(self.anki_status_label, lambda: Theme.get_status_text_style(self._anki_status_state))
@@ -205,6 +209,7 @@ class SettingsDialog(QDialog):
         self._select_data(self.learning_combo, values.get("learning_language"))
         self._select_data(self.native_combo, values.get("native_language"))
         self.prefetch_checkbox.setChecked(bool(values.get("prefetch_enabled", True)))
+        self.auto_send_checkbox.setChecked(bool(values.get("auto_send_queue", True)))
         self._select_data(self.theme_combo, values.get("theme_mode"))
 
     def set_anki_options(self, decks: list[str], fields_by_note_type: dict[str, list[str]]) -> None:
@@ -241,6 +246,7 @@ class SettingsDialog(QDialog):
             "learning_language": self.learning_combo.currentData(),
             "native_language": self.native_combo.currentData(),
             "prefetch_enabled": self.prefetch_checkbox.isChecked(),
+            "auto_send_queue": self.auto_send_checkbox.isChecked(),
             "theme_mode": self.theme_combo.currentData(),
         }
 

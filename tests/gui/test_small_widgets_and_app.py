@@ -10,6 +10,7 @@ from PySide6.QtTest import QTest
 
 from immersion_app import app as app_module
 from immersion_app.core.recent_files import add_recent_file
+from immersion_app.core.anki_guide import AnkiAction, AnkiGuide, AnkiState
 from immersion_app.gui.widgets.queue_dialog import QueueDialog
 from immersion_app.gui.widgets.recent_files_menu import RecentFileMenuItem, RecentFilesMenu
 
@@ -17,30 +18,65 @@ from immersion_app.gui.widgets.recent_files_menu import RecentFileMenuItem, Rece
 # --- QueueDialog ---------------------------------------------------------
 
 
-def test_queue_dialog_lists_entries(qtbot):
+_READY = AnkiGuide(AnkiState.READY, "Ready", "")
+_CLOSED = AnkiGuide(AnkiState.CLOSED, "Closed", "Anki is closed.", AnkiAction.START, "Start Anki")
+_ENTRIES = [
+    {"word": "gato", "translation": "cat", "sentence": "El gato duerme.", "error": "it is a duplicate"},
+    {"word": "", "translation": "Hi.", "sentence": "Hola."},
+]
+
+
+@pytest.fixture
+def queue_dialog(qtbot):
     dialog = QueueDialog()
     qtbot.addWidget(dialog)
-    dialog.refresh([
-        {"word": "gato", "translation": "cat", "sentence": "El gato duerme."},
-        {"word": "perro"},
-    ])
-    items = [dialog.list_widget.item(i).text() for i in range(dialog.list_widget.count())]
-    assert items == ["gato -> cat | El gato duerme.", "perro ->  | "]
+    dialog.set_guide(_READY)
+    dialog.show()
+    return dialog
 
 
-def test_queue_dialog_refresh_replaces_previous_contents(qtbot):
-    dialog = QueueDialog()
-    qtbot.addWidget(dialog)
-    dialog.refresh([{"word": "a"}, {"word": "b"}])
-    dialog.refresh([])
-    assert dialog.list_widget.count() == 0
+def test_queue_dialog_lists_cards_with_the_reason_they_wait(queue_dialog):
+    queue_dialog.refresh(_ENTRIES)
+    items = [queue_dialog.list_widget.item(i).text() for i in range(queue_dialog.list_widget.count())]
+    assert items == ["gato → cat\nEl gato duerme.\nNot sent: Anki already has this card", "Whole sentence → Hi.\nHola."]
+    assert not queue_dialog.empty_label.isVisible()
 
 
-def test_queue_dialog_process_button_signal(qtbot):
-    dialog = QueueDialog()
-    qtbot.addWidget(dialog)
-    with qtbot.waitSignal(dialog.process_button.clicked, timeout=1000):
-        dialog.process_button.click()
+def test_empty_queue_dialog_explains_itself(queue_dialog):
+    queue_dialog.refresh(_ENTRIES)
+    queue_dialog.refresh([])
+    assert queue_dialog.empty_label.isVisible() and not queue_dialog.list_widget.isVisible()
+    assert not queue_dialog.send_all_button.isEnabled()
+
+
+def test_queue_dialog_buttons_follow_selection_anki_and_sending(queue_dialog):
+    buttons = (queue_dialog.edit_button, queue_dialog.delete_button, queue_dialog.send_button, queue_dialog.send_all_button)
+    enabled = lambda: tuple(button.isEnabled() for button in buttons)
+    queue_dialog.refresh(_ENTRIES)
+    assert enabled() == (False, False, False, True)
+    queue_dialog.list_widget.item(0).setSelected(True)
+    assert enabled() == (True, True, True, True)
+    queue_dialog.list_widget.selectAll()
+    assert enabled() == (False, True, True, True)
+    queue_dialog.set_busy(True)
+    assert enabled() == (False, False, False, False)
+    queue_dialog.set_busy(False)
+    queue_dialog.set_guide(_CLOSED)
+    assert enabled() == (False, True, False, False)
+    assert queue_dialog.fix_button.isVisible() and queue_dialog.fix_button.text() == "Start Anki"
+
+
+def test_queue_dialog_asks_for_the_selected_cards(queue_dialog):
+    sent, deleted, edited = [], [], []
+    queue_dialog.send_requested.connect(sent.append)
+    queue_dialog.delete_requested.connect(deleted.append)
+    queue_dialog.edit_requested.connect(edited.append)
+    queue_dialog.refresh(_ENTRIES)
+    queue_dialog.list_widget.item(1).setSelected(True)
+    queue_dialog.refresh(_ENTRIES)  # keeps the selection
+    for button in (queue_dialog.send_button, queue_dialog.send_all_button, queue_dialog.delete_button, queue_dialog.edit_button):
+        button.click()
+    assert sent == [[_ENTRIES[1]], None] and deleted == [[_ENTRIES[1]]] and edited == [_ENTRIES[1]]
 
 
 # --- RecentFilesMenu -----------------------------------------------------

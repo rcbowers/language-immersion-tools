@@ -86,8 +86,8 @@ class SettingsController(QObject):
         flush_user_data(timeout_ms=1000)
         disk = read_settings()
         prefs = self.user_data.get("preferences", {})
-        names = ("learning_language", "native_language", "prefetch_enabled", "theme_mode")
-        defaults = {"prefetch_enabled": True, "theme_mode": "light"}
+        names = ("learning_language", "native_language", "prefetch_enabled", "auto_send_queue", "theme_mode")
+        defaults = {"prefetch_enabled": True, "auto_send_queue": True, "theme_mode": "light"}
         same_prefs = all(disk["preferences"][name] == prefs.get(name, defaults.get(name)) for name in names)
         if same_prefs and disk["anki"] == get_anki_settings().to_dict():
             return False
@@ -127,6 +127,7 @@ class SettingsController(QObject):
             "learning_language": prefs.get("learning_language"),
             "native_language": prefs.get("native_language"),
             "prefetch_enabled": prefs.get("prefetch_enabled", True),
+            "auto_send_queue": prefs.get("auto_send_queue", True),
             "theme_mode": prefs.get("theme_mode", "light"),
         }
 
@@ -189,6 +190,8 @@ class SettingsController(QObject):
             self.window._set_native_language(values["native_language"])
         if bool(values.get("prefetch_enabled", True)) != bool(prefs.get("prefetch_enabled", True)):
             self.window._on_prefetch_toggled(bool(values.get("prefetch_enabled", True)))
+        prefs["auto_send_queue"] = bool(values.get("auto_send_queue", prefs.get("auto_send_queue", True)))
+        self.anki_service.auto_send_queue = prefs["auto_send_queue"]
         if values.get("theme_mode") in {theme_id for theme_id, _ in available_themes()}:
             self.window._set_appearance_mode(values["theme_mode"])
 

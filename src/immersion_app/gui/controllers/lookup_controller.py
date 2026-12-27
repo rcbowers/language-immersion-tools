@@ -284,14 +284,15 @@ class LookupController(QObject):
         if result.get("origin") != "lookup":
             return
         self._add_in_flight = False
-        self.window._show_card_feedback("Added to Anki", result["queue_payload"], "added")
+        self.window._show_card_feedback(
+            "Added to Anki", {**result["queue_payload"], "note_id": result.get("note_id")}, "added", undo=True)
         self._finish_submission()
 
     def _on_card_queued(self, result: dict, reason: str):
         if result.get("origin") != "lookup":
             return
         self._add_in_flight = False
-        self.window._show_card_feedback("Queued for later", result["queue_payload"], "queued", reason=reason)
+        self.window._show_card_feedback("Waiting for Anki", result["queue_payload"], "queued", reason=reason, undo=True)
         self._finish_submission()
 
     def _finish_submission(self):

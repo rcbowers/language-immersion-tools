@@ -71,7 +71,8 @@ def test_card_summary_is_short():
 
 
 def test_card_problem_keeps_unknown_reasons():
-    assert explain_card_problem("AnkiConnect error: deck was not found: X") == "deck was not found: X"
+    assert explain_card_problem("AnkiConnect error: deck was not found: X") == "The deck doesn't exist in Anki"
+    assert explain_card_problem("AnkiConnect error: something new") == "something new"
     assert explain_card_problem("cannot create note because it is a duplicate") == "Anki already has this card"
 
 

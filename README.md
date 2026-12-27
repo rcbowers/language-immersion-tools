@@ -83,7 +83,7 @@ The **Getting started** checklist walks you through setup:
 
 ![Welcome screen](docs/screenshots/welcome.png)
 
-1. **Connect Anki.** Open Anki first, then go to **Settings** (Ctrl+,) → *Load from Anki*. Pick the deck you want cards to go to, the note type, and which fields should hold the sentence and the translation. By default it uses a deck called `Language Immersion Tools` with the built-in `Basic` note type (`Front` / `Back`). If the deck doesn't exist yet, *Create deck* will make it.
+1. **Connect Anki.** The checklist on the start page shows what is missing, with a button that fixes it: start Anki, get the add-on, or create the deck. To choose your own deck, open Anki and go to **Settings** (Ctrl+,) → *Load from Anki*. Pick the deck you want cards to go to, the note type, and which fields should hold the sentence and the translation. By default it uses a deck called `Language Immersion Tools` with the built-in `Basic` note type (`Front` / `Back`). If the deck doesn't exist yet, *Create deck* will make it.
 2. **Select native and target languages.** 
 
 ![Settings](docs/screenshots/settings.png)
@@ -111,7 +111,9 @@ The **Getting started** checklist walks you through setup:
 | Close the translation popover, then the find bar | Esc |
 | Settings | Ctrl+, |
 
-If Anki isn't running when you add a card, it goes into a queue so you don't lose it. Once Anki is open, go to **View Queue → Process Queue** to send everything.
+If Anki isn't ready when you add a card, the card waits in a queue and is sent by itself once Anki is open (turn this off in *Settings → Send waiting cards when Anki opens*). Cards you queue on purpose with Ctrl+Shift+Enter wait until you send them. *View queue* shows the waiting cards and why each one wasn't sent; edit, delete or send them there.
+
+Added a card by mistake? *Undo* in the message that appears removes it again.
 
 The dot in the status bar fills in (●) when study time is being counted. It counts while Language Immersion Tools is the active window and you've touched the mouse or keyboard in the last 2 minutes, or while a video is playing. Otherwise it pauses.
 
@@ -216,7 +218,7 @@ python immersion_settings.py keys               # every setting you can set
 Mines words into AnkiDroid from photos of printed text, and from PDFs and EPUBs fitted to the phone's screen. It works without the desktop app; see [`android/README.md`](android/README.md).
 
 ## Troubleshooting
-- **Anki says "Not connected."** Make sure Anki is open and AnkiConnect is installed, then click the badge to check again. 
+- **Cards don't reach Anki.** The Anki badge, and the checklist on the start page, say what is missing (Anki closed, add-on missing, deck missing). Click it to fix that.
 - **Translations fail or say "rate limited" (HTTP 429).** This app uses the unofficial Google Translate API, which can sometimes be throttled/rate-limited. This only affects the online fallback: install the offline dependencies so translation runs locally, or turn off pre-translation in Settings and wait a while.
 - **A video won't play.** Language Immersion Tools uses Qt's FFmpeg backend, and some AV1 and HEVC files won't play with it. Convert them to H.264 first (`scripts/convert_to_h264.ps1` does this on Windows).
 

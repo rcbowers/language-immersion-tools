@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QPoint, QRect
+from PySide6.QtCore import QObject, QPoint, QRect, Signal
 
 from immersion_app.core.anki import get_anki_settings
 from immersion_app.core.status_state import StatusState
@@ -15,26 +15,37 @@ from immersion_app.gui.widgets.status_message import StatusMessage
 class FeedbackController(QObject):
     """Owns the status message and the card toast: what they say and where they float."""
 
+    undo_requested = Signal(object)  # payload of the card in the toast
+
     def __init__(self, window, status: StatusState):
         super().__init__(window)
         self.window = window
         self.status = status
         self.toast = CardFeedbackToast(window)
         self.message = StatusMessage(window)
+        self._undo_payload: dict | None = None
+        self.toast.undo_requested.connect(self._on_undo)
         status.changed.connect(self._on_status_changed)
 
     # ---- content -------------------------------------------------------
-    def show_card(self, title: str, payload: dict, variant: str, reason: str = "") -> None:
+    def show_card(self, title: str, payload: dict, variant: str, reason: str = "", undo: bool = False) -> None:
         """Report what happened to a card (``variant``: added or queued)."""
         self.status.clear()  # "Adding to Anki…" is over
         deck = get_anki_settings().deck_name if variant == "added" else ""
-        self.show_toast(title, card_summary(payload, deck=deck, reason=reason), variant)
+        self.show_toast(title, card_summary(payload, deck=deck, reason=reason), variant, payload if undo else None)
 
-    def show_toast(self, title: str, body: str, variant: str = "added") -> None:
+    def show_toast(self, title: str, body: str, variant: str = "added", undo_payload: dict | None = None) -> None:
+        self._undo_payload = undo_payload
         if not self._can_show():
             return
-        self.toast.show_message(title=title, body=body, variant=variant)
+        self.toast.show_message(title=title, body=body, variant=variant, undo=undo_payload is not None)
         self.reposition()
+
+    def _on_undo(self) -> None:
+        payload, self._undo_payload = self._undo_payload, None
+        self.toast.hide()
+        if payload is not None:
+            self.undo_requested.emit(payload)
 
     def _on_status_changed(self, message: str, level: str) -> None:
         if message and self._can_show():

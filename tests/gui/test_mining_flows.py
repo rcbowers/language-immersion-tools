@@ -13,10 +13,13 @@ from types import SimpleNamespace
 import pytest
 
 from immersion_app.core import anki_service as anki_service_module
+from immersion_app.core.anki import AnkiSetupStatus
 from immersion_app.core.anki_service import AnkiService
 from immersion_app.core.selection_state import SelectionState
 from immersion_app.core.translation_service import TranslationService
 from immersion_app.gui.controllers import mining_controller as mc
+from immersion_app.gui.controllers import queue_controller as qc
+from immersion_app.gui.controllers.anki_setup_controller import AnkiSetupController
 from immersion_app.gui.controllers.mining_controller import MiningController
 
 
@@ -54,9 +57,7 @@ class _Window:
         self.current_source_name = "libro.pdf"
         self.current_source_location = "Page 3"
         self.mode_manager = SimpleNamespace(mode_string=lambda: "pdf")
-        self.queue_dialog = None
         self.status, self.feedback, self.recorded = [], [], []
-        self.queue_refreshes = 0
 
     def _update_selection_panel(self):
         pass
@@ -67,17 +68,14 @@ class _Window:
     def _build_note_sentence(self):
         return "Ella dijo hola a todos."
 
-    def _set_status(self, message, timeout_ms=4000):
+    def _set_status(self, message, level="info", timeout_ms=None):
         self.status.append(message)
 
-    def _show_card_feedback(self, title, payload, variant, reason=""):
+    def _show_card_feedback(self, title, payload, variant, reason="", undo=False):
         self.feedback.append({"title": title, "word": payload["word"], "variant": variant, "reason": reason})
 
     def _record_successful_card_add(self, word):
         self.recorded.append(word)
-
-    def _refresh_queue_summary(self):
-        self.queue_refreshes += 1
 
     def _close_popover(self):
         pass
@@ -108,7 +106,7 @@ def flow(qapp, monkeypatch):
     monkeypatch.setattr(anki_service_module, "load_queue_entries", lambda: list(state["queue"]))
     monkeypatch.setattr(anki_service_module, "save_queue_entries", lambda entries: state.__setitem__("queue", list(entries)))
     monkeypatch.setattr(anki_service_module, "append_processed_log", lambda entries: state["log"].extend(entries))
-    monkeypatch.setattr(mc, "load_queue_entries", lambda: list(state["queue"]))
+    monkeypatch.setattr(qc, "load_queue_entries", lambda: list(state["queue"]))
     dialogs = []
     for name in ("critical", "information", "warning"):
         monkeypatch.setattr(mc.QMessageBox, name, lambda *a, _n=name: dialogs.append((_n, a[1:])))
@@ -116,7 +114,9 @@ def flow(qapp, monkeypatch):
     window = _Window()
     selection = SelectionState()
     controller = MiningController(window, selection, translation, anki, anki_analytics=None)
+    queue = qc.QueueController(window, anki, AnkiSetupController(None, anki))
     return SimpleNamespace(
+        queue=queue,
         controller=controller, window=window, selection=selection, translation=translation, anki=anki,
         main_pool=main_pool, prefetch_pool=prefetch_pool, anki_pool=anki_pool, backend=backend,
         state=state, dialogs=dialogs,
@@ -156,7 +156,6 @@ def test_anki_down_queues_the_card_instead_of_losing_it(flow):
         "hola", "hello", "libro.pdf", "pdf", "Page 3",
     )
     assert flow.window.feedback[-1]["variant"] == "queued"
-    assert flow.window.queue_refreshes == 1
 
 
 def test_connection_lost_mid_add_queues_the_card(flow):
@@ -167,7 +166,7 @@ def test_connection_lost_mid_add_queues_the_card(flow):
 
     assert flow.anki.is_connected is False
     assert [e["word"] for e in flow.state["queue"]] == ["hola"]
-    assert flow.window.feedback[-1]["title"] == "Queued for later"
+    assert flow.window.feedback[-1]["title"] == "Waiting for Anki"
     assert flow.dialogs == []  # a dropped connection is not an error popup
 
 
@@ -230,14 +229,14 @@ def test_queue_then_process_when_anki_returns(flow):
 
     flow.anki._is_connected = True
     flow.state["anki_error"] = None
-    flow.controller.process_queue()
+    flow.queue.send()
     flow.anki_pool.run_all()
 
     assert [c[1] for c in flow.state["anki_cards"]] == ["hola", "adios"]
     assert flow.state["queue"] == []
     assert [e["word"] for e in flow.state["log"]] == ["hola", "adios"]
     assert flow.window.recorded == ["hola", "adios"]
-    assert flow.dialogs[-1][0] == "information" and "Added: 2" in flow.dialogs[-1][1][1]
+    assert flow.window.status[-1] == "2 cards added to Anki from the queue."
 
 
 def test_partial_queue_failure_keeps_only_failed_entries(flow):
@@ -259,13 +258,14 @@ def test_partial_queue_failure_keeps_only_failed_entries(flow):
 
     anki_service_module.add_anki_card = flaky
     try:
-        flow.controller.process_queue()
+        flow.queue.send()
         flow.anki_pool.run_all()
     finally:
         anki_service_module.add_anki_card = original
 
     assert [e["word"] for e in flow.state["queue"]] == ["adios"]
-    assert "Failed: 1" in flow.dialogs[-1][1][1]
+    assert flow.window.status[-1].startswith("1 card added to Anki. 1 card could not be added.")
+    assert "duplicate" in flow.state["queue"][0]["error"]
 
 
 def test_process_queue_with_anki_down_does_not_touch_the_queue(flow):
@@ -273,6 +273,38 @@ def test_process_queue_with_anki_down_does_not_touch_the_queue(flow):
     _select(flow, "hola")
     flow.controller.add_to_queue()
     flow.anki_pool.run_all()
-    flow.controller.process_queue()
+    flow.queue.send()
     assert [e["word"] for e in flow.state["queue"]] == ["hola"]
-    assert flow.dialogs[-1][0] == "warning" and flow.anki_pool.tasks == []
+    assert flow.window.status[-1] == flow.queue.setup.guide.detail and flow.anki_pool.tasks == []
+
+
+def test_waiting_cards_go_to_anki_when_it_opens_but_not_the_ones_queued_on_purpose(flow):
+    flow.anki._is_connected = False
+    flow.state["anki_error"] = ConnectionError("Failed to connect to AnkiConnect")
+    _select(flow, "hola")
+    flow.controller.add_now()
+    _select(flow, "adios")
+    flow.anki_pool.run_all()
+    flow.controller.add_to_queue()
+    flow.anki_pool.run_all()
+
+    flow.state["anki_error"] = None
+    ready = AnkiSetupStatus(connected=True, deck_exists=True, note_type_exists=True)
+    flow.anki.refresh_connection(quiet=True)
+    flow.anki._on_status_finished(flow.anki._request_id, True, None, ready)
+    flow.anki_pool.tasks = [task for task in flow.anki_pool.tasks if isinstance(task, anki_service_module.QueueProcessTask)]
+    flow.anki_pool.run_all()
+
+    assert [card[1] for card in flow.state["anki_cards"]] == ["hola"]
+    assert [entry["word"] for entry in flow.state["queue"]] == ["adios"]
+    assert flow.window.status[-1] == "1 card added to Anki from the queue."
+
+
+def test_deck_deleted_while_reading_keeps_the_card(flow):
+    _select(flow, "hola")
+    flow.state["anki_error"] = RuntimeError("AnkiConnect error: deck was not found: Spanish")
+    flow.controller.add_now()
+    flow.anki_pool.run_all()
+    assert [entry["word"] for entry in flow.state["queue"]] == ["hola"]
+    assert flow.window.feedback[-1]["variant"] == "queued" and flow.dialogs == []
+    assert any(isinstance(task, anki_service_module.AnkiStatusTask) for task in flow.anki_pool.tasks)

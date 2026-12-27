@@ -243,6 +243,8 @@ class Theme:
     DIALOG_MARGIN = 20
     DIALOG_SPACING = 12
     SETTINGS_DIALOG_WIDTH = 560
+    QUEUE_DIALOG_WIDTH = 640
+    QUEUE_DIALOG_HEIGHT = 440
     CARD_EDIT_DIALOG_WIDTH = 460
     TEXT_EDIT_PADDING = 22  # frame and margins around the lines of a text box
     LAUNCHER_BUTTON_WIDTH = 230
@@ -427,6 +429,10 @@ class Theme:
                 }}
                 QPushButton:pressed {{
                     background-color: {Theme.BORDER_STRONG};
+                }}
+                QPushButton:disabled {{
+                    color: {Theme.TEXT_MUTED};
+                    border-color: {Theme.BORDER};
                 }}
             """
         elif variant == "ghost":
@@ -623,6 +629,29 @@ class Theme:
             QLineEdit:focus {{
                 border: 1px solid {Theme.ACCENT_BORDER};
                 background-color: {Theme.SURFACE};
+            }}
+        """
+
+    @staticmethod
+    def get_list_style() -> str:
+        """Get stylesheet for list widgets."""
+        return f"""
+            QListWidget {{
+                background-color: {Theme.SURFACE};
+                color: {Theme.TEXT};
+                border: 1px solid {Theme.BORDER};
+                border-radius: 8px;
+                padding: 6px;
+                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                font-size: 13px;
+            }}
+            QListWidget::item {{
+                padding: 8px;
+                border-radius: 6px;
+            }}
+            QListWidget::item:selected {{
+                background-color: {Theme.ACCENT_SOFT};
+                color: {Theme.TEXT};
             }}
         """
 

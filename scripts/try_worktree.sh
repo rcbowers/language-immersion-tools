@@ -9,7 +9,8 @@
 # Anything else is passed to the app, e.g. scripts/try_worktree.sh --fresh read book.epub
 #
 # Only the app's data is separate. Anki is your real Anki: cards you add, and a deck
-# you create, end up in your collection. Anki is not started for you.
+# you create, end up in your collection. Anki is not started for you. The copy starts
+# with an empty card queue, so cards waiting in your real one are not sent twice.
 set -euo pipefail
 
 usage() { sed -n '2,/^set -/{/^set -/d;s/^# \{0,1\}//;p}' "$0"; }
@@ -55,6 +56,8 @@ if [ -z "$keep" ] || [ ! -d "$trial" ]; then
     mkdir -p "$trial"
     if [ "$profile" = copy ] && [ -d "$real" ]; then
         cp -a --reflink=auto "$real/." "$trial/" 2>/dev/null || cp -a "$real/." "$trial/"
+        # Queued cards go to Anki by themselves; sent from the copy, the real queue would send them again.
+        rm -f "$trial/queue/queued_cards.json"
     fi
 fi
 if [ -n "$hide_offline" ]; then

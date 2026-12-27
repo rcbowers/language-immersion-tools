@@ -7,8 +7,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QMessageBox
 
 from immersion_app.core.mining_card import MiningCard, source_tag
-from immersion_app.core.paths import PROCESSED_LOG_PATH
-from immersion_app.core.queue_store import load_queue_entries
+from immersion_app.core.user_messages import explain_card_problem
 from immersion_app.gui.widgets.card_edit_dialog import CardEditDialog
 
 logger = logging.getLogger(__name__)
@@ -28,7 +27,6 @@ class MiningController(QObject):
         self.current_request_id = 0
         self._pending_translation_text = ""
         self._add_in_flight = False
-        self._queue_processing = False
         self.edit_dialog: CardEditDialog | None = None
 
         self.selection.selection_changed.connect(self.window._update_selection_panel)
@@ -39,11 +37,10 @@ class MiningController(QObject):
         self.translation_service.batch_failed.connect(lambda message: logger.warning("Batch translation prefetch failed: %s", message))
         self.anki_service.card_added.connect(self._record_card_added)
         self.anki_service.card_added.connect(self._on_card_added)
-        self.anki_service.queue_entry_added.connect(self._on_queue_entry_added)
+        self.anki_service.card_removed.connect(self._on_card_removed)
+        self.anki_service.card_remove_failed.connect(self._on_card_remove_failed)
         self.anki_service.card_add_failed.connect(self._on_card_add_failed)
         self.anki_service.card_queued.connect(self._on_card_queued)
-        self.anki_service.queue_entries_processed.connect(self._on_queue_entries_processed)
-        self.anki_service.queue_processing_failed.connect(self._on_queue_processing_failed)
         self.selection.cleared.connect(self._invalidate_translation)
 
     def set_languages(self, learning_language: str, native_language: str):
@@ -169,22 +166,19 @@ class MiningController(QObject):
     def _record_card_added(self, result: dict):
         self.window._record_successful_card_add(result["word"])
 
-    def _on_queue_entry_added(self, payload):
-        self.window._refresh_queue_summary()
-
     def _on_card_added(self, result: dict):
         if result.get("origin") != "viewer":
             return
         self._add_in_flight = False
-        self.window._show_card_feedback("Added to Anki", result, "added")
+        self.window._show_card_feedback("Added to Anki", result, "added", undo=True)
         self.window._close_popover()
 
     def _on_card_queued(self, result: dict, reason: str):
         if result.get("origin") != "viewer":
             return
         self._add_in_flight = False
-        title = "Queued for later" if reason else "Saved to queue"
-        self.window._show_card_feedback(title, result["queue_payload"], "queued", reason=reason)
+        title = "Waiting for Anki" if reason else "Saved to queue"
+        self.window._show_card_feedback(title, result["queue_payload"], "queued", reason=reason, undo=True)
 
     def _on_card_add_failed(self, payload: dict, message: str, is_connection_error: bool):
         if payload.get("origin") != "viewer":
@@ -192,40 +186,13 @@ class MiningController(QObject):
         self._add_in_flight = False
         QMessageBox.critical(self.window, "Card Save Failed", message)
 
-    def process_queue(self):
-        """Send all queued cards to Anki on a worker thread."""
-        if self._queue_processing:
-            return
-        entries_count = len(load_queue_entries())
-        if not entries_count:
-            QMessageBox.information(self.window, "Queue Empty", "No queued cards found.")
-            return
-        if not self.anki_service.is_connected:
-            QMessageBox.warning(self.window, "Anki Not Connected", "AnkiConnect is not available.")
-            return
-        self._queue_processing = True
-        self.window._set_status(f"Sending {entries_count} queued card(s) to Anki…")
-        self.anki_service.process_queue_async()
+    def _on_card_removed(self, payload: dict):
+        if payload.get("note_id") is not None:
+            self.anki_analytics.undo_card_add(payload["word"])
+        self.window._show_card_feedback("Card removed", payload, "queued")
 
-    def _on_queue_processing_failed(self, message):
-        self._queue_processing = False
-        QMessageBox.critical(self.window, "Queue Processing Failed", message)
-
-    def _on_queue_entries_processed(self, successful_entries: list, failed_entries: list):
-        was_user_request = self._queue_processing
-        self._queue_processing = False
-        for entry in successful_entries:
-            self.window._record_successful_card_add(entry["word"])
-        self.window._refresh_queue_summary()
-        if hasattr(self.window, "queue_dialog") and self.window.queue_dialog is not None:
-            self.window.queue_dialog.refresh(load_queue_entries())
-        if not was_user_request:
-            return
-        QMessageBox.information(
-            self.window,
-            "Queue Processed",
-            f"Added: {len(successful_entries)}\nFailed: {len(failed_entries)}\nLog: {PROCESSED_LOG_PATH}",
-        )
+    def _on_card_remove_failed(self, _payload: dict, message: str):
+        self.window._set_status(f"The card could not be removed: {explain_card_problem(message)}", "error")
 
     def _on_translation_ready(self, request_id: int, source_text: str, translated_text: str, visible: bool):
         if not visible:

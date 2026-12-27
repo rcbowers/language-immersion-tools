@@ -162,6 +162,13 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - `StatusState` (core) holds the one current status message; `window._set_status(message, level)` sets it. `FeedbackController` shows it, and the card toast, in tool windows, because a video covers child widgets.
 - Errors shown to the user go through `core/user_messages.py`, which turns technical text into plain sentences. `SelectionState.translation_error` / `translation_pending` say what state a translation is in; don't compare its text.
 
+### Anki setup, queue and Undo
+
+- `core/anki_guide.py` turns an `AnkiSetupStatus` into an `AnkiGuide`: the state, its text and the one action that fixes it. `AnkiSetupController` publishes it (`guide_changed`) and runs the action (`fix()`). Show Anki's state from the guide only; `is_connected` means "ready for cards", not "Anki is open".
+- `AnkiService` looks for Anki every 10 seconds while it isn't ready (`start_watching`). These quiet checks only emit signals when something changed.
+- Queue entries may carry `auto_send` (meant for Anki right away, so sent once Anki is ready) and `error` (why it wasn't sent). `queue_store.same_card()` ignores both. `QueueController` owns the queue window; don't change entries while `processing_queue` is true.
+- *Undo* goes through `AnkiService.undo_card_async(payload)`: it deletes the note with the payload's `note_id`, or else the queue entry.
+
 ### Switching modes
 
 - `ModeSwitchController.switch_to(mode)` is the entry point for user-requested mode changes (`ModeSwitchButton` and Ctrl+1-4, listed in `MODE_CHOICES`). Reading and video stay loaded in the background and are resumed; without an open file the file dialog opens.

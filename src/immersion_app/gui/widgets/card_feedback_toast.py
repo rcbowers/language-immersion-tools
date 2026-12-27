@@ -1,7 +1,7 @@
 """Transient card feedback toast for add-to-Anki and queue actions."""
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from immersion_app.gui.theme import Theme
 
@@ -11,6 +11,8 @@ class CardFeedbackToast(QWidget):
 
     A tool window, because a video would cover a child widget.
     """
+
+    undo_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(
@@ -43,7 +45,16 @@ class CardFeedbackToast(QWidget):
                 background: transparent;
             }}
         """)
-        layout.addWidget(self.title_label)
+        title_row = QHBoxLayout()
+        title_row.addWidget(self.title_label, 1)
+        self.undo_button = QPushButton("Undo")
+        self.undo_button.setToolTip("Remove this card again")
+        self.undo_button.setFixedHeight(26)
+        self.undo_button.setStyleSheet(Theme.get_button_style("secondary"))
+        self.undo_button.clicked.connect(self.undo_requested.emit)
+        self.undo_button.hide()
+        title_row.addWidget(self.undo_button)
+        layout.addLayout(title_row)
 
         self.body_label = QLabel("")
         self.body_label.setWordWrap(True)
@@ -82,6 +93,7 @@ class CardFeedbackToast(QWidget):
         """)
 
     def refresh_theme(self):
+        self.undo_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.body_label.setStyleSheet(f"""
             QLabel {{
                 color: {Theme.TEXT_SOFT};
@@ -111,11 +123,24 @@ class CardFeedbackToast(QWidget):
             },
         }
 
-    def show_message(self, title: str, body: str, variant: str = "added", timeout_ms: int = 6500):
+    def show_message(self, title: str, body: str, variant: str = "added", timeout_ms: int = 6500,
+                     undo: bool = False):
         self._apply_variant(variant)
         self.title_label.setText(title)
         self.body_label.setText(body)
+        self.undo_button.setVisible(undo)
+        self._timeout_ms = timeout_ms
         self.adjustSize()
         self.show()
         self.raise_()
         self._hide_timer.start(timeout_ms)
+
+    # Don't disappear from under the mouse on its way to Undo.
+    def enterEvent(self, event):
+        self._hide_timer.stop()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        if self.isVisible():
+            self._hide_timer.start(self._timeout_ms)
+        super().leaveEvent(event)

@@ -25,7 +25,7 @@ class ImmersionLauncher(QWidget):
         self.screen_button = QPushButton("Watch in another application")
         self.document_button = QPushButton("Read a PDF or EPUB")
         self.lookup_button = QPushButton("Read outside the app")
-        self.queue_button = QPushButton("View Anki queue")
+        self.queue_button = QPushButton("Cards waiting for Anki")
         self.video_button.setToolTip("Open a video and its interactive subtitles")
         self.screen_button.setToolTip("Capture subtitles or paste text using Screen Miner")
         self.document_button.setToolTip("Open a document in the reader")
@@ -56,6 +56,9 @@ class ImmersionLauncher(QWidget):
         self.queue_button.clicked.connect(self.queue_requested.emit)
         layout.addWidget(self.queue_button, 5, 0, 1, 2)
         self.refresh_theme()
+
+    def set_queue_count(self, count: int):
+        self.queue_button.setText(f"Cards waiting for Anki ({count})" if count else "Cards waiting for Anki")
 
     def refresh_theme(self):
         for heading in self.headings:

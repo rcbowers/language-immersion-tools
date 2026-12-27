@@ -70,11 +70,9 @@ class FakeWindow:
         self.current_source_name = "clip.mp4"
         self.current_source_location = "00:01"
         self.mode_manager = type("_Mode", (), {"mode_string": lambda self: "video"})()
-        self.queue_dialog = None
         self.status = []
         self.feedback = []
         self.recorded = []
-        self.queue_refreshes = 0
         self.popover_closed = 0
 
     def _update_selection_panel(self):
@@ -89,14 +87,11 @@ class FakeWindow:
     def _set_status(self, message, timeout_ms=4000):
         self.status.append(message)
 
-    def _show_card_feedback(self, title, payload, variant, reason=""):
+    def _show_card_feedback(self, title, payload, variant, reason="", undo=False):
         self.feedback.append({"title": title, "word": payload["word"], "variant": variant, "reason": reason})
 
     def _record_successful_card_add(self, word):
         self.recorded.append(word)
-
-    def _refresh_queue_summary(self):
-        self.queue_refreshes += 1
 
     def _close_popover(self):
         self.popover_closed += 1
@@ -149,7 +144,7 @@ def test_add_now_queues_when_anki_disconnected(setup):
     anki.report_queued(anki.add_calls[0], "Failed to connect to AnkiConnect")
     assert len(anki.queued) == 1
     assert anki.queued[0]["word"] == "hola"
-    assert window.feedback[-1]["title"] == "Queued for later"
+    assert window.feedback[-1]["title"] == "Waiting for Anki"
     assert window.feedback[-1]["reason"] == "Failed to connect to AnkiConnect"
 
 
@@ -194,21 +189,26 @@ def test_add_to_queue_shows_feedback(setup):
     controller, window, _selection, anki = setup()
     controller.add_to_queue()
     assert len(anki.queued) == 1
-    assert window.queue_refreshes == 1
     assert window.feedback[-1]["title"] == "Saved to queue"
 
 
-def test_process_queue_runs_async_and_records_successes(setup):
+class FakeAnalytics:
+    def __init__(self):
+        self.undone = []
+
+    def undo_card_add(self, word):
+        self.undone.append(word)
+
+
+def test_undone_card_is_taken_out_of_the_statistics(setup):
     controller, window, _selection, anki = setup()
-    entries = [{"word": "hola"}, {"word": "adios"}]
-    with patch("immersion_app.gui.controllers.mining_controller.load_queue_entries", return_value=entries):
-        controller.process_queue()
-        controller.process_queue()  # ignored while running
-        assert anki.process_calls == 1
-        with patch("immersion_app.gui.controllers.mining_controller.QMessageBox.information") as info:
-            anki.queue_entries_processed.emit(entries, [])
-    assert window.recorded == ["hola", "adios"]
-    info.assert_called_once()
+    controller.anki_analytics = FakeAnalytics()
+    anki.card_removed.emit({"word": "hola", "translation": "hello", "note_id": 5})
+    assert controller.anki_analytics.undone == ["hola"]
+    assert window.feedback[-1]["title"] == "Card removed"
+    # A card taken out of the queue never counted.
+    anki.card_removed.emit({"word": "gato", "translation": "cat"})
+    assert controller.anki_analytics.undone == ["hola"]
 
 
 def test_manual_word_requests_translation(setup):
