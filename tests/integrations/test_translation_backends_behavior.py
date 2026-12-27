@@ -41,9 +41,7 @@ class _SyncTranslator:
     def translate(self, text, src=None, dest=None):
         if type(self).fail:
             raise type(self).fail
-        if isinstance(text, list):
-            return [SimpleNamespace(text=f"<{t}>") for t in text]
-        return SimpleNamespace(text=f"<{text}>")
+        return SimpleNamespace(text="\n".join(f"<{line}>" for line in text.split("\n")))
 
 
 @pytest.fixture
@@ -89,9 +87,10 @@ def test_online_batch_preserves_order_and_count(sync_backend):
     assert sync_backend.translate_batch([], "es", "en") == []
 
 
-def test_online_batch_wraps_single_result(sync_backend, monkeypatch):
+def test_online_batch_with_a_missing_line_is_an_error(sync_backend, monkeypatch):
     monkeypatch.setattr(_SyncTranslator, "translate", lambda self, t, src=None, dest=None: SimpleNamespace(text="one"))
-    assert sync_backend.translate_batch(["a"], "es", "en") == ["one"]
+    with pytest.raises(RuntimeError, match="1 lines for 2 texts"):
+        sync_backend.translate_batch(["a", "b"], "es", "en")
 
 
 def test_online_batch_failure_resets_translator(sync_backend):
@@ -138,9 +137,7 @@ class _AsyncTranslator:
     async def translate(self, text, src=None, dest=None):
         if type(self).fail:
             raise type(self).fail
-        if isinstance(text, list):
-            return [SimpleNamespace(text=f"<{t}>") for t in text]
-        return SimpleNamespace(text=f"<{text}>")
+        return SimpleNamespace(text="\n".join(f"<{line}>" for line in text.split("\n")))
 
 
 @pytest.fixture
@@ -273,8 +270,10 @@ def test_marian_device_is_cpu_without_torch(monkeypatch):
 
 
 def test_marian_model_name(marian):
-    assert marian._get_model_name("es", "en") == "Helsinki-NLP/opus-mt-es-en"
-    assert marian._get_model_name("jap", "en") == "Helsinki-NLP/opus-mt-ja-en"
+    assert marian.model_name("es", "en") == "Helsinki-NLP/opus-mt-es-en"
+    assert marian.model_name("jap", "en") == "Helsinki-NLP/opus-mt-ja-en"
+    assert marian.model_name("jap", "es") == "Helsinki-NLP/opus-mt-ja-es"
+    assert marian.model_name("en", "jap") == "Helsinki-NLP/opus-mt-en-jap"
 
 
 def test_marian_translate_and_batch(marian):
@@ -324,7 +323,7 @@ def test_marian_missing_libraries_give_install_hint(monkeypatch):
     _install_fake_torch(monkeypatch)
     backend = tb.MarianMTTranslationBackend()
     monkeypatch.setitem(sys.modules, "transformers", None)
-    with pytest.raises(RuntimeError, match="transformers or torch not installed"):
+    with pytest.raises(RuntimeError, match="No offline language pack"):
         backend._get_or_load_model("es", "en")
 
 

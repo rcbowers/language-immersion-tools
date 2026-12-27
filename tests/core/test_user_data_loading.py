@@ -76,6 +76,7 @@ def test_bad_values_are_normalised(state):
         "learning_language": "es",  # unsupported code falls back
         "native_language": "en",
         "translation_mode": "auto",
+        "google_notice_shown": False,
         "video_playback_speed": 1.0,
         "theme_mode": "dark",
         "prefetch_enabled": False,

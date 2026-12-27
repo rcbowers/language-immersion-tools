@@ -23,7 +23,7 @@ LIT also tracks analytics about your activity and progress if you're into that k
 - PDF/EPUB reader (EPUB page numbers depend on the reader's fixed page layout). Click a word to translate it, Shift+click to translate phrase, or hold Ctrl and hover for a quick lookup. 
 - Video player with clickable subtitles. Load an `.srt`, `.vtt` or `.ass` file. Subtitles can be clicked and mined into Anki cards just like documents.
 - Automated Anki card generation. Following the Refold method (refold.la/roadmap/library/sentence-mining), you can click "add to Anki" after translating a word or phrase to automatically generate an Anki card. The front of the card contains the sentence the word came from (dynamically detected by the app) with the target word highlighted, and the back shows the target word's translation.
-- Automatic offline-first translation. Uses local MarianMT when available, with Google Translate fallback.
+- Offline translation with small language packs you download inside the app, and Google Translate (or DeepL with your own key) when a pack is missing.
 - Screen Miner for mining subtitles from another application and Lookup Mode for words from paper or other external text. All four modes share translation, Anki settings and the card queue.
 - (Coming soon) Model Context Protocol support for LLM integration. Features TBD; will be fully optional.
 
@@ -61,7 +61,7 @@ pip install -r requirements.txt
 There are two optional extras:
 
 ```bash
-pip install -r requirements-offline.txt   # offline translation (MarianMT + PyTorch, several GB)
+pip install -r requirements-offline.txt   # only for language pairs without a downloadable pack (PyTorch, several GB)
 ```
 
 ### Run
@@ -167,11 +167,17 @@ Text is read by RapidOCR (PaddleOCR models, run locally), which handles pixel ga
 
 Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the lasso hotkey is set in Screen Miner's Settings. Players with DRM protection may capture as a black image.
 
-## Automatic translation
+## Translation
 
-All four immersion modes prefer local [MarianMT](https://huggingface.co/Helsinki-NLP) translation. Install `requirements-offline.txt` to enable it. The first use of a language pair downloads its model (a few hundred MB). CTranslate2, included in the offline extras, converts models to a faster int8 format once and reuses the converted model.
+*Settings → Translation* chooses how all four modes translate:
 
-If local translation fails or the offline dependencies are unavailable, the application automatically uses Google Translate through [googletrans](https://pypi.org/project/googletrans/). Online fallback needs internet access and sends the text being translated to Google. The translation indicator displays the backend in use. You can turn off background pre-translation in Settings.
+- **Automatic** (default): offline when the language pack is there, otherwise online.
+- **Offline only**: nothing you read leaves your computer.
+- **Online only**.
+
+**Offline packs** (about 80 MB per language pair) are downloaded with one click in Settings, or from the note that appears the first time Google Translate is used. There are packs from every supported language into English, and for most pairs between Spanish, French, Italian and English. Other pairs are translated online, or with `requirements-offline.txt`, which downloads the original model and converts it on your computer.
+
+**Online** translation uses Google Translate through the unofficial [googletrans](https://pypi.org/project/googletrans/). The words and sentences you translate are sent to Google, and so are the new words of a page you open, so they are ready when you click them; words you already know are left out. You can turn this pre-translation off. With your own [DeepL API key](https://www.deepl.com/pro-api) DeepL is used instead, and only for what you click. The key is stored in `state/deepl_key.txt` in the data folder and isn't part of a backup.
 
 ## Data storage
 
@@ -220,12 +226,12 @@ Mines words into AnkiDroid from photos of printed text, and from PDFs and EPUBs 
 
 ## Troubleshooting
 - **Cards don't reach Anki.** The Anki badge, and the checklist on the start page, say what is missing (Anki closed, add-on missing, deck missing). Click it to fix that.
-- **Translations fail or say "rate limited" (HTTP 429).** This app uses the unofficial Google Translate API, which can sometimes be throttled/rate-limited. This only affects the online fallback: install the offline dependencies so translation runs locally, or turn off pre-translation in Settings and wait a while.
+- **Translations fail or say that Google Translate is refusing requests (HTTP 429).** The app uses Google Translate unofficially, and Google sometimes blocks it for a while. Download the offline pack in *Settings → Translation*, add a DeepL key, or wait.
 - **A video won't play.** Language Immersion Tools uses Qt's FFmpeg backend, and some AV1 and HEVC files won't play with it. Convert them to H.264 first (`scripts/convert_to_h264.ps1` does this on Windows).
 
 ## License
 Language Immersion Tools is free software under the [GNU General Public License v3.0](LICENSE).
 
-It's built on [PySide6/Qt](https://www.qt.io/qt-for-python) (LGPL-3.0), [PyMuPDF](https://pymupdf.readthedocs.io/) (AGPL-3.0) and [googletrans](https://pypi.org/project/googletrans/) (MIT), plus [Transformers](https://github.com/huggingface/transformers)/[PyTorch](https://pytorch.org/) and [Whisper](https://github.com/openai/whisper) if you install the extras. It bundles the [Inter](https://rsms.me/inter/) typeface (SIL Open Font License 1.1, see `src/immersion_app/gui/fonts/OFL.txt`). Language Immersion Tools isn't affiliated with Anki or AnkiConnect.
+It's built on [PySide6/Qt](https://www.qt.io/qt-for-python) (LGPL-3.0), [PyMuPDF](https://pymupdf.readthedocs.io/) (AGPL-3.0) and [googletrans](https://pypi.org/project/googletrans/) (MIT), plus [Transformers](https://github.com/huggingface/transformers)/[PyTorch](https://pytorch.org/) and [Whisper](https://github.com/openai/whisper) if you install the extras. The offline packs are [OPUS-MT](https://github.com/Helsinki-NLP/Opus-MT) models by the Language Technology Research Group at the University of Helsinki (CC-BY 4.0), converted for [CTranslate2](https://github.com/OpenNMT/CTranslate2) and downloaded from [Hugging Face](https://huggingface.co/manancode). The app bundles the [Inter](https://rsms.me/inter/) typeface (SIL Open Font License 1.1, see `src/immersion_app/gui/fonts/OFL.txt`). Language Immersion Tools isn't affiliated with Anki or AnkiConnect.
 
 Please only use it with books and videos you have the right to use.

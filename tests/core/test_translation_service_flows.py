@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from immersion_app.core import online_prefetch as op
 from immersion_app.core import translation_service as ts
 
 
@@ -120,16 +121,29 @@ def test_cached_text_emits_immediately_with_id_zero(service, pools):
     assert pools[0].tasks == [] and pools[1].tasks == []
 
 
-def test_uses_google_codes_online_and_marian_codes_offline(service, pools):
+def test_each_mode_uses_only_its_own_translator_and_codes(service):
     service.set_languages("ja", "zh")
-    service._online_backend = _Backend()
-    service._offline_backend = _Backend()
-    service.translate_async("x")
-    assert pools[0].tasks[0].src_lang == "ja" and pools[0].tasks[0].dest_lang == "zh-cn"
+    offline, online = _Backend(), _Backend()
+    service._offline_backend, service._online_backend = offline, online
+    service.translate("x")
+    assert online.calls == [("x", "ja", "zh-cn")] and offline.calls == []
     service.set_mode("offline")
-    service._offline_backend = _Backend()
-    service.translate_async("y")
-    assert (pools[0].tasks[1].src_lang, pools[0].tasks[1].dest_lang) == ("jap", "zh")
+    service.translate("y")
+    assert offline.calls == [("y", "jap", "zh")] and len(online.calls) == 1
+
+
+def test_offline_only_never_goes_online(service, pools):
+    offline, online = _Backend(fail_on={"hola"}), _Backend()
+    service._offline_backend, service._online_backend = offline, online
+    service.set_mode("offline")
+    failed = _Recorder(service.translation_failed)
+    service.translate_async("hola")
+    pools[0].run_all()
+    service.prefetch_async(["hola"])
+    offline._translate_batch = offline.translate_batch = lambda *a: (_ for _ in ()).throw(RuntimeError("no model"))
+    pools[1].run_all()
+    assert failed.calls[0][2] == "cannot translate hola"
+    assert online.calls == [] and online.batch_calls == [] and service.online_prefetcher._waiting == []
 
 
 def test_set_mode_emits(service):
@@ -163,13 +177,11 @@ def test_language_change_drops_late_failure(service, pools):
 
 
 def test_set_languages_clears_cache_and_backends(service):
-    offline = service._offline_backend
     service.translation_cache[("es", "en", "x")] = "y"
     version = service._translation_context_version
     service.set_languages("it", "en")
     assert service.translation_cache == {}
     assert service._translation_context_version == version + 1
-    assert offline.cache_cleared is True
     assert service._online_backend is None and service._offline_backend is None
 
 
@@ -201,7 +213,7 @@ def test_failed_request_can_be_retried(service, pools):
     service._online_backend = _Backend(fail_on={"hola"})
     service.translate_async("hola")
     pools[0].run_all()
-    service._online_backend = _Backend()  # backend recovers
+    service._online_backend.fail_on.clear()  # backend recovers
     ready = _Recorder(service.translation_ready)
     new_id = service.translate_async("hola")
     assert new_id == 2  # a genuinely new request, not the dead one
@@ -218,85 +230,62 @@ def test_prefetch_disabled_does_nothing(service, pools):
     assert pools[0].tasks == [] and pools[1].tasks == []
 
 
-def test_online_prefetch_uses_single_tasks_on_prefetch_pool(service, pools):
-    service.prefetch_async(["a", "b", "a", ""])
-    assert [t.text for t in pools[1].tasks] == ["a", "b"]
-    assert all(not t.visible for t in pools[1].tasks)
-    assert pools[0].tasks == []
+def test_online_prefetch_sends_one_batch_of_unknown_words(service, pools):
+    service.prefetch_async(["a", "Casa", "b", "a", ""], known={"casa"})
+    assert pools[0].tasks == [] and pools[1].tasks == []  # the page has to stay open for a moment
+    service.online_prefetcher._send_next()
+    batch_ready = _Recorder(service.batch_ready)
+    pools[1].run_all()
+    assert service._online_backend.batch_calls == [(["a", "b"], "es", "en")]
+    assert batch_ready.calls == [(["a", "b"], ["<a>", "<b>"])]
+    assert service.cached_translation("a") == "<a>"
 
 
 def test_prefetch_skips_cached_and_inflight(service, pools):
     service.translation_cache[("es", "en", "cached")] = "x"
-    service.translate_async("inflight", visible=False)
-    pools[1].tasks.clear()
+    service.translate_async("inflight")
     service.prefetch_async(["cached", "inflight", "new"])
-    assert [t.text for t in pools[1].tasks] == ["new"]
+    assert service.online_prefetcher._waiting == ["new"]
 
 
 def test_prefetch_with_nothing_to_fetch_starts_no_work(service, pools):
     service.translation_cache[("es", "en", "a")] = "x"
     service.prefetch_async(["a", ""])
+    service.online_prefetcher._send_next()
     assert pools[0].tasks == [] and pools[1].tasks == []
 
 
-def test_offline_prefetch_uses_one_batch_task(service, pools):
-    service.set_mode("offline")
-    batch_ready = _Recorder(service.batch_ready)
-    service.prefetch_async(["a", "b"])
-    assert len(pools[0].tasks) == 1 and isinstance(pools[0].tasks[0], ts.BatchTranslateTask)
-    pools[0].run_all()
-    assert batch_ready.calls == [(["a", "b"], ["<a>", "<b>"])]
-    assert service.cached_translation("a") == "<a>" and service.cached_translation("b") == "<b>"
-
-
-def test_batch_count_mismatch_fails_and_caches_nothing(service):
-    batch_failed = _Recorder(service.batch_failed)
-    batch_ready = _Recorder(service.batch_ready)
-    service._on_batch_translation_done(["a", "b"], ["only one"])
-    assert batch_failed.calls == [("Batch translation count mismatch.",)]
-    assert batch_ready.calls == [] and service.translation_cache == {}
-
-
-def test_batch_failure_retries_each_text_individually(service, pools):
-    batch_failed = _Recorder(service.batch_failed)
-    service._on_batch_translation_failed(["a", "b"], "boom")
-    assert batch_failed.calls == [("boom",)]
-    assert [(t.text, t.visible) for t in pools[1].tasks] == [("a", False), ("b", False)]
-
-
-def test_batch_failure_end_to_end(service, pools):
-    service.set_mode("offline")
-
-    class _BadBatch(_Backend):
-        def _translate_batch(self, texts, src, dest):
-            raise RuntimeError("batch broke")
-
-    service._offline_backend = _BadBatch()
-    service.prefetch_async(["a", "b"])
-    pools[0].run_all()
-    assert [t.text for t in pools[1].tasks] == ["a", "b"]
+def test_failed_offline_batch_continues_online_without_known_words(pools):
+    service = ts.TranslationService("es", "en", thread_pool=pools[0])
+    service._prefetch_pool = pools[1]
+    offline, online = _Backend(), _Backend()
+    offline.preload = lambda *codes: (_ for _ in ()).throw(RuntimeError("no pack"))
+    service._offline_backend, service._online_backend = offline, online
+    service.prefetch_async(["casa", "perro"], known={"casa"})
     pools[1].run_all()
-    assert service.cached_translation("a") == "<a>"
+    assert service.online_prefetcher._waiting == ["perro"]
+    assert online.calls == []  # nothing is sent word by word
+
+
+def test_a_busy_service_pauses_prefetching(service, pools):
+    service._online_backend.fail_on = {"hola"}
+    service._online_backend.translate = lambda *a: (_ for _ in ()).throw(RuntimeError('Unexpected status code "429"'))
+    service.translate_async("hola")
+    pools[0].run_all()
+    assert service.online_prefetcher._pause_s == op.FIRST_PAUSE_S
+
+
+def test_deepl_translates_only_clicks(service, pools):
+    service.set_deepl_key("k:fx")
+    service.prefetch_async(["a"])
+    assert service.online_prefetcher._waiting == [] and service.uses_google is False
+    assert type(service._online_backend).__name__ == "DeepLBackend"
+    service.set_deepl_key("")
+    service._get_translation_backend()
+    assert type(service._online_backend).__name__ == "OnlineTranslationBackend"
 
 
 # --- tasks ---------------------------------------------------------------
-
-
-def test_batch_task_falls_back_to_per_text_translate():
-    backend = _Backend(batch=False)
-    task = ts.BatchTranslateTask(["a", "b"], "es", "en", backend)
-    done = _Recorder(task.signals.finished)
-    task.run()
-    assert done.calls == [(["a", "b"], ["<a>", "<b>"])]
-    assert backend.calls == [("a", "es", "en"), ("b", "es", "en")]
-
-
-def test_batch_task_failure_emits_failed():
-    backend = _Backend(fail_on={"b"}, batch=False)
-    task = ts.BatchTranslateTask(["a", "b"], "es", "en", backend)
-    failed = _Recorder(task.signals.failed)
-    task.run()
-    assert failed.calls == [(["a", "b"], "cannot translate b")]
 
 
 def test_translate_task_success_and_failure():
@@ -349,6 +338,13 @@ def test_probe_offline_requires_all_packages(monkeypatch):
     assert ts.probe_mode_available("offline") is False
     present.clear()
     assert ts.probe_mode_available("offline") is False
+
+
+def test_probe_offline_is_satisfied_by_a_language_pack(monkeypatch):
+    monkeypatch.setattr(ts.importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(ts, "is_installed", lambda *pair: pair == ("es", "en"))
+    assert ts.probe_mode_available("offline", "es", "en") is True
+    assert ts.probe_mode_available("offline", "fr", "en") is False
 
 
 def test_probe_offline_never_imports_torch(monkeypatch):

@@ -21,6 +21,8 @@ dependencies = [
     "unidic-lite>=1.0.8",
     "rjieba>=0.2.0",
     "opencc-python-reimplemented>=0.1.7",
+    "ctranslate2>=4.0.0",
+    "sentencepiece>=0.1.99",
 ]
 
 [project.optional-dependencies]
@@ -33,9 +35,7 @@ screen = [
 offline = [
     "transformers>=4.30.0",
     "torch>=2.0.0",
-    "sentencepiece>=0.1.99",
     "sacremoses>=0.0.53",
-    "ctranslate2>=4.0.0",
 ]
 media = [
     "openai-whisper",

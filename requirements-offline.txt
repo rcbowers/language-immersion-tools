@@ -1,9 +1,6 @@
-# Offline translation with MarianMT (Hugging Face). Several GB including torch;
-# models download on first use for each language pair.
+# Only for language pairs without a downloadable pack (Settings > Offline pack): downloads the
+# original MarianMT model from Hugging Face and converts it once. Several GB including torch.
 -r requirements.txt
 transformers>=4.30.0
 torch>=2.0.0
-sentencepiece>=0.1.99
 sacremoses>=0.0.53
-# ~4x faster offline translation; each model is converted once (falls back to torch without it)
-ctranslate2>=4.0.0

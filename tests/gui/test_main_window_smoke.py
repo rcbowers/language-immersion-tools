@@ -115,8 +115,8 @@ def test_translation_policy_is_automatic(qtbot, window):
     assert window.user_data["preferences"]["translation_mode"] == "auto"
 
 
-def test_unavailable_saved_mode_falls_back_at_startup(qtbot, tmp_path, monkeypatch):
-    """Old preferences adopt automatic translation."""
+def test_saved_translation_mode_is_used_at_startup(qtbot, tmp_path, monkeypatch):
+    """*Offline only* must hold from the first translation on."""
     state_path = tmp_path / "state" / "user.json"
     state_path.parent.mkdir(parents=True)
     state_path.write_text(json.dumps({"preferences": {"translation_mode": "offline"}}), encoding="utf-8")
@@ -129,7 +129,7 @@ def test_unavailable_saved_mode_falls_back_at_startup(qtbot, tmp_path, monkeypat
     win = mw.UnifiedSentenceMinerWindow()
     qtbot.addWidget(win)
     try:
-        assert win.translation_mode == "auto"
+        assert win.translation_service.translation_mode == "offline"
     finally:
         win._block_detector.stop()
 

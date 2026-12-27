@@ -12,7 +12,11 @@ from immersion_app.core.fallback_translator import AutomaticBackend
 from immersion_app.core.signals import safe_emit
 from immersion_app.core.lookup_tasks import LookupTask
 
+from immersion_app.core.online_prefetch import OnlinePrefetcher
+from immersion_app.core.user_messages import is_busy_error
 from immersion_app.core.language_config import get_google_language_code, get_marian_language_code
+from immersion_app.integrations.deepl_backend import DeepLBackend
+from immersion_app.integrations.language_packs import is_installed
 from immersion_app.integrations.translation_backends import MarianMTTranslationBackend, OnlineTranslationBackend
 
 logger = logging.getLogger(__name__)
@@ -45,33 +49,6 @@ class TranslateTask(QRunnable):
             safe_emit(self.signals.failed, self.request_id, self.text, str(exc), self.visible)
             return
         safe_emit(self.signals.finished, self.request_id, self.text, translated_text, self.visible)
-
-
-class BatchTranslateSignals(QObject):
-    finished = Signal(list, list)
-    failed = Signal(list, str)  # (texts, error message)
-
-
-class BatchTranslateTask(QRunnable):
-    def __init__(self, texts: list[str], src_lang: str, dest_lang: str, backend):
-        super().__init__()
-        self.texts = texts
-        self.src_lang = src_lang
-        self.dest_lang = dest_lang
-        self.backend = backend
-        self.signals = BatchTranslateSignals()
-
-    def run(self):
-        try:
-            if hasattr(self.backend, "translate_batch"):
-                translations = self.backend.translate_batch(self.texts, self.src_lang, self.dest_lang)
-            else:
-                translations = [self.backend.translate(text, self.src_lang, self.dest_lang) for text in self.texts]
-        except Exception as exc:
-            logger.warning("Batch translation failed: %s", exc, exc_info=True)
-            safe_emit(self.signals.failed, self.texts, str(exc))
-            return
-        safe_emit(self.signals.finished, self.texts, translations)
 
 
 MAX_ALTERNATIVES_WORDS = 3
@@ -122,8 +99,8 @@ class AlternativesTask(QRunnable):
         safe_emit(self.signals.finished, self.context_version, self.text, list(candidates))
 
 
-def probe_mode_available(mode: str) -> bool:
-    """Check whether a translation mode can be used. Blocking (network / imports): call off the UI thread."""
+def probe_mode_available(mode: str, source: str = "", target: str = "") -> bool:
+    """Whether a way of translating can be used. Blocking (network / imports): call off the UI thread."""
     if mode == "online":
         try:
             with socket.create_connection(("8.8.8.8", 53), timeout=2):
@@ -131,7 +108,9 @@ def probe_mode_available(mode: str) -> bool:
         except OSError:
             return False
         return OnlineTranslationBackend().is_available()
-    # Offline: only check the packages are installed; importing torch here would be slow.
+    if source and target and source != target and is_installed(source, target):
+        return True
+    # Without a pack the model is downloaded and converted. Only look for the packages; importing torch is slow.
     return all(importlib.util.find_spec(name) is not None for name in ("transformers", "torch", "sentencepiece"))
 
 
@@ -196,6 +175,8 @@ class TranslationService(QObject):
         self._automatic_backend = None
         self.active_backend = None
         self._backend_result.connect(self._on_backend_result)
+        self._deepl_key = ""
+        self.online_prefetcher = OnlinePrefetcher(self._send_online_batch, self)
         self.prefetch_enabled: bool = True
         self.availability: dict[str, bool | None] = {"online": None, "offline": None}
 
@@ -216,6 +197,7 @@ class TranslationService(QObject):
     def shutdown(self, timeout_ms: int = 1500) -> None:
         """Cancel queued prefetch work and wait briefly for running requests (call on app exit)."""
         self.prefetch_enabled = False
+        self.online_prefetcher.clear()
         self._prefetch_pool.clear()
         self._prefetch_pool.waitForDone(timeout_ms)
 
@@ -226,14 +208,12 @@ class TranslationService(QObject):
         self._alternatives_cache.clear()
         self._translation_context_version += 1
         self.active_backend = None
-        if self.translation_mode == "auto":
-            self.backend_changed.emit("auto")
+        self.online_prefetcher.clear()
+        self.backend_changed.emit(self.translation_mode)
 
     def clear_cache(self):
         self._reset_translation_context()
         self._online_backend = None
-        if self.translation_mode != "auto" and self._offline_backend is not None and hasattr(self._offline_backend, "clear_model_cache"):
-            self._offline_backend.clear_model_cache()
         self._offline_backend = None
 
     def cached_translation(self, text: str) -> str | None:
@@ -295,7 +275,7 @@ class TranslationService(QObject):
         return request_id
 
     def alternatives_async(self, text: str) -> None:
-        """Emit ``alternatives_ready`` for a short selection (offline mode only)."""
+        """Emit ``alternatives_ready`` for a short selection (only the offline translator has them)."""
         if self.translation_mode == "online" or not wants_alternatives(text):
             return
         cached = self._alternatives_cache.get(self._translation_cache_key(text))
@@ -316,51 +296,59 @@ class TranslationService(QObject):
         self._alternatives_cache[self._translation_cache_key(text)] = distinct
         self.alternatives_ready.emit(text, list(distinct))
 
-    def prefetch_async(self, texts: list[str]):
-        if not self.prefetch_enabled:
+    def prefetch_async(self, texts: list[str], known: set[str] | frozenset[str] = frozenset()):
+        """Translate ``texts`` ahead of a click. Online, the ``known`` words (lower case) are left out."""
+        if not self.prefetch_enabled or self.learning_language == self.native_language:
             return
-        texts_to_fetch = []
-        for text in texts:
-            if not text:
-                continue
-            key = self._translation_cache_key(text)
-            if key not in self.translation_cache and key not in self._translation_requests_by_key and text not in texts_to_fetch:
-                texts_to_fetch.append(text)
-        if not texts_to_fetch:
-            return
-        if self.translation_mode == "auto":
-            backend = self._get_translation_backend()
-            if backend.offline_available:
-                def batch():
-                    try:
-                        return texts_to_fetch, backend.translate_batch(texts_to_fetch), ""
-                    except Exception as exc:
-                        return texts_to_fetch, [], str(exc)
+        wanted = [
+            text for text in dict.fromkeys(texts)
+            if text and (key := self._translation_cache_key(text)) not in self.translation_cache
+            and key not in self._translation_requests_by_key
+        ]
+        backend = self._get_translation_backend()
+        if not backend.offline_available:
+            self._prefetch_online([text for text in wanted if text.lower() not in known])
+        elif wanted:
+            def batch():
+                try:
+                    return wanted, known, backend.translate_batch(wanted), ""
+                except Exception as exc:
+                    return wanted, known, [], str(exc)
 
-                task = LookupTask(self._translation_context_version, batch)
-                task.signals.finished.connect(self._on_automatic_batch_done)
-                self._prefetch_pool.start(task)
-                return
-        if self.translation_mode in ("online", "auto"):
-            # googletrans batch API (list input) always fails — use individual tasks directly
-            for text in texts_to_fetch:
-                self.translate_async(text, visible=False)
-            return
-        # Offline (MarianMT): genuine batch is efficient
-        src_lang, dest_lang = self._get_translation_language_codes()
-        task = BatchTranslateTask(texts_to_fetch, src_lang, dest_lang, self._get_translation_backend())
-        task.signals.finished.connect(self._on_batch_translation_done)
-        task.signals.failed.connect(self._on_batch_translation_failed)
-        self._thread_pool.start(task)
+            task = LookupTask(self._translation_context_version, batch)
+            task.signals.finished.connect(self._on_offline_batch_done)
+            self._prefetch_pool.start(task)
 
-    def _on_automatic_batch_done(self, version, result):
+    def _on_offline_batch_done(self, version, result):
         if version != self._translation_context_version:
             return
-        texts, translations, error = result
+        texts, known, translations, error = result
         if error:
-            self._on_batch_translation_failed(texts, error)
+            self.batch_failed.emit(error)
+            self._prefetch_online([text for text in texts if text.lower() not in known])
         else:
-            self._on_batch_translation_done(texts, translations)
+            self.batch_ready.emit(texts, translations)
+
+    def _prefetch_online(self, texts: list[str]) -> None:
+        # DeepL counts characters against the user's monthly limit: only translate what is clicked.
+        if self.translation_mode != "offline" and not self._deepl_key:
+            self.online_prefetcher.request(texts)
+
+    def _send_online_batch(self, texts: list[str]) -> None:
+        backend = self._get_translation_backend()
+        task = LookupTask(self._translation_context_version, lambda: (texts, backend.translate_batch_online(texts)))
+        task.signals.finished.connect(self._on_online_batch_done)
+        task.signals.failed.connect(self._on_online_batch_failed)
+        self._prefetch_pool.start(task)
+
+    def _on_online_batch_done(self, version, result):
+        self.online_prefetcher.succeeded()
+        if version == self._translation_context_version:
+            self.batch_ready.emit(*result)
+
+    def _on_online_batch_failed(self, _version, message):
+        self.online_prefetcher.failed()
+        self.batch_failed.emit(message)
 
     def is_mode_available(self, mode: str) -> bool:
         """Blocking availability check. Prefer :meth:`check_availability_async` from the UI thread."""
@@ -368,7 +356,8 @@ class TranslationService(QObject):
 
     def check_availability_async(self) -> None:
         """Probe online/offline availability in the background; emits ``availability_changed``."""
-        task = AvailabilityTask()
+        pair = self.learning_language, self.native_language
+        task = AvailabilityTask(lambda mode: probe_mode_available(mode, *pair))
         task.signals.finished.connect(self._on_availability_checked)
         self._thread_pool.start(task)
 
@@ -399,26 +388,31 @@ class TranslationService(QObject):
             self.active_backend = backend
             self.backend_changed.emit(backend)
 
+    @property
+    def uses_google(self) -> bool:
+        """Whether online translations come from Google Translate."""
+        return not self._deepl_key
+
+    def set_deepl_key(self, key: str) -> None:
+        """Use DeepL instead of Google Translate; empty to go back."""
+        if key != self._deepl_key:
+            self._deepl_key = key
+            self._online_backend = None
+            self._reset_translation_context()
+
     def _get_translation_backend(self):
-        if self.translation_mode == "auto":
-            if self._automatic_backend is None:
-                if self._offline_backend is None:
-                    self._offline_backend = MarianMTTranslationBackend()
-                if self._online_backend is None:
-                    self._online_backend = OnlineTranslationBackend()
-                self._automatic_backend = AutomaticBackend(
-                    self._offline_backend, self._online_backend,
-                    self.learning_language, self.native_language,
-                    self._backend_notifier(), self.translation_cache,
-                )
-            return self._automatic_backend
-        if self.translation_mode == "online":
-            if self._online_backend is None:
-                self._online_backend = OnlineTranslationBackend()
-            return self._online_backend
-        if self._offline_backend is None:
-            self._offline_backend = MarianMTTranslationBackend()
-        return self._offline_backend
+        if self._automatic_backend is None:
+            if self._offline_backend is None and self.translation_mode != "online":
+                self._offline_backend = MarianMTTranslationBackend()
+            if self._online_backend is None and self.translation_mode != "offline":
+                self._online_backend = DeepLBackend(self._deepl_key) if self._deepl_key else OnlineTranslationBackend()
+            self._automatic_backend = AutomaticBackend(
+                None if self.translation_mode == "online" else self._offline_backend,
+                None if self.translation_mode == "offline" else self._online_backend,
+                self.learning_language, self.native_language,
+                self._backend_notifier(), self.translation_cache,
+            )
+        return self._automatic_backend
 
     def _on_translation_done(self, request_id: int, source_text: str, translated_text: str, visible: bool):
         if request_id:
@@ -443,18 +437,6 @@ class TranslationService(QObject):
             self._translation_requests_by_key.pop(key, None)
         if request["context_version"] != self._translation_context_version:
             return
+        if is_busy_error(error_message):
+            self.online_prefetcher.back_off()
         self.translation_failed.emit(request_id, source_text, error_message, bool(request["visible"]))
-
-    def _on_batch_translation_done(self, texts: list[str], translations: list[str]):
-        if len(texts) != len(translations):
-            self.batch_failed.emit("Batch translation count mismatch.")
-            return
-        for text, translation in zip(texts, translations):
-            self.translation_cache[self._translation_cache_key(text)] = translation
-        self.batch_ready.emit(texts, translations)
-
-    def _on_batch_translation_failed(self, texts: list[str], message: str):
-        logger.warning("Batch translation failed, retrying individually: %s", message)
-        self.batch_failed.emit(message)
-        for text in texts:
-            self.translate_async(text, visible=False)

@@ -76,6 +76,7 @@ from immersion_app.gui.controllers.queue_controller import QueueController
 from immersion_app.gui.controllers.settings_controller import SettingsController
 from immersion_app.gui.controllers.screen_workspace_controller import ScreenWorkspaceController
 from immersion_app.gui.controllers.subtitle_generation_controller import SubtitleGenerationController
+from immersion_app.gui.controllers.translation_setup_controller import TranslationSetupController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
 from immersion_app.gui.widgets.getting_started_panel import GettingStartedPanel
 from immersion_app.gui.widgets.lookup_panel import LookupPanel
@@ -189,7 +190,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.translation_service = TranslationService(
             learning_language=self.user_data["preferences"].get("learning_language", DEFAULT_LEARNING_LANGUAGE),
             native_language=self.user_data["preferences"].get("native_language", DEFAULT_NATIVE_LANGUAGE),
-            mode="auto",
+            mode=self.user_data["preferences"].get("translation_mode", "auto"),
             thread_pool=self.thread_pool,
             parent=self,
         )
@@ -230,7 +231,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.current_source_name = ""
         self.current_source_location = ""
         self.is_anki_connected = False
-        self.translation_mode = "auto"
         self.learning_language = self.user_data["preferences"].get("learning_language", DEFAULT_LEARNING_LANGUAGE)
         self.native_language = self.user_data["preferences"].get("native_language", DEFAULT_NATIVE_LANGUAGE)
 
@@ -1208,20 +1208,21 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.shortcut_panel.set_queue_count(count)
 
     def _determine_translation_mode(self):
-        self._update_translation_status_label("auto")
+        self.translation_setup_controller = TranslationSetupController(self, self.translation_service, self.thread_pool)
+        self._update_translation_status_label(self.translation_service.translation_mode)
         self.translation_service.backend_changed.connect(self._update_translation_status_label)
         self.translation_service.availability_changed.connect(self._on_translation_availability_changed)
         self.translation_service.check_availability_async()
 
     def _on_translation_availability_changed(self, availability: dict):
         if not any(availability.values()):
-            self._set_status("Translation isn't available: there is no internet connection, and offline translation isn't installed.", "warning")
+            self._set_status("Translation isn't available: there is no internet connection, and the offline language pack isn't downloaded.", "warning")
 
     def _update_translation_status_label(self, backend="auto"):
-        label = {"auto": "Automatic", "offline": "Offline (MarianMT)", "online": "Online fallback"}[backend]
+        label = self.translation_setup_controller.backend_label(backend)
         self.translation_status_label.setText(f"Translation: {label}")
         self.mode_indicator_label.setText(f"Translation: {label}")
-        self.pdf_status_bar.set_translation_mode(backend)
+        self.pdf_status_bar.set_translation_mode(label)
         self.command_bar.set_translation_backend(label)
 
     def _set_appearance_mode(self, mode: str):
@@ -1835,6 +1836,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self._persist_session()
         self.generate_content_controller.cancel()
         self.subtitle_generation_controller.cancel()
+        self.translation_setup_controller.cancel_download()
         # Drop queued background work (prefetch translations etc.) and give running tasks a moment.
         self.thread_pool.clear()
         self.translation_service.shutdown(timeout_ms=1500)

@@ -224,7 +224,7 @@ class OnlineTranslationBackend(TranslationBackend):
         return self._extract_translation_text(result)
 
     def translate_batch(self, texts: list[str], src_lang: str, dest_lang: str) -> list[str]:
-        """Translate multiple texts. For online mode individual tasks are used (batch API is unreliable)."""
+        """Translate several short texts without line breaks in one request."""
         if not texts:
             return []
 
@@ -235,34 +235,11 @@ class OnlineTranslationBackend(TranslationBackend):
             logger.error("googletrans library not installed")
             raise RuntimeError("googletrans library not installed. Install with: pip install googletrans==4.0.0-rc1")
 
-        if self._is_async_variant():
-            try:
-                result = self._run_async(self._translate_batch_async(texts, src_lang, dest_lang))
-            except Exception:
-                self._reset_async_translator()
-                raise
-            logger.debug(f"Online batch translation completed: {len(result)} translations")
-            return result
-
-        # Sync variant — reuse per-thread httpx.Client
-        try:
-            results = self._get_translator().translate(texts, src=src_lang, dest=dest_lang)
-            if not isinstance(results, list):
-                results = [results]
-            translations = [self._extract_translation_text(r) for r in results]
-            logger.debug(f"Online batch translation completed: {len(translations)} translations")
-            return translations
-        except Exception as e:
-            self._reset_translator()
-            raise
-
-    async def _translate_batch_async(self, texts: list[str], src_lang: str, dest_lang: str) -> list[str]:
-        """Batch translate using the persistent per-thread Translator."""
-        trans = await self._get_tls_async_translator()
-        results = await trans.translate(texts, src=src_lang, dest=dest_lang)
-        if not isinstance(results, list):
-            results = [results]
-        return [self._extract_translation_text(r) for r in results]
+        # One request with a text per line; googletrans' own list input sends a request for each.
+        lines = self.translate("\n".join(texts), src_lang, dest_lang).split("\n")
+        if len(lines) != len(texts):
+            raise RuntimeError(f"Google returned {len(lines)} lines for {len(texts)} texts")
+        return [line.strip() for line in lines]
 
     def _extract_translation_text(self, result):
         """Extract translated text from googletrans result object."""
@@ -448,7 +425,7 @@ class _CT2MarianEngine:
         return [self.target_sp.decode(tokens) for tokens in result.hypotheses]
 
 
-_CT2_REQUIRED_FILES = ("model.bin", "source.spm", "target.spm")
+CT2_REQUIRED_FILES = ("model.bin", "source.spm", "target.spm")
 
 # The Helsinki-NLP repos ship only old-format PyTorch pickles, which current
 # torch/transformers refuse to load. These are the safetensors copies made by
@@ -509,16 +486,13 @@ class MarianMTTranslationBackend(TranslationBackend):
         except ImportError:
             return "cpu"
 
-    def _get_model_name(self, src_lang: str, dest_lang: str) -> str:
+    @staticmethod
+    def model_name(src_lang: str, dest_lang: str) -> str:
         """Generate MarianMT model name for language pair."""
-        # Special case: Japanese uses "jap" not "ja"
-        src_code = "jap" if src_lang == "jap" else src_lang
-        dest_code = "jap" if dest_lang == "jap" else dest_lang
-        # opus-mt-jap-en was trained on Bible text; ja-en handles everyday dialogue.
-        if (src_code, dest_code) == ("jap", "en"):
-            src_code = "ja"
-
-        return f"Helsinki-NLP/opus-mt-{src_code}-{dest_code}"
+        # Japanese is "jap" as a target but "ja" as a source (opus-mt-jap-en exists, but was
+        # trained on Bible text; ja-en handles everyday dialogue).
+        src_code = "ja" if src_lang == "jap" else src_lang
+        return f"Helsinki-NLP/opus-mt-{src_code}-{dest_lang}"
 
     def _get_or_load_model(self, src_lang: str, dest_lang: str):
         """
@@ -542,7 +516,7 @@ class MarianMTTranslationBackend(TranslationBackend):
                 logger.debug(f"MarianMT model cache HIT (after lock): {pair_key}")
                 return self._models[pair_key]
 
-            model_name = self._get_model_name(src_lang, dest_lang)
+            model_name = self.model_name(src_lang, dest_lang)
             engine = self._load_ct2_engine(model_name) or self._load_torch_engine(model_name)
             self._models[pair_key] = engine
             self._model_locks[pair_key] = threading.Lock()
@@ -566,7 +540,7 @@ class MarianMTTranslationBackend(TranslationBackend):
             return None
         model_dir = self._ct2_model_dir(model_name)
         try:
-            if not all((model_dir / name).exists() for name in _CT2_REQUIRED_FILES):
+            if not all((model_dir / name).exists() for name in CT2_REQUIRED_FILES):
                 self._convert_to_ct2(model_name, model_dir)
             engine = _CT2MarianEngine(model_dir)
         except Exception as e:
@@ -598,11 +572,7 @@ class MarianMTTranslationBackend(TranslationBackend):
             from transformers import MarianMTModel, MarianTokenizer
             import torch  # noqa: F401
         except ImportError:
-            logger.error("transformers or torch not installed")
-            raise RuntimeError(
-                "transformers or torch not installed. Install with: "
-                "pip install transformers torch sentencepiece sacremoses"
-            )
+            raise RuntimeError(f"No offline language pack is installed for {model_name}")
 
         try:
             # Download and load model (auto-downloads to ~/.cache/huggingface/hub/)

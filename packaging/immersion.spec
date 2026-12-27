@@ -1,6 +1,6 @@
 # PyInstaller spec: one-folder, windowed build of Language Immersion Tools.
 # Build with:  pyinstaller packaging/immersion.spec --noconfirm
-# Only the core app is frozen. Offline translation (torch) and subtitle
+# Only the core app is frozen, including offline translation with downloaded packs. PyTorch and subtitle
 # generation (Whisper) are source-install extras and are excluded on purpose.
 from pathlib import Path
 
@@ -22,10 +22,10 @@ a = Analysis(
     [str(ROOT / "packaging" / "launcher.py")],
     pathex=[str(SRC)],
     datas=datas,
-    binaries=collect_dynamic_libs("fugashi"),
-    hiddenimports=["googletrans", "httpx", "h2", "hyperframe", "hpack", "fugashi", "unidic_lite", "rjieba", "opencc"],
+    binaries=collect_dynamic_libs("fugashi") + collect_dynamic_libs("ctranslate2"),
+    hiddenimports=["googletrans", "httpx", "h2", "hyperframe", "hpack", "fugashi", "unidic_lite", "rjieba", "opencc", "ctranslate2", "sentencepiece"],
     excludes=[
-        "torch", "transformers", "ctranslate2", "whisper", "sentencepiece", "sacremoses",
+        "torch", "transformers", "whisper", "sacremoses",
         "matplotlib", "spacy", "tkinter", "pytest",
     ],
     noarchive=False,

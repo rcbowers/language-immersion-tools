@@ -17,11 +17,12 @@ from immersion_app.core.anki import (
 )
 from immersion_app.core.appearance_manager import available_themes
 from immersion_app.core.data_backup import is_damaged
+from immersion_app.core.deepl_key import read_deepl_key
 from immersion_app.core.language_config import get_language_label, list_language_codes
 from immersion_app.core.paths import DATA_ROOT, USER_STATE_PATH
 from immersion_app.core.signals import safe_emit
 from immersion_app.core.settings_store import read_settings
-from immersion_app.core.user_data import flush_user_data, save_user_data
+from immersion_app.core.user_data import TRANSLATION_MODES, flush_user_data, save_user_data
 from immersion_app.gui.widgets.settings_dialog import SettingsDialog
 
 logger = logging.getLogger(__name__)
@@ -90,8 +91,8 @@ class SettingsController(QObject):
             return False
         disk = read_settings()
         prefs = self.user_data.get("preferences", {})
-        names = ("learning_language", "native_language", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode")
-        defaults = {"pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "theme_mode": "light"}
+        names = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "pause_on_click", "theme_mode")
+        defaults = {"translation_mode": "auto", "pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "theme_mode": "light"}
         same_prefs = all(disk["preferences"][name] == prefs.get(name, defaults.get(name)) for name in names)
         if same_prefs and disk["anki"] == get_anki_settings().to_dict():
             return False
@@ -112,6 +113,7 @@ class SettingsController(QObject):
         dialog.accepted.connect(lambda: self.apply(dialog.values()))
         dialog.apply_requested.connect(lambda: self._apply_open_dialog(dialog))
         dialog.finished.connect(lambda _result: self._forget(dialog))
+        self.window.translation_setup_controller.bind(dialog)
         self._dialog = dialog
         self._load_options(dialog, dialog.connect_url())
         dialog.open()
@@ -132,6 +134,8 @@ class SettingsController(QObject):
             "anki": get_anki_settings().to_dict(),
             "learning_language": prefs.get("learning_language"),
             "native_language": prefs.get("native_language"),
+            "translation_mode": prefs.get("translation_mode", "auto"),
+            "deepl_key": read_deepl_key(),
             "prefetch_enabled": prefs.get("prefetch_enabled", True),
             "auto_send_queue": prefs.get("auto_send_queue", True),
             "pause_on_click": prefs.get("pause_on_click", True),
@@ -195,6 +199,11 @@ class SettingsController(QObject):
             self.window._set_learning_language(values["learning_language"])
         if values.get("native_language") and values["native_language"] != prefs.get("native_language"):
             self.window._set_native_language(values["native_language"])
+        mode = values.get("translation_mode")
+        if mode in TRANSLATION_MODES and mode != prefs.get("translation_mode", "auto"):
+            self.window.translation_setup_controller.set_mode(mode)
+        if values.get("deepl_key", read_deepl_key()) != read_deepl_key():
+            self.window.translation_setup_controller.set_deepl_key(values["deepl_key"])
         if bool(values.get("prefetch_enabled", True)) != bool(prefs.get("prefetch_enabled", True)):
             self.window._on_prefetch_toggled(bool(values.get("prefetch_enabled", True)))
         prefs["auto_send_queue"] = bool(values.get("auto_send_queue", prefs.get("auto_send_queue", True)))

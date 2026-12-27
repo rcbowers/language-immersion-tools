@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 class AutomaticBackend:
     """Offline-first backend for one language pair, shared by all workers.
 
+    ``offline`` or ``online`` is ``None`` when the user doesn't want it used.
+
     ``notify`` receives ``"offline"`` or ``"online"`` after each uncached translation.
     """
 
@@ -33,7 +35,7 @@ class AutomaticBackend:
 
     @property
     def offline_available(self):
-        return self._offline_error is None
+        return self.offline is not None and self._offline_error is None
 
     def _prepare_offline(self):
         if self._offline_error is not None:
@@ -69,23 +71,39 @@ class AutomaticBackend:
         key = (*self._languages, text)
         if key in self._cache:
             return self._cache[key]
-        try:
-            result = self._offline_call("translate", text)
-        except Exception as offline_error:
-            logger.warning("Local translation failed; using online fallback: %s", offline_error)
-            try:
-                result = self.online.translate(text, *self.online_codes)
-                self._notify("online")
-            except Exception as online_error:
-                raise RuntimeError(f"Offline translation failed ({offline_error}); online fallback failed ({online_error})") from online_error
-        result = result.strip()
+        result = (self._online_translate(text) if self.offline is None else self._offline_translate(text)).strip()
         if not result:
             raise RuntimeError("Translation returned no text")
         self._cache[key] = result
         return result
 
+    def _offline_translate(self, text):
+        try:
+            return self._offline_call("translate", text)
+        except Exception as offline_error:
+            if self.online is None:
+                raise
+            logger.warning("Local translation failed; using online fallback: %s", offline_error)
+            try:
+                return self._online_translate(text)
+            except Exception as online_error:
+                raise RuntimeError(f"Offline translation failed ({offline_error}); online fallback failed ({online_error})") from online_error
+
+    def _online_translate(self, text):
+        result = self.online.translate(text, *self.online_codes)
+        self._notify("online")
+        return result
+
     def translate_batch(self, texts, *_codes):
-        results = self._offline_call("translate_batch", texts)
+        return self._keep(texts, self._offline_call("translate_batch", texts))
+
+    def translate_batch_online(self, texts):
+        results = self.online.translate_batch(texts, *self.online_codes)
+        self._notify("online")
+        return self._keep(texts, results)
+
+    def _keep(self, texts, results):
+        """Put a complete batch in the cache."""
         if len(results) != len(texts) or any(not result.strip() for result in results):
             raise RuntimeError("Incomplete batch translation")
         for text, result in zip(texts, results):
@@ -93,7 +111,7 @@ class AutomaticBackend:
         return [result.strip() for result in results]
 
     def alternatives(self, text, *_codes):
-        if self._offline_error is not None:
+        if not self.offline_available:
             return []
         # Alternatives are optional and must not disable the primary translator.
         with self._lock:

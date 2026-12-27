@@ -82,7 +82,7 @@ class MiningController(QObject):
             self.selection.set_alternatives(alternatives)
 
     def prefetch_translations(self, texts: list[str]):
-        self.translation_service.prefetch_async(texts)
+        self.translation_service.prefetch_async(texts, known=getattr(self.window, "analytics_vocabulary", frozenset()))
 
     def submit_manual_word(self, text: str):
         text = text.strip()

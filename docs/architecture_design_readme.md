@@ -381,7 +381,7 @@ QThreadPool.globalInstance().start(task)
 
 **Responsibilities:**
 - Own translation cache (dict of source → translation)
-- Manage automatic offline-first backend selection and online fallback
+- Select the backend for the mode (automatic, offline only, online only), and pace background translation over the internet
 - Execute async translations via QRunnable workers
 - Emit signals when translations complete
 
@@ -397,11 +397,11 @@ class TranslationService(QObject):
     def translate_async(self, text: str, *, visible: bool = True) -> int | None:
         """Start async translation and dedupe in-flight requests."""
 
-    def prefetch_async(self, texts: list[str]) -> None:
-        """Warm the translation cache for background words."""
+    def prefetch_async(self, texts: list[str], known: set[str] = frozenset()) -> None:
+        """Warm the translation cache for background words; online without the ``known`` ones."""
 
     def set_mode(self, mode: str) -> None:
-        """Select the backend policy; the app always uses "auto" (offline first)."""
+        """Select "auto" (offline first), "offline" or "online"."""
 
     def set_languages(self, learning_language: str, native_language: str) -> None:
         """Reset cache and switch language pair."""
@@ -984,7 +984,7 @@ The time for "quick hacks" is over. Every new feature is an opportunity to impro
 
 The launch page offers local video, external video capture, PDF/EPUB reading and external text lookup. `WorkspaceController` routes local files and recent positions. `ScreenWorkspaceController` owns the floating window and hotkey lifecycle, restoring the launcher when the window closes.
 
-All modes share one `TranslationService` with an offline-first backend, a language-pair cache and asynchronous requests. The service exposes a blocking translator snapshot for lookup and OCR workers. Local translation uses MarianMT, with Google Translate fallback when the local backend fails.
+All modes share one `TranslationService` with an offline-first backend, a language-pair cache and asynchronous requests. The service exposes a blocking translator snapshot for lookup and OCR workers. Local translation uses MarianMT with downloaded language packs. In automatic mode Google Translate, or DeepL with the user's key, takes over when that fails.
 
 `core/mining_card.py` defines the shared card model. Mode-specific services only select context and card metadata. `AnkiService.submit_card_async()` validates the draft, adds the card or persists it to the queue, and emits origin-tagged results. `MiningController` records successful additions and refreshes the shared queue. Queue processing uses the same implementation for the GUI and queue CLI, and preserves new entries appended while a batch is running.
 

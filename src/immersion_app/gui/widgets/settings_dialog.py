@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -30,6 +31,7 @@ from immersion_app import __version__
 from immersion_app.core.appearance_manager import available_themes
 from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.no_scroll_combo import NoScrollComboBox
+from immersion_app.gui.widgets.touch_gestures import enable_touch_scrolling
 
 
 class SettingsDialog(QDialog):
@@ -39,6 +41,9 @@ class SettingsDialog(QDialog):
     start_anki_requested = Signal()
     export_backup_requested = Signal()
     restore_backup_requested = Signal()
+    languages_edited = Signal()  # see language_pair()
+    pack_download_requested = Signal(str, str)  # (from, to)
+    pack_cancel_requested = Signal()
     apply_requested = Signal()  # save the values but keep the dialog open
 
     def __init__(self, parent: QWidget | None = None, *, languages: list[tuple[str, str]], data_folder: str):
@@ -56,9 +61,26 @@ class SettingsDialog(QDialog):
         layout.setContentsMargins(Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN)
         layout.setSpacing(Theme.DIALOG_SPACING)
 
-        layout.addWidget(self._build_anki_group())
-        layout.addWidget(self._build_language_group())
-        layout.addWidget(self._build_general_group(data_folder))
+        # Scroll the groups on a small screen, and keep Save/Cancel visible.
+        self._groups = QWidget()
+        self.groups_layout = QVBoxLayout(self._groups)
+        self.groups_layout.setContentsMargins(0, 0, 0, 0)
+        self.groups_layout.setSpacing(Theme.DIALOG_SPACING)
+        self.groups_layout.addWidget(self._build_anki_group())
+        self.groups_layout.addWidget(self._build_language_group())
+        self.groups_layout.addWidget(self._build_translation_group())
+        self.groups_layout.addWidget(self._build_general_group(data_folder))
+        self._scroll = QScrollArea()
+        enable_touch_scrolling(self._scroll)
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll.setWidget(self._groups)
+        # Both would otherwise paint the platform's light background over dark themes.
+        self._groups.setAutoFillBackground(False)
+        self._scroll.viewport().setAutoFillBackground(False)
+        self._style(self._scroll, lambda: "QScrollArea { background: transparent; }" + Theme.get_scrollbar_style())
+        layout.addWidget(self._scroll, 1)
 
         buttons = QDialogButtonBox.StandardButton
         self.button_box = QDialogButtonBox(buttons.Save | buttons.Apply | buttons.Cancel)
@@ -71,6 +93,13 @@ class SettingsDialog(QDialog):
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
         layout.addWidget(self.button_box)
+        self.fit_height()
+
+    def fit_height(self) -> None:
+        """As tall as the settings need, but never taller than the screen."""
+        wanted = (self._groups.sizeHint().height() + self.button_box.sizeHint().height()
+                  + Theme.DIALOG_SPACING + 2 * Theme.DIALOG_MARGIN)
+        self.resize(self.minimumWidth(), min(wanted, int(self.screen().availableGeometry().height() * 0.85)))
 
     # ---- construction -------------------------------------------------
     def _style(self, widget: QWidget, get_style: Callable[[], str]) -> None:
@@ -162,20 +191,52 @@ class SettingsDialog(QDialog):
             self.native_combo.addItem(label, code)
         form.addRow("I'm learning", self.learning_combo)
         form.addRow("Translate into", self.native_combo)
+        for combo in (self.learning_combo, self.native_combo):
+            combo.currentIndexChanged.connect(lambda _index: self.languages_edited.emit())
         return group
 
-    def _build_general_group(self, data_folder: str) -> QGroupBox:
-        group = QGroupBox("Translation, appearance and data")
+    def _build_translation_group(self) -> QGroupBox:
+        group = QGroupBox("Translation")
         form = QFormLayout(group)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        self.mode_combo = self._combo()
+        for mode, label in (
+            ("auto", "Automatic: offline if possible, otherwise online"),
+            ("offline", "Offline only: nothing leaves this computer"),
+            ("online", "Online only"),
+        ):
+            self.mode_combo.addItem(label, mode)
+        form.addRow("Translate", self.mode_combo)
 
-        translation_label = QLabel("Automatic · MarianMT first, Google Translate fallback")
-        translation_label.setWordWrap(True)
-        self._style(translation_label, lambda: Theme.get_label_style("body"))
-        form.addRow("Translation", translation_label)
+        pack_row = QHBoxLayout()
+        self.pack_label = QLabel("")
+        self.pack_label.setWordWrap(True)
+        self._style(self.pack_label, lambda: Theme.get_label_style("caption"))
+        self.pack_button = QPushButton("Download")
+        self.pack_button.setAutoDefault(False)
+        self.pack_button.hide()
+        self._pack_action = ""
+        self._style(self.pack_button, lambda: Theme.get_button_style("secondary"))
+        self.pack_button.clicked.connect(self._on_pack_button)
+        pack_row.addWidget(self.pack_label, 1)
+        pack_row.addWidget(self.pack_button)
+        form.addRow("Offline pack", pack_row)
+
+        self.deepl_edit = QLineEdit()
+        self.deepl_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.deepl_edit.setPlaceholderText("Optional, used instead of Google Translate")
+        self.deepl_edit.setToolTip("The API key from your DeepL account. With DeepL only what you click is translated, to save your monthly characters")
+        self._style(self.deepl_edit, Theme.get_input_style)
+        form.addRow("DeepL key", self.deepl_edit)
 
         self.prefetch_checkbox = QCheckBox("Pre-translate words on each page in the background")
         form.addRow("", self.prefetch_checkbox)
+        return group
+
+    def _build_general_group(self, data_folder: str) -> QGroupBox:
+        group = QGroupBox("Appearance and data")
+        form = QFormLayout(group)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
 
         self.pause_checkbox = QCheckBox("Pause the video while a translation is open")
         form.addRow("", self.pause_checkbox)
@@ -230,6 +291,8 @@ class SettingsDialog(QDialog):
         self.tags_edit.setText(" ".join(anki.get("tags", [])))
         self._select_data(self.learning_combo, values.get("learning_language"))
         self._select_data(self.native_combo, values.get("native_language"))
+        self._select_data(self.mode_combo, values.get("translation_mode", "auto"))
+        self.deepl_edit.setText(values.get("deepl_key", ""))
         self.prefetch_checkbox.setChecked(bool(values.get("prefetch_enabled", True)))
         self.auto_send_checkbox.setChecked(bool(values.get("auto_send_queue", True)))
         self.pause_checkbox.setChecked(bool(values.get("pause_on_click", True)))
@@ -252,6 +315,22 @@ class SettingsDialog(QDialog):
         for button in (self.refresh_button, self.create_deck_button, self.start_anki_button):
             button.setEnabled(not busy)
 
+    def language_pair(self) -> tuple[str, str]:
+        return self.learning_combo.currentData(), self.native_combo.currentData()
+
+    def set_pack_status(self, text: str, action: str) -> None:
+        """``action``: what the button does, "download", "cancel" or "" for no button."""
+        self.pack_label.setText(text)
+        self._pack_action = action
+        self.pack_button.setText("Cancel" if action == "cancel" else "Download")
+        self.pack_button.setVisible(bool(action))
+
+    def _on_pack_button(self) -> None:
+        if self._pack_action == "cancel":
+            self.pack_cancel_requested.emit()
+        else:
+            self.pack_download_requested.emit(*self.language_pair())
+
     # ---- results ------------------------------------------------------
     def connect_url(self) -> str:
         return self.url_edit.text().strip()
@@ -268,6 +347,8 @@ class SettingsDialog(QDialog):
             },
             "learning_language": self.learning_combo.currentData(),
             "native_language": self.native_combo.currentData(),
+            "translation_mode": self.mode_combo.currentData(),
+            "deepl_key": self.deepl_edit.text().strip(),
             "prefetch_enabled": self.prefetch_checkbox.isChecked(),
             "auto_send_queue": self.auto_send_checkbox.isChecked(),
             "pause_on_click": self.pause_checkbox.isChecked(),

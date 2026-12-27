@@ -5,6 +5,10 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- *Settings → Translation*: download an offline language pack (about 80 MB) with one click; no PyTorch needed, and it works in the Windows installer. Packs exist from every language into English and for most pairs between Spanish, French, Italian and English.
+- *Settings → Translation*: choose *Automatic*, *Offline only* or *Online only* (`translation` in `immersion_settings.py`).
+- *Settings → Translation*: with your own DeepL key, DeepL is used instead of Google Translate, only for what you click.
+- The first time Google Translate is used, the app says that your text is sent to Google and offers the offline pack. No page is translated ahead before that.
 - Reading and Video: Japanese and Chinese (Simplified and Traditional) are split into words, so you can click a word instead of a whole line. Phrases, highlights and words that run over a line end work too, and cards get the full sentence. The word splitters now come with the app.
 - Video: clicking a word pauses the video, and closing the translation continues it. Turn this off with *Settings → Pause the video while a translation is open*.
 - Video: subtitles in `.vtt`, `.ass` and `.ssa` files, also as Lookup sources.
@@ -66,7 +70,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Scrolling over a dropdown in Settings no longer changes it, and the Save/Cancel buttons no longer show icons.
 - Recent and library items open when the mouse button is released, so a finger can scroll the lists.
 - All immersion modes share automatic offline-first translation with Google Translate fallback, a common card model, Anki submission and queue processing. The app starts on the launcher and resumes media from recent files or the library.
-- The manual online/offline translation switch is gone from the app and the settings CLI; existing installations move to the automatic policy.
+- Online, pages are translated ahead much more carefully: only the page you stay on, a few requests instead of one per word, without words you already know, and with a pause when Google refuses requests. This makes being blocked by Google less likely.
+- Settings scrolls on small screens, so *Save* always stays visible.
 - `auto_miner.py` now uses the same offline-first translator as the app (it used to try Google Translate first).
 - Screen Miner and Lookup Mode replace the standalone screen and terminal miners. Their shared settings, queue and data are retained.
 

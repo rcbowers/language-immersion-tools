@@ -114,7 +114,7 @@ class PDFStatusBar(QWidget):
 
         self.translation_mode_label = ClickableStatusLabel("Translation: Offline")
         self.translation_mode_label.set_clickable(False)
-        self.translation_mode_label.setToolTip("Automatic offline-first translation with online fallback")
+        self.translation_mode_label.setToolTip("Choose how to translate in Settings")
         self.translation_mode_label.clicked.connect(self.translation_mode_clicked.emit)
         self.translation_mode_label.setStyleSheet(self._get_clickable_badge_style())
         right_layout.addWidget(self.translation_mode_label, alignment=Qt.AlignmentFlag.AlignVCenter)
@@ -322,10 +322,9 @@ class PDFStatusBar(QWidget):
         percentage = int(zoom_factor * 100)
         self.zoom_label.setText(f"{percentage}%")
 
-    def set_translation_mode(self, mode: str):
-        """Update the translation mode display."""
-        mode_text = {"online": "Online fallback", "offline": "Offline", "auto": "Automatic"}.get(mode, "Automatic")
-        self.translation_mode_label.setText(f"Translation: {mode_text}")
+    def set_translation_mode(self, label: str):
+        """Show how text is translated, e.g. "Offline"."""
+        self.translation_mode_label.setText(f"Translation: {label}")
 
     def set_anki_status(self, label: str, detail: str = "", clickable: bool = False):
         """``clickable``: there is something a click can fix."""

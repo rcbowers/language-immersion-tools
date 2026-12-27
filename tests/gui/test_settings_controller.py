@@ -51,12 +51,11 @@ class _Dialog:
         self.options.append((decks, fields))
 
 
-def _window(translation_mode="online"):
+def _window():
     return SimpleNamespace(
-        translation_mode=translation_mode,
+        translation_setup_controller=SimpleNamespace(set_mode=_Calls(), set_deepl_key=_Calls(), bind=lambda dialog: None),
         _set_learning_language=_Calls(),
         _set_native_language=_Calls(),
-        _toggle_translation_mode=_Calls(),
         _on_prefetch_toggled=_Calls(),
         _set_appearance_mode=_Calls(),
     )
@@ -84,7 +83,7 @@ def _controller(window=None, prefs=None, pool=None):
 
 
 def test_apply_persists_every_section_and_calls_window_setters(env):
-    window = _window(translation_mode="online")
+    window = _window()
     controller, user_data, service = _controller(window)
     applied = []
     controller.settings_applied.connect(lambda: applied.append(True))
@@ -103,7 +102,7 @@ def test_apply_persists_every_section_and_calls_window_setters(env):
     assert anki.get_anki_settings().deck_name == "Mine"  # configure_anki called
     assert window._set_learning_language == [(("fr",), {})]
     assert window._set_native_language == [(("it",), {})]
-    assert window._toggle_translation_mode == []
+    assert window.translation_setup_controller.set_mode == [(("offline",), {})]
     assert window._on_prefetch_toggled == [((False,), {})]
     assert window._set_appearance_mode == [(("dark",), {})]
     assert len(env.saved) == 1
@@ -112,19 +111,19 @@ def test_apply_persists_every_section_and_calls_window_setters(env):
 
 
 def test_apply_with_no_changes_only_saves(env):
-    window = _window(translation_mode="online")
+    window = _window()
     controller, user_data, service = _controller(window)
     controller.apply(
         {
             "anki": AnkiSettings().to_dict(),
             "learning_language": "es",
             "native_language": "en",
-            "translation_mode": "online",
+            "translation_mode": "auto",
             "prefetch_enabled": True,
         }
     )
     assert window._set_learning_language == [] and window._set_native_language == []
-    assert window._toggle_translation_mode == [] and window._on_prefetch_toggled == []
+    assert window.translation_setup_controller.set_mode == [] and window._on_prefetch_toggled == []
     assert service.refresh_connection == []  # Anki unchanged: no reconnect
     assert len(env.saved) == 1
 
@@ -133,7 +132,7 @@ def test_apply_ignores_invalid_modes(env):
     window = _window()
     controller, *_ = _controller(window)
     controller.apply({"anki": {}, "translation_mode": "carrier-pigeon", "theme_mode": "neon"})
-    assert window._toggle_translation_mode == [] and window._set_appearance_mode == []
+    assert window.translation_setup_controller.set_mode == [] and window._set_appearance_mode == []
 
 
 def test_apply_blank_anki_values_fall_back_to_defaults(env):
@@ -146,8 +145,8 @@ def test_apply_blank_anki_values_fall_back_to_defaults(env):
 def _disk(monkeypatch, anki_values=None, **prefs):
     settings = {
         "anki": anki_values or AnkiSettings().to_dict(),
-        "preferences": {"learning_language": "es", "native_language": "en", "translation_mode": "online",
-                        "prefetch_enabled": True, "auto_send_queue": True, "pause_on_click": True,
+        "preferences": {"learning_language": "es", "native_language": "en",
+                        "prefetch_enabled": True, "translation_mode": "auto", "auto_send_queue": True, "pause_on_click": True,
                         "theme_mode": "light", **prefs},
     }
     monkeypatch.setattr(sc, "read_settings", lambda: settings)
@@ -178,7 +177,7 @@ def test_current_values_reflect_preferences_and_anki(env):
     values = controller.current_values()
     assert values["anki"]["deck_name"] == "D"
     assert values["learning_language"] == "ja"
-    assert "translation_mode" not in values and values["prefetch_enabled"] is True and values["theme_mode"] == "light"
+    assert values["translation_mode"] == "auto" and values["prefetch_enabled"] is True and values["theme_mode"] == "light"
 
 
 # --- options loading -----------------------------------------------------

@@ -149,7 +149,9 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 ### Unified immersion workspace
 
 - The main app always opens to the launcher. `WorkspaceMode.SCREEN` and `WorkspaceMode.LOOKUP` need no loaded media. Recent files and the library resume saved positions.
-- `TranslationService` owns automatic MarianMT-first translation with online fallback, backend instances and the cache. Workers capture the language pair when starting a translation.
+- `TranslationService` owns the backends and the cache. All modes (`auto`, `offline`, `online`) go through `AutomaticBackend`; the side that isn't wanted is `None`. Workers capture the language pair when starting a translation.
+- Background translation over the internet goes only through `core/online_prefetch.py` (newest page, batches, back-off). Never send words one by one. It waits until the Google note was shown.
+- Offline packs: `integrations/language_packs.py` downloads files pinned by commit and hash in `language_pack_catalogue.py` into the folders `MarianMTTranslationBackend` uses. Before adding a pack, check its translations of single words, not only sentences. `TranslationSetupController` handles packs, mode, DeepL key and the Google note for both Settings dialogs.
 - `MiningCard` in `core/mining_card.py` is the shared card model. `AnkiService.submit_card_async()` implements add, queue fallback and explicit queueing with origin-tagged outcomes. `MiningController` records successful additions across all modes.
 - Lookup uses `lookup_service.py`, `lookup_state.py`, `lookup_recent.py`, `lookup_tasks.py`, `word_suggestions.py`, `LookupController` and `LookupPanel`. Reference translations are separate from card drafts, and reading position determines the nearest match.
 - Screen Miner uses `ScreenWorkspaceController` for the floating window and hotkey lifecycle, `ScreenMinerController` for capture/mining, `screen_miner_service.py` for context and card building, `screen_miner_state.py`, `screen_miner_settings.py`, `tokenizer.py` and `integrations/ocr_backends.py`. Only hotkey, geometry and the invisible color scheme have their own settings file.

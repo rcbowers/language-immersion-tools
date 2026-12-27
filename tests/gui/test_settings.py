@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -27,7 +28,7 @@ def _values(**overrides):
         "anki": AnkiSettings(deck_name="Spanish::Mining").to_dict(),
         "learning_language": "es",
         "native_language": "en",
-        "translation_mode": "online",
+        "translation_mode": "auto",
         "prefetch_enabled": True,
         "theme_mode": "light",
     }
@@ -38,7 +39,8 @@ def _values(**overrides):
 def test_dialog_round_trips_values(qtbot):
     dialog = SettingsDialog(languages=LANGUAGES, data_folder="/tmp/data")
     qtbot.addWidget(dialog)
-    dialog.set_values(_values(learning_language="fr", theme_mode="dark", prefetch_enabled=False))
+    dialog.set_values(_values(learning_language="fr", theme_mode="dark", prefetch_enabled=False,
+                              translation_mode="offline", deepl_key="abc:fx"))
 
     result = dialog.values()
     assert result["anki"]["deck_name"] == "Spanish::Mining"
@@ -46,6 +48,7 @@ def test_dialog_round_trips_values(qtbot):
     assert result["learning_language"] == "fr"
     assert result["theme_mode"] == "dark"
     assert result["prefetch_enabled"] is False
+    assert (result["translation_mode"], result["deepl_key"]) == ("offline", "abc:fx")
 
 
 def test_dialog_options_keep_current_choice_and_fill_fields(qtbot):
@@ -83,7 +86,8 @@ def test_dialog_emits_refresh_and_create_deck(qtbot):
 class _Window:
     def __init__(self, user_data):
         self.user_data = user_data
-        self.translation_mode = "online"
+        self.translation_setup_controller = SimpleNamespace(
+            set_mode=lambda mode: self.calls.append(("mode", mode)), bind=lambda dialog: None)
         self.calls = []
 
     def _set_learning_language(self, code):
@@ -92,9 +96,6 @@ class _Window:
 
     def _set_native_language(self, code):
         self.calls.append(("native", code))
-
-    def _toggle_translation_mode(self):
-        self.calls.append(("toggle",))
 
     def _on_prefetch_toggled(self, enabled):
         self.calls.append(("prefetch", enabled))
@@ -129,7 +130,7 @@ def test_apply_saves_anki_settings_and_refreshes_connection(qapp):
     assert anki.get_anki_settings().deck_name == "Spanish::Mining"
     assert user_data["anki"]["deck_name"] == "Spanish::Mining"
     assert ("learning", "fr") in window.calls
-    assert ("toggle",) not in window.calls
+    assert ("mode", "offline") in window.calls
     assert ("prefetch", False) in window.calls
     assert service.refreshes == 1
     save.assert_called_once_with(user_data)
@@ -153,3 +154,13 @@ def test_anki_settings_from_dict_normalises_bad_input():
     assert settings.connect_url == anki.DEFAULT_ANKI_CONNECT_URL
     assert settings.tags == ("a", "b", "c")
     assert AnkiSettings.from_dict(settings.to_dict()) == settings
+
+
+def test_a_small_screen_scrolls_the_settings_and_keeps_save_visible(qtbot):
+    dialog = SettingsDialog(languages=LANGUAGES, data_folder="/tmp/data")
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert dialog.height() <= dialog.screen().availableGeometry().height()
+    dialog.resize(dialog.width(), 400)
+    qtbot.waitUntil(lambda: dialog._scroll.verticalScrollBar().maximum() > 0)
+    assert dialog.rect().contains(dialog.button_box.geometry())

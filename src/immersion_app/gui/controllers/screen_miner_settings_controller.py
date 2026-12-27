@@ -41,6 +41,7 @@ class ScreenMinerSettingsController(SettingsController):
         dialog.accepted.connect(lambda: self.apply(dialog.values()))
         dialog.apply_requested.connect(lambda: self._apply_open_dialog(dialog))
         dialog.finished.connect(lambda _result: self._forget(dialog))
+        self.shared_controller.window.translation_setup_controller.bind(dialog)
         self._dialog = dialog
         self._load_options(dialog, dialog.connect_url())
         dialog.open()

@@ -47,7 +47,7 @@ def _auto(online):
     (_auto("[Errno -2] Name or service not known"), "offline translation isn't available"),
     (_auto(""), "offline translation isn't available"),  # a googletrans timeout has no text
     ("[Errno 11001] getaddrinfo failed", "Check your internet"),
-    (_auto('Unexpected status code "429" from ...'), "Wait a minute"),
+    (_auto('Unexpected status code "429" from ...'), "language pack in Settings"),
     (_auto("list index out of range"), "press Edit"),
     ("", "press Edit"),
 ])

@@ -88,6 +88,7 @@ def default_user_data():
             "learning_language": DEFAULT_LEARNING_LANGUAGE,
             "native_language": DEFAULT_NATIVE_LANGUAGE,
             "translation_mode": "auto",
+            "google_notice_shown": False,
             "video_playback_speed": 1.0,
             "theme_mode": "light",
             "prefetch_enabled": True,
@@ -128,6 +129,9 @@ def default_user_data():
             "last_activity_timestamp": "",
         },
     }
+
+
+TRANSLATION_MODES = ("auto", "offline", "online")
 
 
 def _volume(value) -> int:
@@ -171,7 +175,8 @@ def load_user_data():
         "native_language": normalize_language_code(
             preferences.get("native_language"), DEFAULT_NATIVE_LANGUAGE
         ),
-        "translation_mode": "auto",
+        "translation_mode": mode if (mode := preferences.get("translation_mode")) in TRANSLATION_MODES else "auto",
+        "google_notice_shown": bool(preferences.get("google_notice_shown", False)),
         "video_playback_speed": float(preferences.get("video_playback_speed") or 1.0),
         "theme_mode": AppearanceManager.normalize_mode(preferences.get("theme_mode")).value,
         "prefetch_enabled": bool(preferences.get("prefetch_enabled", True)),
