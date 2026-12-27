@@ -40,7 +40,7 @@ class NarratorTest {
 
     private fun run(test: suspend TestScope.(Narrator) -> Unit) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val narrator = Narrator(CoroutineScope(dispatcher), voice, dispatcher) { style }
+        val narrator = Narrator(CoroutineScope(dispatcher), voice) { style }
         narrator.open(book, SPANISH)
         test(narrator)
         narrator.stop()
@@ -49,12 +49,12 @@ class NarratorTest {
     private val Narrator.now get() = state.value
 
     @Test
-    fun `it reads from the tapped word to the end of the book`() = run { n ->
+    fun `it reads from the tapped sentence to the end of the book`() = run { n ->
         n.choose(Position(0)); assertEquals(Stage.CHOOSING, n.now.stage)
         n.start(Position(1, text.indexOf("durmió") + 3)); runCurrent()
-        assertEquals(listOf("durmió.", "Al fin, amaneció.", "Fin."), voice.texts) // no picture, no ornament
+        assertEquals(listOf("No durmió.", "Al fin, amaneció.", "Fin."), voice.texts) // no picture, no ornament
         voice.begin()
-        assertEquals("durmió.", n.now.passage!!.sentence.let { text.substring(it.start, it.end) })
+        assertEquals("No durmió.", n.now.passage!!.sentence.let { text.substring(it.start, it.end) })
         voice.finish(); voice.begin()
         voice.listener!!.onWord(voice.queue.first().first, 8, 16)
         assertEquals("amaneció", n.now.passage!!.word!!.let { text.substring(it.start, it.end) })
@@ -90,6 +90,29 @@ class NarratorTest {
         n.stop(); assertNull(n.now.returnTo)
         n.choose(Position(4)); assertEquals(Position(4), n.now.returnTo)
         n.cancelChoosing(); assertEquals(Narration(), n.now)
+    }
+
+    @Test
+    fun `starting without choosing first remembers where the reader was`() = run { n ->
+        n.start(Position(1, 20), here = Position(1, 3)); runCurrent(); voice.begin()
+        assertEquals(Position(1, 3), n.now.returnTo)
+        n.pause(); n.start(Position(4), here = Position(1)); assertEquals(Position(1, 3), n.now.returnTo)
+    }
+
+    @Test
+    fun `a page starts with the first sentence that begins on it`() = run { n ->
+        n.startPage(Position(1, 5), Position(2)); runCurrent()
+        assertEquals("No durmió.", voice.texts.first())
+        n.startPage(Position(1, 5), Position(1, 10)); runCurrent() // none does
+        assertEquals("Llegó de noche.", voice.texts.first())
+        n.startPage(Position(2), Position(3)); runCurrent() // only a picture
+        assertEquals("Fin.", voice.texts.first())
+    }
+
+    @Test
+    fun `a pause before the voice is ready keeps the new place`() = run { n ->
+        n.start(Position(1, text.indexOf("fin"))); n.pause(); n.resume(); runCurrent()
+        assertEquals("Al fin, amaneció.", voice.texts.first())
     }
 
     @Test
@@ -142,9 +165,9 @@ class NarratorTest {
     }
 
     @Test
-    fun `Japanese starts at the tapped word`() = run { n ->
-        n.open(Book("b", listOf(TextBlock("昨日は映画を見た。")), emptyList(), emptyList()), JAPANESE)
-        n.start(Position(0, 4)); runCurrent()
-        assertEquals("映画を見た。", voice.texts.first())
+    fun `Japanese starts at the tapped sentence`() = run { n ->
+        n.open(Book("b", listOf(TextBlock("雨だった。昨日は映画を見た。")), emptyList(), emptyList()), JAPANESE)
+        n.start(Position(0, 9)); runCurrent()
+        assertEquals("昨日は映画を見た。", voice.texts.first())
     }
 }

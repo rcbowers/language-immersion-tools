@@ -69,6 +69,8 @@ class PanelActions(
     val add: () -> Unit,
     val chooseDeck: () -> Unit,
     val fix: (Fix) -> Unit,
+    /** Read the book aloud from here. */
+    val listen: () -> Unit,
     val close: () -> Unit,
 )
 
@@ -195,9 +197,15 @@ fun TranslationPanel(
                         }
                         AddToAnki(state, actions.add, Modifier.weight(1f))
                     }
-                    TextButton(actions.chooseDeck) {
-                        Text(if (deck.isEmpty()) "Choose a deck" else "to $deck", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Icon(painterResource(R.drawable.ic_arrow_drop_down), "Change deck")
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        TextButton(actions.listen) {
+                            Icon(painterResource(R.drawable.ic_play), null, Modifier.padding(end = 4.dp).size(20.dp))
+                            Text("Start audio here", maxLines = 1)
+                        }
+                        TextButton(actions.chooseDeck, Modifier.weight(1f, fill = false)) {
+                            Text(if (deck.isEmpty()) "Choose a deck" else "to $deck", Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(painterResource(R.drawable.ic_arrow_drop_down), "Change deck")
+                        }
                     }
                 }
             }

@@ -46,7 +46,7 @@ import app.immersiontools.core.book.SpeechStyle
 
 private val SLEEP = listOf(null, 10, 20, 30, 45, 60)
 
-/** Below the page until a word is tapped to start from. */
+/** Below the page until a sentence is tapped to start from. */
 @Composable
 fun StartPrompt(onTopOfPage: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     Surface(modifier.fillMaxWidth().pointerInput(Unit) {}, shadowElevation = 8.dp) {
@@ -87,6 +87,9 @@ fun ListenPanel(model: ReaderModel, now: Narration, language: String, modifier: 
                 Button(model::resumeListening, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Icon(painterResource(R.drawable.ic_play), null, Modifier.padding(end = 8.dp))
                     Text("Keep playing", style = MaterialTheme.typography.titleMedium)
+                }
+                if (now.passage != null) {
+                    OutlinedButton(model::translateSpoken, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Translate sentence") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(model::chooseStart, Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) { Text("Start elsewhere", maxLines = 2) }

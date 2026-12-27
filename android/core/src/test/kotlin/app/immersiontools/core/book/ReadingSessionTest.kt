@@ -54,6 +54,16 @@ class ReadingSessionTest {
     }
 
     @Test
+    fun `a whole sentence can be picked at once`() = run { s ->
+        s.tapSentence(1, text.indexOf("No")); advanceUntilIdle()
+        assertTrue(s.picked.value!!.whole)
+        assertEquals("No durmió.", s.sentence())
+        assertEquals("<No durmió.>", s.mining.state.value.translation)
+        s.pickWords(); advanceUntilIdle()
+        assertEquals("No", s.words())
+    }
+
+    @Test
     fun `the ends of the highlight move over words and never cross`() = run { s ->
         s.tap(1, text.indexOf("durmió")); advanceUntilIdle()
         val start = s.picked.value!!

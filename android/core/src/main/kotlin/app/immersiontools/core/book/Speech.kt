@@ -67,6 +67,23 @@ class Script(private val book: Book) {
         return Paragraph(block, spoken, splitProse(text)).also { paragraph = it }
     }
 
+    /** Where the sentence at [place] starts. */
+    fun sentenceStart(place: Position): Position {
+        val sentences = book.blocks.indices.takeIf { place.block in it }?.let { paragraph(place.block) }?.sentences.orEmpty()
+        return place.copy(offset = sentences.lastOrNull { it.start <= place.offset }?.start ?: return place)
+    }
+
+    /** The first sentence that starts between two places, such as on a page; or else the one going on at [from]. */
+    fun firstBetween(from: Position, until: Position): Position {
+        for (block in from.block..minOf(until.block, book.blocks.size - 1)) {
+            for (sentence in paragraph(block)?.sentences.orEmpty()) {
+                val start = Position(block, sentence.start)
+                if (start >= from && start < until) return start
+            }
+        }
+        return sentenceStart(from)
+    }
+
     /** What to say at [place]: the rest of the sentence there, or else the next one. Null at the end of the book. */
     fun at(place: Position): Utterance? {
         for (block in place.block until book.blocks.size) {

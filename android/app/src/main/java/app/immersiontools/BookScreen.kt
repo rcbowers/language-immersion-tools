@@ -42,7 +42,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +50,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +87,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
@@ -115,6 +116,7 @@ import kotlin.math.roundToInt
 private val MARGIN = 26.dp
 private val HEADER = 28.dp
 private val FOOTER = 40.dp
+private val PLAY = 48.dp
 private val CARET = 15.dp
 private val CARET_REACH = 30.dp
 
@@ -206,8 +208,9 @@ fun BookScreen(
     BackHandler(overlay != Overlay.NONE) { overlay = if (overlay == Overlay.BARS) Overlay.NONE else Overlay.BARS }
     val narration by model.narrator.state.collectAsState()
     val stage = narration.stage
-    /** Where the page on the screen starts. */
-    var pageStart by remember { mutableStateOf(model.position) }
+    /** The page on the screen, once it is laid out. */
+    var page by remember { mutableStateOf<Page?>(null) }
+    fun listenToPage() = page?.let(model::listenFrom) ?: model.listenFrom(model.position)
     BackHandler(stage != Stage.OFF && overlay == Overlay.NONE) {
         when (stage) {
             Stage.CHOOSING -> model.narrator.cancelChoosing()
@@ -231,6 +234,7 @@ fun BookScreen(
                 val whole = maxHeight
                 var panelHeight by remember { mutableIntStateOf(0) }
                 var listenHeight by remember { mutableIntStateOf(0) }
+                var promptHeight by remember { mutableIntStateOf(0) }
                 val paused = stage == Stage.PAUSED && picked == null && overlay == Overlay.NONE
                 var dragging by remember { mutableStateOf(false) } // then the panel makes way
                 Pages(
@@ -238,7 +242,7 @@ fun BookScreen(
                     barsOpen = overlay != Overlay.NONE,
                     onBars = { overlay = if (overlay == Overlay.NONE) Overlay.BARS else Overlay.NONE },
                     onDragging = { dragging = it },
-                    onPage = { pageStart = it },
+                    onPage = { page = it },
                 )
                 AnimatedVisibility(
                     picked != null && !dragging, Modifier.align(Alignment.BottomCenter),
@@ -254,7 +258,9 @@ fun BookScreen(
                             PanelActions(
                                 { if (now.whole) model.session.pickWords() else model.session.pickSentence() },
                                 { if (now.whole) model.session.mining.editTranslation(it) else model.session.mining.editGloss(it) },
-                                onAdd, onChooseDeck, onFix, model.session::clear,
+                                onAdd, onChooseDeck, onFix,
+                                { model.listenFrom(Position(now.block, now.highlighted.start)) },
+                                model.session::clear,
                             ),
                             whole,
                             open = picked != null,
@@ -266,11 +272,19 @@ fun BookScreen(
                     ListenPanel(model, narration, open.info.language, Modifier.heightIn(max = whole * 0.6f).onSizeChanged { listenHeight = it.height })
                 }
                 AnimatedVisibility(stage == Stage.CHOOSING, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-                    StartPrompt({ model.narrator.start(pageStart) }, model.narrator::cancelChoosing)
+                    StartPrompt(::listenToPage, model.narrator::cancelChoosing, Modifier.onSizeChanged { promptHeight = it.height })
                 }
-                if (stage == Stage.PLAYING) {
-                    FilledIconButton(model.narrator::pause, Modifier.align(Alignment.BottomEnd).safeBottom().padding(end = 12.dp).size(48.dp)) {
-                        Icon(painterResource(R.drawable.ic_pause), "Pause")
+                val below = when {
+                    picked != null -> if (dragging) 0 else panelHeight
+                    paused -> listenHeight
+                    stage == Stage.CHOOSING -> promptHeight
+                    else -> 0
+                }
+                PlayButton(stage == Stage.PLAYING, below, Modifier.align(Alignment.BottomEnd)) {
+                    when (stage) {
+                        Stage.PLAYING -> model.narrator.pause()
+                        Stage.PAUSED -> model.resumeListening()
+                        else -> listenToPage()
                     }
                 }
                 Bars(model, open, look, overlay, { overlay = it }, onSettings, onBack)
@@ -279,10 +293,23 @@ fun BookScreen(
     }
 }
 
+/** In the corner of the page, in the colour of its text. A panel [below] it, in pixels, moves it up into the margin. */
+@Composable
+private fun PlayButton(playing: Boolean, below: Int, modifier: Modifier, onClick: () -> Unit) {
+    val raised = below > 0
+    val place = if (raised) Modifier.padding(bottom = with(LocalDensity.current) { below.toDp() }) else Modifier.safeBottom().padding(end = 4.dp)
+    Box(
+        modifier.then(place).size(if (raised) 36.dp else PLAY, PLAY).clickable(null, ripple(bounded = false, radius = 24.dp), role = Role.Button, onClick = onClick),
+        if (raised) Alignment.CenterEnd else Alignment.Center,
+    ) {
+        Icon(painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play), if (playing) "Pause" else "Play", Modifier.size(if (raised) 26.dp else 34.dp))
+    }
+}
+
 @Composable
 private fun Pages(
     model: ReaderModel, book: Book, look: ReadingLook, language: String, picked: Picked?, panelHeight: Int, ink: Color,
-    barsOpen: Boolean, onBars: () -> Unit, onDragging: (Boolean) -> Unit, onPage: (Position) -> Unit,
+    barsOpen: Boolean, onBars: () -> Unit, onDragging: (Boolean) -> Unit, onPage: (Page) -> Unit,
 ) {
     val density = LocalDensity.current
     val fonts = LocalFontFamilyResolver.current
@@ -314,7 +341,7 @@ private fun Pages(
         var dragged by remember { mutableStateOf<Picked?>(null) }
         val shown = dragged ?: picked
         val geometry = remember(layout, current) { PageGeometry(layout, current) }
-        LaunchedEffect(current.start) { onPage(current.start) }
+        LaunchedEffect(current) { onPage(current) }
         val narration by model.narrator.state.collectAsState()
         val stage = narration.stage
         val spoken = narration.passage?.takeIf { stage == Stage.PLAYING || stage == Stage.PAUSED }
@@ -433,8 +460,8 @@ private fun Pages(
         }
         if (panelHeight == 0) {
             Row(
-                // Beside the pause button.
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = MARGIN, end = if (stage == Stage.PLAYING) 72.dp else MARGIN, top = 10.dp, bottom = 10.dp),
+                // Beside the play button.
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = MARGIN, end = PLAY + 8.dp, top = 10.dp, bottom = 10.dp),
                 Arrangement.spacedBy(16.dp),
             ) {
                 val style = MaterialTheme.typography.labelMedium
@@ -585,10 +612,6 @@ private fun androidx.compose.foundation.layout.BoxScope.Bars(
             Box(Modifier.safeTop()) {
                 TopBar(onBack) {
                     Text(open.info.title, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    ActionIcon(R.drawable.ic_play, "Listen", {
-                        onOverlay(Overlay.NONE)
-                        if (model.narrator.state.value.stage == Stage.PAUSED) model.resumeListening() else model.chooseStart()
-                    })
                     if (book.contents.isNotEmpty()) ActionIcon(R.drawable.ic_list, "Contents", { onOverlay(Overlay.CONTENTS) })
                     TextButton({ onOverlay(if (overlay == Overlay.LOOK) Overlay.BARS else Overlay.LOOK) }, Modifier.semantics { contentDescription = "Text and page" }) {
                         Text("Aa", style = MaterialTheme.typography.titleLarge)
