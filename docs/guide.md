@@ -94,7 +94,7 @@ Cards have the same format as the rest of the app and are tagged `source:screen`
 
 Settings, the card queue, study history and logs are all stored in a per-user folder. *Settings → Data → Export backup* saves all of it except the logs to one file. The folder is:
 
-- Windows: `%APPDATA%\Language Immersion Tools`
+- Windows: `%APPDATA%\LanguageImmersionTools`
 - macOS: `~/Library/Application Support/LanguageImmersionTools`
 - Linux: `~/.local/share/LanguageImmersionTools`
 
