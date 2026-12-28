@@ -25,14 +25,14 @@ class BookWord:
     is_name: bool  # and not marked by hand, so it isn't counted
 
 
-def summary_of(result: CountResult, language: str, known: KnownWordsState) -> Summary:
-    return summarise((word.rank, word.state) for word in words_of(result, language, known) if not word.is_name)
+def percent_known(result: CountResult, judge, marks: dict[str, str]) -> int:
+    return summarise((rank, judge(base, rank)) for base, _form, rank, _example, name in result.words
+                     if not name or base in marks).percent
 
 
-def words_of(result: CountResult, language: str, known: KnownWordsState) -> list[BookWord]:
+def words_of(result: CountResult, judge, marks: dict[str, str]) -> list[BookWord]:
     """Most common in the language first."""
-    judge = known.judge(language)
-    words = [BookWord(base, form, rank, example, judge(base, rank), name and not known.is_marked(language, base))
+    words = [BookWord(base, form, rank, example, judge(base, rank), name and base not in marks)
              for base, form, rank, example, name in result.words]
     return sorted(words, key=lambda word: (word.rank is None, word.rank or 0, word.base))
 
@@ -58,7 +58,8 @@ class BookWords(QObject):
             self._update()
 
     def _update(self) -> None:
-        self.words = words_of(self.result, self.language, self.known) if self.result else []
+        self.words = words_of(
+            self.result, self.known.judge(self.language), self.known.marks.of(self.language)) if self.result else []
         self.summary = summarise((word.rank, word.state) for word in self.words if not word.is_name)
         self.changed.emit()
 

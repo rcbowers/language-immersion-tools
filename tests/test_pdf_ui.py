@@ -111,7 +111,7 @@ class PDFControllerActivityTests(unittest.TestCase):
                 set_pdf_page_index=lambda idx: None,
             ),
             appearance_manager=SimpleNamespace(current_mode=None),
-            analytics_vocabulary=set(),
+            analytics_vocabulary=set(), word_highlights=SimpleNamespace(shows=lambda word: False),
             pdf_label=SimpleNamespace(
                 setPixmap=lambda _: None, resize=lambda _: None,
                 set_word_highlights=lambda *_: None, set_selection_rects=lambda *_: None,

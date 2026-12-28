@@ -150,7 +150,7 @@ def _disk(monkeypatch, anki_values=None, **prefs):
         "anki": anki_values or AnkiSettings().to_dict(),
         "anki_by_language": {},
         "preferences": {"learning_language": "es", "native_language": "en",
-                        "prefetch_enabled": True, "translation_mode": "auto", "auto_send_queue": True, "check_updates": True, "pause_on_click": True,
+                        "prefetch_enabled": True, "translation_mode": "auto", "auto_send_queue": True, "check_updates": True, "pause_on_click": True, "highlight_words": "targets", "highlight_skip_common": 0,
                         "theme_mode": "light", "shortcuts": {},
                         "reading_text_size": 100, "reading_font": "book", "reading_spacing": "book",
                         "reading_width": "wide", **prefs},

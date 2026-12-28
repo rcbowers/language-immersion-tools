@@ -9,8 +9,7 @@ from immersion_app.core.shortcut_specs import ANYWHERE, LOOKUP, READING, SHORTCU
 Section = tuple[str, tuple[tuple[str, str], ...]]  # title, (how, what)
 
 _COLOURS = ("Word colours", (
-    ("New", "Not in your Anki deck yet"),
-    ("Learning", "Already on a card in your Anki deck"),
+    ("Highlighted", "Words you made a card for, or others: choose them in Settings, Reading"),
     ("Selected", "The word or phrase you picked"),
 ))
 _GESTURES: dict[WorkspaceMode, Section] = {

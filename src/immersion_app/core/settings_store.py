@@ -20,6 +20,8 @@ from .language_profiles import get_profile, load_profiles, switch_language
 from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
 from .reading_layout import FONTS, SPACINGS, TEXT_SIZES, WIDTHS, ReadingLayout
 from .shortcut_specs import clean_overrides, parse_overrides
+from .known_words import LARGEST_LIMIT
+from .word_highlighter import DEFAULTS, HIGHLIGHTS, highlight_preferences
 from .user_data import TRANSLATION_MODES, default_user_data
 
 _BOOL_TRUE = {"1", "true", "yes", "on", "y"}
@@ -52,6 +54,13 @@ def _choice(*options: str):
 
 def _text_size(value) -> int:
     return int(_choice(*map(str, TEXT_SIZES))(str(value).rstrip("%")))
+
+
+def _limit(value) -> int:
+    limit = int(value)
+    if not 0 <= limit <= LARGEST_LIMIT:
+        raise ValueError(f"must be between 0 and {LARGEST_LIMIT}")
+    return limit
 
 
 def _theme(value: str) -> str:
@@ -91,6 +100,10 @@ SETTING_SPECS: dict[str, tuple[str, str, object, str]] = {
     "check-updates": ("preferences", "check_updates", _bool, "Look for a new version when the app starts (on/off)"),
     "auto-send": ("preferences", "auto_send_queue", _bool, "Send waiting cards when Anki opens (on/off)"),
     "pause-on-click": ("preferences", "pause_on_click", _bool, "Pause the video while a translation is open (on/off)"),
+    "highlight": ("preferences", "highlight_words", _choice(*(name for name, _long, _short in HIGHLIGHTS)),
+                  "Words to highlight in Reading and Video: " + ", ".join(name for name, _long, _short in HIGHLIGHTS)),
+    "highlight-skip-common": ("preferences", "highlight_skip_common", _limit,
+                              "Don't highlight this many of the most common words (0: highlight them too)"),
     "text-size": ("preferences", "reading_text_size", _text_size, "Text size of EPUB books in percent"),
     "font": ("preferences", "reading_font", _choice(*FONTS), "Font of EPUB books"),
     "line-spacing": ("preferences", "reading_spacing", _choice(*SPACINGS), "Space between the lines of EPUB books"),
@@ -132,9 +145,10 @@ def read_settings(path: Path | None = None) -> dict:
     defaults = default_user_data()
     prefs = {**defaults["preferences"], **(raw.get("preferences") if isinstance(raw.get("preferences"), dict) else {})}
     keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "check_updates", "pause_on_click", "theme_mode", "shortcuts",
-            *ReadingLayout().to_preferences())
+            *DEFAULTS, *ReadingLayout().to_preferences())
     prefs.update(ReadingLayout.from_preferences(prefs).to_preferences())
     prefs["shortcuts"] = clean_overrides(prefs["shortcuts"])
+    prefs.update(highlight_preferences(prefs))
     return {
         "anki": AnkiSettings.from_dict(raw.get("anki")).to_dict(),
         "anki_by_language": load_profiles(raw.get("anki_by_language")),

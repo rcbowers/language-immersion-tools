@@ -276,10 +276,10 @@ class PDFController:
         )
 
     def refresh_word_highlights(self):
-        """Rebuild the seen/new word backgrounds (vocabulary or theme changed). No re-rasterizing."""
-        vocabulary = self.window.analytics_vocabulary
-        seen, new = Theme.to_qcolor(Theme.HL_SEEN), Theme.to_qcolor(Theme.HL_NEW)
-        items = [(rect, seen if word in vocabulary else new) for rect, word in self._word_geometry]
+        """Rebuild the word backgrounds (words, settings or theme changed). No re-rasterizing."""
+        shows = self.window.word_highlights.shows
+        marked, plain = Theme.to_qcolor(Theme.HL_SEEN), Theme.to_qcolor(Theme.HL_NEW)
+        items = [(rect, marked if shows(word) else plain) for rect, word in self._word_geometry]
         self.window.pdf_label.set_word_highlights(items)
 
     def _rebuild_word_geometry(self):
@@ -289,7 +289,7 @@ class PDFController:
         for word in self.page_words:
             cleaned = clean(whole_text(word))
             if cleaned:
-                geometry.append((self._zoomed_rect(*word[:4]), cleaned.lower()))
+                geometry.append((self._zoomed_rect(*word[:4]), cleaned))
         self._word_geometry = geometry
 
     def refresh_highlights(self):

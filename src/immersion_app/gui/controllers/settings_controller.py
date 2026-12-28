@@ -23,6 +23,7 @@ from immersion_app.core.paths import DATA_ROOT, USER_STATE_PATH
 from immersion_app.core.reading_layout import ReadingLayout
 from immersion_app.core.signals import safe_emit
 from immersion_app.core.settings_store import read_settings
+from immersion_app.core.word_highlighter import DEFAULTS, highlight_preferences
 from immersion_app.core.user_data import TRANSLATION_MODES, flush_user_data, save_user_data
 from immersion_app.gui.widgets.settings_dialog import SettingsDialog
 
@@ -94,8 +95,8 @@ class SettingsController(QObject):
         disk = read_settings()
         prefs = self.user_data.get("preferences", {})
         names = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "check_updates", "pause_on_click", "theme_mode", "shortcuts",
-                 *ReadingLayout().to_preferences())
-        defaults = {"translation_mode": "auto", "pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "check_updates": True, "theme_mode": "light", "shortcuts": {}, **ReadingLayout().to_preferences()}
+                 *DEFAULTS, *ReadingLayout().to_preferences())
+        defaults = {"translation_mode": "auto", "pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "check_updates": True, "theme_mode": "light", "shortcuts": {}, **DEFAULTS, **ReadingLayout().to_preferences()}
         same_prefs = all(disk["preferences"][name] == prefs.get(name, defaults.get(name)) for name in names)
         same_anki = (disk["anki"] == get_anki_settings().to_dict()
                      and disk["anki_by_language"] == self.user_data.get("anki_by_language", {}))
@@ -150,6 +151,7 @@ class SettingsController(QObject):
             "pause_on_click": prefs.get("pause_on_click", True),
             "theme_mode": prefs.get("theme_mode", "light"),
             "shortcuts": prefs.get("shortcuts", {}),
+            **highlight_preferences(prefs),
             **ReadingLayout.from_preferences(prefs).to_preferences(),
             **self._screen_miner_values(),
         }
@@ -237,6 +239,9 @@ class SettingsController(QObject):
         if "shortcuts" in values and values["shortcuts"] != prefs.get("shortcuts", {}):
             prefs["shortcuts"] = values["shortcuts"]
             self.window.shortcuts.apply(values["shortcuts"])
+        if (highlights := highlight_preferences({**prefs, **values})) != highlight_preferences(prefs):
+            prefs.update(highlights)
+            self.window.word_highlights.rebuild()
         if "reading_font" in values:
             self.window.reading_controller.set_layout(ReadingLayout.from_preferences(values))
         if "hotkey" in values:

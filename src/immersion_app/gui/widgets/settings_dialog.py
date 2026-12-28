@@ -32,7 +32,9 @@ from immersion_app import __version__
 from immersion_app.core.capture_support import capture_problem
 from immersion_app.core.appearance_manager import available_themes
 from immersion_app.core.reading_layout import ReadingLayout
+from immersion_app.core.word_highlighter import HIGHLIGHTS, highlight_preferences
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.known_choices_panel import LimitCombo
 from immersion_app.gui.widgets.no_scroll_combo import NoScrollComboBox
 from immersion_app.gui.widgets.shortcut_editor import ShortcutEditor
 from immersion_app.gui.widgets.text_options import TextOptions
@@ -311,6 +313,15 @@ class SettingsDialog(QDialog):
         self.prefetch_checkbox = QCheckBox("Translate the new words of a page ahead of time")
         self.prefetch_checkbox.setToolTip("They are then ready when you click them")
         form.addRow(self.prefetch_checkbox)
+        self.highlight_combo = self._combo()
+        for name, text, _short in HIGHLIGHTS:
+            self.highlight_combo.addItem(text, name)
+        form.addRow("Highlight", self.highlight_combo)
+        self.skip_combo = LimitCombo("Highlight common words too", "Not the top {:,}")
+        self.skip_combo.setToolTip("Leaves out the most common words of the language. They still count as they did")
+        self._style(self.skip_combo, Theme.get_combo_style)
+        form.addRow("Common words", self.skip_combo)
+        self._add_note(form, "Highlighting is for books and subtitles. What counts as known is set in Tools → Words in a book or show.")
         self.text_options = TextOptions()
         form.addRow(self.text_options)
         self._add_note(form, "The text options are for EPUB books. A PDF always looks as it was made; zoom in to enlarge it.")
@@ -388,6 +399,9 @@ class SettingsDialog(QDialog):
         self._select_data(self.scheme_combo, bool(values.get("invisible")))
         self.shortcut_editor.set_overrides(values.get("shortcuts", {}))
         self.text_options.set_layout_choice(ReadingLayout.from_preferences(values))
+        highlights = highlight_preferences(values)
+        self._select_data(self.highlight_combo, highlights["highlight_words"])
+        self.skip_combo.set_limit(highlights["highlight_skip_common"])
 
     def _show_anki_profile(self, anki: dict) -> None:
         self._set_combo_text(self.deck_combo, anki.get("deck_name", ""))
@@ -475,6 +489,8 @@ class SettingsDialog(QDialog):
             "hotkey": self.hotkey_edit.text().strip(),
             "invisible": self.scheme_combo.currentData(),
             "shortcuts": self.shortcut_editor.overrides(),
+            "highlight_words": self.highlight_combo.currentData(),
+            "highlight_skip_common": self.skip_combo.currentData(),
             **self.text_options.layout_choice().to_preferences(),
         }
 

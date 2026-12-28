@@ -80,8 +80,9 @@ class KnownWordsState(QObject):
         choices, cards, marks = self.choices(language), self.cards(language) or CardWords(), self.marks.of(language)
         return lambda base, rank: word_state(base, rank, choices, cards, marks)
 
-    def is_marked(self, language: str, base: str) -> bool:
-        return base in self.marks.of(language)
+    def is_empty(self, language: str) -> bool:
+        """No cards, marks or common words yet: "0% known" would only say that."""
+        return not (self.cards(language) or self.marks.of(language) or self.choices(language).common_limit)
 
     def mark(self, language: str, words, state: WordState | None) -> int:
         return self.marks.mark(language, words, state)

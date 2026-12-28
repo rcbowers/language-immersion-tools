@@ -18,7 +18,7 @@ OFFSET_FONT_PX = 17
 class VideoPage(QWidget):
     picture_pressed = Signal()
 
-    def __init__(self, vocabulary: set[str], parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         layout = QVBoxLayout(self)
@@ -31,7 +31,7 @@ class VideoPage(QWidget):
         self.video_widget.installEventFilter(self)
         layout.addWidget(self.video_widget, stretch=1)
 
-        self.subtitle_label = ClickableSubtitleLabel(self, vocabulary_seen=vocabulary)
+        self.subtitle_label = ClickableSubtitleLabel(self)
         self.subtitle_label.setFixedHeight(SUBTITLE_HEIGHT)
         self.subtitle_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout.addWidget(self.subtitle_label, stretch=0)

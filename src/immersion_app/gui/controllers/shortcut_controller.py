@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QAction, QKeySequence
 
+from immersion_app.core.known_words import WordState
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.shortcut_specs import SHORTCUTS, all_keys, set_current
 from immersion_app.gui.widgets.shortcut_tip import refresh_tips
@@ -63,6 +64,14 @@ class ShortcutController(QObject):
             "contents": lambda: window.reading_controller.show_contents(),
             "bookmark": lambda: window.reading_controller.toggle_bookmark(),
             "complete-page": lambda: window.reading_controller.toggle_complete(),
+            "mark-known": lambda: window.word_highlights.mark(WordState.KNOWN),
+            "mark-learning": lambda: window.word_highlights.mark(WordState.LEARNING),
+            "mark-ignored": lambda: window.word_highlights.mark(WordState.IGNORED),
+            "undo-mark": window.word_highlights.undo_mark,
+            "video-mark-known": lambda: window.word_highlights.mark(WordState.KNOWN),
+            "video-mark-learning": lambda: window.word_highlights.mark(WordState.LEARNING),
+            "video-mark-ignored": lambda: window.word_highlights.mark(WordState.IGNORED),
+            "video-undo-mark": window.word_highlights.undo_mark,
             "find": lambda: window.find_controller.open(),
             "zoom-in": window.pdf_controller.zoom_in,
             "zoom-out": window.pdf_controller.zoom_out,

@@ -59,6 +59,7 @@ class WelcomeController(QObject):
         recent = get_recent_files(window.user_data)
         page.launcher.set_continue(*(describe_recent_file(recent[0]) if recent else ("",)))
         page.refresh_recent()
+        window.words_controller.show_library_percents()
         self._refresh_steps()
 
     def _refresh_steps(self) -> None:

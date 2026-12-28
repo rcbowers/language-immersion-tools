@@ -11,7 +11,9 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 
 from immersion_app.core.anki_analytics import AnkiAnalyticsManager
+from immersion_app.core.known_words_state import KnownWordsState
 from immersion_app.core.user_data import default_user_data
+from immersion_app.core.word_marks import WordMarks
 from immersion_app.gui.controllers import word_highlight_controller as whc
 from immersion_app.gui.main_window import UnifiedSentenceMinerWindow
 
@@ -33,14 +35,18 @@ def test_theme_refresh_rerenders_only_an_open_pdf(doc):
 
 
 class _Window(QObject):
-    def __init__(self, doc):
+    def __init__(self, doc, folder):
         super().__init__()
         self.doc, self.current_pdf_path = doc, "book.pdf"
         self.pdf_controller, self.subtitle_label, self.command_bar = MagicMock(), MagicMock(), MagicMock()
+        self.pdf_status_bar, self.thread_pool, self.words_controller = MagicMock(), MagicMock(), MagicMock()
+        self.anki_service, self.learning_language = MagicMock(is_connected=True), "es"
+        self.user_data = default_user_data()
+        self.known_words = KnownWordsState(self.user_data, WordMarks(folder / "marks.json"), self)
 
 
 @pytest.fixture
-def highlights(qapp, monkeypatch):
+def highlights(qapp, monkeypatch, tmp_path):
     class Anki(QObject):
         vocabulary_loaded = Signal(object)
 
@@ -48,7 +54,7 @@ def highlights(qapp, monkeypatch):
     monkeypatch.setattr(whc, "load_snapshot", lambda: {"Casa"})
     monkeypatch.setattr(whc, "save_snapshot", saved.append)
     monkeypatch.setattr("immersion_app.core.anki_analytics.save_user_data", lambda _data: None)
-    window = _Window("book")
+    window = _Window("book", tmp_path)
     controller = whc.WordHighlightController(window, AnkiAnalyticsManager(default_user_data()))
     anki = Anki(window)
     controller.start(anki)
@@ -65,7 +71,8 @@ def test_a_new_card_updates_page_subtitles_and_counts(highlights):
     assert highlights.controller.words == {"casa", "hola"}
     window.command_bar.set_stats.assert_called_once_with(1, 2)
     window.pdf_controller.refresh_word_highlights.assert_called_once()  # overlay only, no re-raster
-    window.subtitle_label.set_vocabulary_seen.assert_called_once_with({"casa", "hola"})
+    shows = window.subtitle_label.set_highlighted.call_args.args[0]
+    assert shows("Hola") and not shows("perro")
 
 
 def test_words_from_anki_replace_the_saved_ones(highlights):

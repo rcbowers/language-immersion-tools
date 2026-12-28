@@ -256,7 +256,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     @property
     def analytics_vocabulary(self) -> set[str]:
-        """The words that are highlighted as being on a card."""
+        """The words that are on a card."""
         return self.word_highlights.words
 
     @property
@@ -284,7 +284,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         languages = [(code, get_language_label(code)) for code in list_language_codes()]
         self.welcome_page = WelcomePage(self.user_data, languages, self.content_browser_manager, self.preview_generator)
         self.pdf_page = PdfPage()
-        self.video_page = VideoPage(self.analytics_vocabulary)
+        self.video_page = VideoPage()
         self.lookup_page = LookupPanel(self.lookup_state)
         for page in (self.welcome_page, self.pdf_page, self.video_page, self.lookup_page):
             self.workspace_stack.addWidget(page)
@@ -315,6 +315,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         popover.edit_requested.connect(self._edit_card)
         popover.retry_requested.connect(self.mining_controller.retry_translation)
         popover.closed.connect(self.video_controller.resume_after_lookup)
+        popover.known_clicked.connect(self.word_highlights.toggle_known)
         popover.alternative_chosen.connect(self.mining_controller.choose_translation)
 
         self.translation_service.set_prefetch_enabled(self.user_data["preferences"].get("prefetch_enabled", True))

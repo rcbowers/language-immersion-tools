@@ -54,7 +54,7 @@ class PDFControllerTests(unittest.TestCase):
         window = SimpleNamespace(
             _update_command_bar_stats=lambda: None,
             _show_translation_popover=lambda: None,
-            analytics_vocabulary=set(),
+            analytics_vocabulary=set(), word_highlights=SimpleNamespace(shows=lambda word: False),
             current_source_location="",
             current_source_name="book.pdf",
             mode_manager=SimpleNamespace(current_mode=None),

@@ -89,6 +89,12 @@ class ContentBrowserItem(QWidget):
             return "Video"
         return ""
 
+    def set_known(self, percent: int | None) -> None:
+        """The share of its words the user knows, once it was counted."""
+        text = self._format_metadata()
+        self.metadata_label.setText(text if percent is None else f"{text} · {percent}% known".lstrip(" ·"))
+        self.metadata_label.setToolTip("" if percent is None else "How many of its different words you know")
+
     def set_loading_state(self):
         """Show loading placeholder."""
         self.preview_label.setText("Loading...")

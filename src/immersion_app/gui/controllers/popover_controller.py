@@ -44,6 +44,7 @@ class PopoverController(QObject):
                 alternatives=[text for text in selection.alternatives if text.casefold() != shown],
                 pending=selection.translation_pending,
             )
+        self.popover.set_mark(self.window.word_highlights.mark_of_selection())
         self._active = True
         self.place()
 

@@ -115,6 +115,12 @@ Choose **Lookup** on the start page and type an unfamiliar word from a paper boo
 - *Keep reading* closes the page while counting goes on. If you cancel, or the app closes, the next count goes on where it stopped.
 - When Anki is closed, the cards as last read are used. The page says from when they are.
 
+### Highlighted words
+
+*Settings → Reading* sets which words are highlighted in books and subtitles, and whether common ones are left out: *Not the top 2,000* hides the highlight of the 2,000 most common words, without changing what counts as known.
+
+Click a word and press *Known* beside its translation, or use K, L and I, to mark it. Press again to remove the mark, or Ctrl+Z to undo.
+
 ## Space out sentences
 
 **Tools → Space out sentences** turns a dense PDF or EPUB into an easier-to-read EPUB copy: one sentence at a time with space around it, and long sentences broken at natural pauses. Scanned PDFs without selectable text and copy-protected books can't be converted, and tables or complicated page layouts may come out rough.

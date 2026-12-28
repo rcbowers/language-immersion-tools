@@ -12,7 +12,18 @@ from immersion_app.core.tokenizer import tokenize
 from immersion_app.core.word_forms import WordForms
 
 NOTES_AT_ONCE = 250
+FILLER = 200  # words this common say nothing in a phrase: "a lo", or the ending ました
 Progress = Callable[[int, int], None]
+
+
+def target_bases(text: str, language: str, forms: WordForms) -> set[str]:
+    """Base form of the word a card is about; of a phrase, its words that carry meaning."""
+    found = [forms.look_up(token) for whole in tokenize(text, language) for token in forms.split(whole)
+             if any(character.isalpha() for character in token.text)]
+    if len(found) > 1:
+        rare = [word for word in found if word.rank is None or word.rank > FILLER]
+        found = rare or [max(found, key=lambda word: word.rank)]
+    return {word.base for word in found if word.base}
 
 
 def _quoted(deck: str) -> str:
@@ -47,7 +58,8 @@ def fetch_card_words(decks: Iterable[str], sentence_field: str, language: str, f
             level = CardLevel.MATURE if note.get("noteId") in mature else \
                 CardLevel.REVIEWED if note.get("noteId") in reviewed else CardLevel.ANY
             field = _sentence(note.get("fields") or {}, sentence_field)
-            _add(words.targets, mined_word(field), level, language, forms)
+            for base in target_bases(mined_word(field), language, forms):
+                words.targets[base] = max(words.targets.get(base, 0), int(level))
             _add(words.sentences, plain_text(field), level, language, forms)
     progress(len(notes), len(notes))
     return words

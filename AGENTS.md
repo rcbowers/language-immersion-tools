@@ -195,6 +195,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - `core/word_count_job.py` counts in a process of its own and talks to the window through files in `word-counts/`, a cache that may be deleted. Raise its `VERSION` when counting changes. `media/text_sections.py` reads sources by section, `core/word_count.py` counts.
 - `WordCountService` runs the job and restarts it without the section that crashed it. `KnownWordsState` holds choices, marks and cards for each language; `BookWords` holds the open page. `WordsController` and `WordsDialog` show it; colours of the states come from `Theme.word_state_color`.
 - `core/known_words.py` decides what is known: a mark by hand (`core/word_marks.py`), then the common words, then the cards. Changing the choices needs no new count.
+- `WordHighlighter` (core) decides what is highlighted, `WordHighlightController.shows(word)` answers for pages and subtitles. Call `rebuild()` when something it depends on changes. All words of the cards are read again only for the choices that need them.
 
 ### Languages without spaces
 

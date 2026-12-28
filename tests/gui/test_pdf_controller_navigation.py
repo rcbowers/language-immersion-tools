@@ -66,7 +66,7 @@ def _make_window(dark=False):
         current_source_location="",
         user_data={"recent_files": []},
         appearance_manager=SimpleNamespace(current_mode=AppearanceMode.DARK if dark else AppearanceMode.LIGHT),
-        analytics_vocabulary=set(),
+        analytics_vocabulary=set(), word_highlights=SimpleNamespace(shows=lambda word: False),
         mode_manager=_Recorder(),
         command_bar=_Recorder(),
         pdf_status_bar=_Recorder(),
@@ -290,7 +290,7 @@ def test_click_moves_overlay_without_rerendering(controller_factory, sample_pdf,
 
 def test_word_highlights_cover_words_with_seen_and_new_colours(controller_factory, sample_pdf, qapp):
     controller, window = controller_factory()
-    window.analytics_vocabulary = {"hola"}
+    window.word_highlights.shows = lambda word: word.lower() == "hola"
     _load(controller, sample_pdf)
     controller.render_current_page()
     _settle(qapp, controller)
@@ -298,7 +298,7 @@ def test_word_highlights_cover_words_with_seen_and_new_colours(controller_factor
     items = window._labels["words"]
     assert len(items) == len([w for w in controller.page_words if clean_word(w[4])])
 
-    window.analytics_vocabulary = set()
+    window.word_highlights.shows = lambda word: False
     controller.refresh_word_highlights()  # vocabulary changed: no re-raster needed
     argb = QColor.NameFormat.HexArgb
     seen_colours = {color.name(argb) for _rect, color in items}

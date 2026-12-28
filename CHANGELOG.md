@@ -7,6 +7,9 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ### Added
 - *Tools → Words in a book or show* tells you how many of the different words of a book, a video or a whole folder of subtitles you know. A chart shows how common its words are in the language; click a bar to list them, mark words as known, learning or ignored, and export any list. Also on right-click in the library.
 - You decide what counts as known: words you made cards for, every word in your cards' sentences, the most common 500 to 5,000 words of the language (or your own number), words you mark by hand, and lists from a file. Counting runs in the background, and goes on where it stopped.
+- Reading and Video: choose which words are highlighted in *Settings → Reading*: words you made a card for, all words on your cards with their sentences, words you marked, new words, or nothing. Leave out the most common words of the language if you like (`highlight` and `highlight-skip-common` in `immersion_settings.py`).
+- Reading and Video: mark a word with *Known* beside its translation, or with K (known), L (learning) and I (ignore). Ctrl+Z takes it back.
+- Start page: books and videos whose words were counted show how many of them you know.
 - Screen Miner works on Windows: capture text with a key from any window, and the installer includes the text recognition. On Wayland and macOS, where capturing can't work, the start page and Screen Miner say so and offer pasting and typing.
 - *Tools → Report a problem* prepares a report for GitHub. You see all of it first, and it leaves out what you were reading.
 - The installed app says when a new version is out, with a link in the *Tools* menu. Turn this off in *Settings → General*.
@@ -70,6 +73,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- Reading and Video: all forms of a word on your cards are highlighted, not only the form on the card: a card for *hablar* also highlights *hablaron*.
 - Lookup: the page starts as one box. The translation, example sentence and their buttons appear when there is something to show.
 - Activity: plainer wording, days below the chart, and no empty boxes before you have studied. Tooltips show the shortcuts you chose, and Screen Miner's *Lasso* button is now called *Capture*.
 - Reading and Video: the floating *Shortcuts* panel is gone. *Page complete* is in the bar below the page, the waiting cards and the light/dark switch are under *Tools*, and translating pages ahead is in Settings, *Reading*. The hint below the page is no longer cut off in small windows.

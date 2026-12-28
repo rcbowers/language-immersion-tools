@@ -60,6 +60,12 @@ class PDFStatusBar(QWidget):
         self._legend_labels = []
         self._build_ui()
 
+    def set_highlight(self, name: str) -> None:
+        """What the highlighted words are; empty when none are highlighted."""
+        self._legend_labels[0].setText(name)
+        for part in (self._legend_labels[0], self._legend_boxes[0][0]):
+            part.setVisible(bool(name))
+
     def _build_ui(self):
         """Build the status bar UI."""
         layout = QHBoxLayout(self)
@@ -99,8 +105,7 @@ class PDFStatusBar(QWidget):
         legend_layout.setContentsMargins(0, 0, 0, 0)
         legend_layout.setSpacing(6)
         legend_items = [
-            (Theme.HL_NEW, "New"),
-            (Theme.HL_SEEN, "Learning"),
+            (Theme.HL_SEEN, ""),  # see set_highlight()
             (Theme.HL_SELECTED, "Selected"),
         ]
 
@@ -115,8 +120,7 @@ class PDFStatusBar(QWidget):
             legend_layout.addWidget(text_label, alignment=Qt.AlignmentFlag.AlignVCenter)
             self._legend_labels.append(text_label)
 
-        self.legend.setToolTip("New: not in your Anki deck yet\nLearning: already on a card in your Anki deck\n"
-                               "Selected: the word or phrase you picked")
+        self.legend.setToolTip("Choose which words are highlighted in Settings → Reading")
         center_layout.addWidget(self.legend)
         self.instruction_label = QLabel(
             "Click a word to translate it · Shift+click for a phrase"

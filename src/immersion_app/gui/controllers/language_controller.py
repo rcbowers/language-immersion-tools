@@ -27,6 +27,7 @@ class LanguageController(QObject):
         activate_profiles(window.user_data)
         window.learning_language = code
         self._languages_changed()
+        window.word_highlights.load_forms()
         window.video_controller.set_language(code)
         window.pdf_controller.render_current_page()  # its words depend on the language
         # The other deck may be missing, and its words are the ones to highlight.

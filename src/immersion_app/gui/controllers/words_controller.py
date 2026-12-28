@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from immersion_app.core.book_words import BookWords, write_csv
+from immersion_app.core.book_words import BookWords, percent_known, write_csv
 from immersion_app.core.card_words import fetch_decks_and_fields
 from immersion_app.core.known_words import WordState
 from immersion_app.core.known_words_state import KnownWordsState
@@ -49,6 +49,9 @@ class WordsController(QObject):
         self._request_id = 0
         self._tasks: dict[int, LookupTask] = {}  # kept until their signal has arrived
         self._then: dict[int, tuple] = {}
+        self._percents_id = 0
+        self._percent_tasks: dict[int, LookupTask] = {}
+        known.changed.connect(lambda _language: self.show_library_percents())
         self.book.changed.connect(self._show_book)
         self.counting.progress.connect(self._on_progress)
         self.counting.finished.connect(self._on_counted)
@@ -74,10 +77,42 @@ class WordsController(QObject):
 
     def open_library_item(self, path: str) -> None:
         """A video is counted with the subtitles it was last watched with."""
-        same = os.path.normcase(os.path.abspath(path))
-        subtitles = next((entry.get("srt_path") for entry in get_recent_files(self.window.user_data)
-                          if os.path.normcase(os.path.abspath(entry["path"])) == same), None)
-        self.open(subtitles if subtitles and Path(subtitles).is_file() else path, Path(path).stem)
+        self.open(self._library_sources([path])[path], Path(path).stem)
+
+    def _library_sources(self, paths: list[str]) -> dict[str, str]:
+        def same(path: str) -> str:
+            return os.path.normcase(os.path.abspath(path))
+
+        subtitles = {same(entry["path"]): entry.get("srt_path") for entry in get_recent_files(self.window.user_data)}
+        return {path: found if (found := subtitles.get(same(path))) and Path(found).is_file() else path for path in paths}
+
+    def show_library_percents(self) -> None:
+        """Beside the files on the start page, only for those that were counted before."""
+        if self.window.mode_manager.current_mode != WorkspaceMode.WELCOME:
+            return  # the start page asks again when it is shown
+        language, known, grid = self.window.learning_language, self.known, self.window.welcome_page.library_grid
+        sources = self._library_sources([item["path"] for item in self.window.content_browser_manager.get_all_content()])
+        if not sources or known.is_empty(language):
+            grid.set_known({})
+            return
+        requests = {path: known.request(language, source) for path, source in sources.items()}
+        judge, marks = known.judge(language), dict(known.marks.of(language))
+
+        def read() -> dict[str, int]:
+            results = ((path, load_result(request)) for path, request in requests.items() if (request.folder / "result.json").exists())
+            return {path: percent_known(result, judge, marks) for path, result in results if result is not None}
+
+        self._percents_id += 1
+        task = LookupTask(self._percents_id, read)
+        task.setAutoDelete(False)
+        task.signals.finished.connect(self._on_percents)
+        self._percent_tasks[task.request_id] = task
+        self.thread_pool.start(task)
+
+    def _on_percents(self, request_id: int, percents: dict) -> None:
+        self._percent_tasks.pop(request_id, None)
+        if request_id == self._percents_id:
+            self.window.welcome_page.library_grid.set_known(percents)
 
     def open(self, source: str, title: str = "") -> None:
         language, title = self.window.learning_language, title or Path(source).stem
@@ -131,7 +166,7 @@ class WordsController(QObject):
         panel.choices_changed.connect(self._set_choices)
         panel.sources_requested.connect(self._choose_cards)
         panel.import_requested.connect(self._import)
-        panel.retry_requested.connect(self.read_cards)
+        panel.retry_requested.connect(lambda: self.read_cards())
 
     def _choose_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self.dialog, "Choose a book, video or subtitles", self._folder(),
@@ -195,9 +230,9 @@ class WordsController(QObject):
         self.card_reading.cancel()
 
     # ---- cards -----------------------------------------------------------
-    def read_cards(self) -> None:
+    def read_cards(self, language: str = "") -> None:
         """Read the cards again in the background; the page keeps what it has meanwhile."""
-        self.card_reading.start(self.known.request(self.book.language or self.window.learning_language))
+        self.card_reading.start(self.known.request(language or self.book.language or self.window.learning_language))
         self._show_choices()
 
     def _on_cards_read(self, request, status: CountStatus) -> None:
@@ -257,9 +292,7 @@ class WordsController(QObject):
         self._show_list()
 
     def _nothing_known(self) -> bool:
-        """No cards, marks or common words yet: "0%" would only say that."""
-        language = self.book.language
-        return not (self.known.cards(language) or self.known.marks.of(language) or self.known.choices(language).common_limit)
+        return self.known.is_empty(self.book.language)
 
     def _show_choices(self) -> None:
         if self.dialog is None or self.book.result is None:

@@ -141,6 +141,7 @@ class ContentBrowserGrid(QWidget):
         self.preview_generator = preview_generator
         self._thread_pool = QThreadPool.globalInstance()
         self._dirty = False
+        self._known: dict[str, int] = {}
         self._setup_ui()
         self._connect_signals()
 
@@ -232,10 +233,18 @@ class ContentBrowserGrid(QWidget):
                 item.clicked.connect(self.content_selected.emit)
                 item.remove_requested.connect(self._on_remove_requested)
                 item.words_requested.connect(self.words_requested.emit)
+                item.set_known(self._known.get(item.file_path))
                 self.grid_layout.addWidget(item)
 
                 # Load preview (sync from cache or async generation)
                 self._load_preview_for_item(item, content_data)
+
+    def set_known(self, percents: dict[str, int]) -> None:
+        """Share of known words by file, for the files that were counted."""
+        self._known = percents
+        for i in range(self.grid_layout.count()):
+            if isinstance(item := self.grid_layout.itemAt(i).widget(), ContentBrowserItem):
+                item.set_known(percents.get(item.file_path))
 
     def _load_preview_for_item(self, item: ContentBrowserItem, content_data: dict):
         """Load preview for a content item (sync from cache or async generation)."""

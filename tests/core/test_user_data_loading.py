@@ -84,6 +84,8 @@ def test_bad_values_are_normalised(state):
         "check_updates": True,
         "video_volume": 100,
         "pause_on_click": True,
+        "highlight_words": "targets",
+        "highlight_skip_common": 0,
         "shortcuts": {},
         "reading_text_size": 100,
         "reading_font": "book",

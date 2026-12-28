@@ -17,6 +17,7 @@ class TranslationPopover(QWidget):
     closed = Signal()
     alternative_chosen = Signal(str)
     retry_requested = Signal()
+    known_clicked = Signal()
 
     def __init__(self, parent=None):
         # Make this a frameless tool window that floats above native widgets
@@ -55,6 +56,13 @@ class TranslationPopover(QWidget):
         self.edit_button.setFixedHeight(26)
         self.edit_button.clicked.connect(self.edit_requested.emit)
         layout.addWidget(self.edit_button)
+
+        self.known_button = QPushButton("Known")
+        set_tip(self.known_button, "I know this word ({mark-known})\nClick again to remove the mark")
+        self.known_button.setFixedHeight(26)
+        self.known_button.clicked.connect(lambda: self.known_clicked.emit())
+        self.known_button.hide()
+        layout.addWidget(self.known_button)
 
         self.retry_button = QPushButton("Retry")
         self.retry_button.setToolTip("Try to translate this again")
@@ -107,6 +115,7 @@ class TranslationPopover(QWidget):
         self.add_button.setStyleSheet(Theme.get_button_style("compact_accent"))
         self.edit_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.retry_button.setStyleSheet(Theme.get_button_style("secondary"))
+        self.known_button.setStyleSheet(Theme.get_button_style("secondary"))
         for button in getattr(self, "alternative_buttons", []):
             button.setStyleSheet(Theme.get_button_style("secondary"))
 
@@ -124,6 +133,13 @@ class TranslationPopover(QWidget):
         self._show_state(meaning, word, failed=False, alternatives=alternatives)
         self.add_button.setEnabled(not pending)
         self.edit_button.setEnabled(not pending)
+
+    def set_mark(self, mark: str | None) -> None:
+        """How the word is marked: a state, "" for not at all, None when it can't be marked (a phrase)."""
+        self.known_button.setVisible(mark is not None)
+        self.known_button.setText({"known": "Known ✓", "learning": "Learning ✓", "ignored": "Ignored ✓"}.get(mark, "Known"))
+        self.layout().activate()
+        self.adjustSize()
 
     def set_error(self, reason: str, details: str = ""):
         """Say why there is no translation and offer to try again."""

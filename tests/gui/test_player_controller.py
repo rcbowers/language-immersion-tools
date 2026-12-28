@@ -23,7 +23,7 @@ def setup(qtbot, monkeypatch):
     window.media_player = MagicMock()
     window.media_player.duration.return_value = 60_000
     window.media_player.position.return_value = 2_000
-    page = VideoPage(set())
+    page = VideoPage()
     qtbot.addWidget(page)
     video = MagicMock(current_video_path="/films/film.mkv")
     video.video_service = SimpleNamespace(subtitle_offset_ms=0)
