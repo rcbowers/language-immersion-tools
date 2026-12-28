@@ -79,6 +79,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- Android: the app is now called *Immersion Tools Beta*. It installs over the old one and keeps your books and settings.
 - Android: translations are into your phone's language if the app knows it, instead of always English.
 - Android: *Log immersion* shows only once it is switched on in *Settings*. It stays on if you had already chosen a vault folder.
 - Android: the book you were reading opens again at its place after Android has closed the app in the background.

@@ -288,7 +288,7 @@ class WordsModel(
     // ---- marks ---------------------------------------------------------------------------
 
     /** Mark base forms, each with its own state; [WordState.NEW] removes the mark. */
-    fun mark(language: String, states: Map<String, WordState>, said: String) {
+    fun mark(language: String, states: Map<String, WordState>, said: String?) {
         val old = marks[language].orEmpty()
         val now = old + states.filterValues { it != WordState.NEW } - states.filterValues { it == WordState.NEW }.keys
         if (now == old) return
@@ -306,6 +306,9 @@ class WordsModel(
             else -> "“$base” is marked as ${state.name.lowercase()}."
         },
     )
+
+    /** From the page, where the button itself shows the mark and takes it back. */
+    fun markQuietly(language: String, base: String, state: WordState) = mark(language, mapOf(base to state), null)
 
     fun undo() {
         val (language, old) = before ?: return

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the debug app and install it on the phone, over Wi-Fi or USB, keeping its data.
+# Build the beta app and install it on the phone, over Wi-Fi or USB, keeping its data.
 # Set ANDROID_SERIAL to choose a device when several are connected.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -13,6 +13,10 @@ adb="$(command -v adb || echo "$ANDROID_HOME/platform-tools/adb")"
 apk=app/build/outputs/apk/debug/app-debug.apk
 
 ./gradlew :app:assembleDebug
+version="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)"
+named="app/build/outputs/immersion-tools-$version.apk"
+cp "$apk" "$named"
+apk="$named"
 
 # A paired phone connects by itself, a few seconds after adb starts.
 serial="${ANDROID_SERIAL:-}"

@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import androidx.compose.ui.platform.LocalContext
 import app.immersiontools.core.translationLanguage
 import app.immersiontools.core.LANGUAGES
 import app.immersiontools.core.languageName
@@ -78,6 +79,8 @@ fun SettingsScreen(
                 )
             }
             log()
+            val context = LocalContext.current
+            Hint("Version ${remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }}")
         }
     }
 }

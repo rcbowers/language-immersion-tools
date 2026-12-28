@@ -276,7 +276,7 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
                         )
                         Screen.BOOK -> BookScreen(
                             reader, look, target.deck, downloading, ::add, { choosingDeck = DeckChoice.CHANGE }, ::fix, if (logging) ::openLog else null,
-                            { words.marks[cardLanguage]?.get(it) }, { base, state -> words.mark(cardLanguage, base, state) },
+                            { words.marks[cardLanguage]?.get(it) }, { base, state -> words.markQuietly(cardLanguage, base, state) },
                             { reader.narrator.pause(); reader.open?.info?.let(words::open) }, ::openSettings, ::back,
                         )
                         Screen.CAMERA -> CameraScreen(

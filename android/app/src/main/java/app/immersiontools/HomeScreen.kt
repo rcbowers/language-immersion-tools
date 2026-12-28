@@ -64,7 +64,7 @@ fun HomeScreen(
             Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Immersion Tools", Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
+            Text("Immersion Tools Beta", Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
             if (waitingCards > 0) MessageBox(
                 "${cardCount(waitingCards)} waiting for AnkiDroid", LocalExtraColors.current.warningContainer, LocalExtraColors.current.onWarningContainer,
                 action = "Show", onAction = onWaiting,
