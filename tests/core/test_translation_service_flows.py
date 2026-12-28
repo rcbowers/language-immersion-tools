@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from immersion_app.core import online_prefetch as op
@@ -482,3 +484,28 @@ def test_same_source_and_target_language_is_explained():
     backend = AutomaticBackend(None, None, "en", "en", lambda _mode: None, {})
     with pytest.raises(RuntimeError, match="both English"):
         backend.translate("Hola")
+
+
+def test_a_word_gets_the_meaning_its_sentence_uses(pools):
+    main, _prefetch = pools
+    service = ts.TranslationService("es", "en", thread_pool=main)
+    texts = {"banco": "bank", "Se sentó en el banco.": "He sat on the bench."}
+    offline = SimpleNamespace(
+        translate=lambda text, *_codes: texts[text], alternatives=lambda *_: ["bank", "Bench", "bench"])
+    service._offline_backend, service._online_backend = offline, _Backend()
+    translate = service.word_translator([["Se sentó en el banco."]])
+    assert translate("banco") == "bench"
+
+    def broken(*_args):
+        raise RuntimeError("no alternatives")
+
+    offline.alternatives = broken
+    assert translate("banco") == "bank"
+
+
+def test_a_word_translated_online_is_left_as_it_is(pools):
+    main, _prefetch = pools
+    service = ts.TranslationService("es", "en", mode="online", thread_pool=main)
+    service._online_backend = online = _Backend()
+    assert service.word_translator([["Se sentó en el banco."]])("banco") == "<banco>"
+    assert [call[0] for call in online.calls] == ["banco"]

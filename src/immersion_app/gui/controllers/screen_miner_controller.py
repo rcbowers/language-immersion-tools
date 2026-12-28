@@ -9,7 +9,7 @@ from PySide6.QtGui import QCursor, QGuiApplication, QPixmap
 
 from immersion_app.core.capture_support import capture_problem
 from immersion_app.core.lookup_tasks import LookupTask
-from immersion_app.core.screen_miner_service import build_card, gloss_query, translation_blocks
+from immersion_app.core.screen_miner_service import build_card, gloss_query, pasted_line, translation_blocks
 from immersion_app.core.screen_miner_state import ScreenMinerState
 from immersion_app.core.tokenizer import tokenize
 from immersion_app.core.user_messages import explain_card_problem
@@ -126,15 +126,15 @@ class ScreenMinerController(QObject):
         self._run(self._capture_id, work, self._on_text_read, self._on_read_failed)
 
     def paste_text(self) -> None:
-        """Use the clipboard text as the line."""
-        line = self._tidy(QGuiApplication.clipboard().text())
+        """Use the clipboard text as the line, without its line breaks."""
+        line = pasted_line(QGuiApplication.clipboard().text())
         if not line:
             self.state.set_status("There is no text on the clipboard.", "warning")
             return
         self.state.set_collapsed(False)
         language = self._language()
         self._new_line()
-        self._show_line(line, tokenize(line, language), language, split_lines=True)
+        self._show_line(line, tokenize(line, language), language)
 
     def clear_line(self) -> None:
         self._new_line()  # drops any result still on its way
@@ -230,7 +230,8 @@ class ScreenMinerController(QObject):
             state.set_gloss(self._glosses[query])
             return
         capture_id = self._capture_id
-        translate = self.translator.translator()
+        blocks = translation_blocks(state.line, state.language, split_lines=state.split_lines)
+        translate = self.translator.word_translator(blocks)
         self._run(
             self._gloss_request,
             lambda: (capture_id, query, translate(query)),

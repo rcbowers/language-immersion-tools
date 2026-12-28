@@ -72,13 +72,13 @@ def _carries_on(piece: str, rest: str, prose: bool) -> bool:
     return bool(_PROSE_NOT_AN_END.search(piece) or _INITIAL.search(piece))
 
 
-def _is_unspaced(text: str) -> bool:
+def is_unspaced(text: str) -> bool:
     return len(_CJK.findall(text)) * 3 > len(text)
 
 
 def split_steps(sentence: str) -> list[str]:
     """A long sentence as pieces that each end at a natural pause; a short one unchanged."""
-    if _is_unspaced(sentence):
+    if is_unspaced(sentence):
         size, limit, minimum = len, STEP_SENTENCE_CHARS, MIN_STEP_CHARS
         pattern, joiner = _CJK_PAUSE, ""
     else:

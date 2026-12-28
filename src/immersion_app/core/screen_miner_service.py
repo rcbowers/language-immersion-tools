@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from immersion_app.core.mining_card import MiningCard
-from immersion_app.core.sentence_splitter import split_sentences
+from immersion_app.core.sentence_splitter import is_unspaced, split_sentences
 from immersion_app.core.tokenizer import UNSPACED_LANGUAGES, Token
 
 Selection = tuple[int, int]  # first and last token index, inclusive
@@ -21,10 +21,15 @@ def join_lines(text: str, language: str) -> str:
     return ("" if language in UNSPACED_LANGUAGES else " ").join(lines)
 
 
+def pasted_line(text: str) -> str:
+    """Pasted text on one line. Subtitles are broken anywhere, and half a sentence is translated badly."""
+    return join_lines(text, "ja" if is_unspaced(text) else "")
+
+
 def translation_blocks(line: str, language: str, *, split_lines: bool) -> list[list[str]]:
     """The sentences to translate one at a time (MarianMT drops sentences from longer input).
 
-    Each block becomes one line of the translation. Pasted line breaks are kept
+    Each block becomes one line of the translation. Typed line breaks are kept
     (``split_lines``); a captured subtitle is usually one sentence wrapped over
     two lines, so only a leading dash (a new speaker) starts a new block there.
     """

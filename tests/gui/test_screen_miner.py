@@ -62,6 +62,10 @@ class FakeTranslator:
     def translator(self):
         return self.translate
 
+    def word_translator(self, blocks):
+        self.word_blocks = blocks
+        return self.translate
+
     def block_translator(self, blocks):
         return lambda: self.translate_blocks(blocks, "")
 
@@ -168,12 +172,12 @@ def test_pasted_text_becomes_the_line(app_parts, qtbot):
     window, state, _controller, _anki, pool, _ocr = app_parts
     QGuiApplication.clipboard().setText("  Hola mundo \n\n adiós \n")
     window.paste_requested.emit()
-    assert state.line == "Hola mundo\nadiós" and state.translating
+    assert state.line == "Hola mundo adiós" and state.translating
     pool.drain()
-    assert state.translation == "EN(Hola mundo)\nEN(adiós)"
+    assert state.translation == "EN(Hola mundo adiós)"
     QGuiApplication.clipboard().setText("   ")
     window.paste_requested.emit()
-    assert state.line == "Hola mundo\nadiós" and "clipboard" in state.status
+    assert state.line == "Hola mundo adiós" and "clipboard" in state.status
 
 
 def test_typed_text_becomes_the_line(app_parts, qtbot):

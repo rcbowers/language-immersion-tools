@@ -8,7 +8,7 @@ import sys
 import pytest
 
 from immersion_app.core import anki, anki_service
-from immersion_app.core.screen_miner_service import build_card, gloss_query, join_lines, translation_blocks
+from immersion_app.core.screen_miner_service import build_card, gloss_query, join_lines, pasted_line, translation_blocks
 from immersion_app.core.screen_miner_settings import ScreenMinerSettings, parse_hotkey
 from immersion_app.core.screen_miner_state import ScreenMinerState
 from immersion_app.core.tokenizer import tokenize
@@ -153,7 +153,7 @@ def test_add_result_survives_a_busy_ui_thread(qtbot, monkeypatch):
     qtbot.waitUntil(lambda: len(received) == 10, timeout=2000)
 
 
-def test_each_sentence_is_translated_and_pasted_lines_are_kept():
+def test_each_sentence_is_translated_and_typed_lines_are_kept():
     text = "¿Dónde estás? Te busqué.\nEl Sr. García\nno está… creo."
     assert translation_blocks(text, "es", split_lines=True) == [
         ["¿Dónde estás?", "Te busqué."], ["El Sr. García"], ["no está… creo."],
@@ -162,3 +162,10 @@ def test_each_sentence_is_translated_and_pasted_lines_are_kept():
     assert translation_blocks("Fui a ver a\nMaría ayer.", "es", split_lines=False) == [["Fui a ver a María ayer."]]
     assert translation_blocks("- ¿Vienes?\n- No.", "es", split_lines=False) == [["- ¿Vienes?"], ["- No."]]
     assert translation_blocks("どこ？ここだ。\nうん", "ja", split_lines=True) == [["どこ？", "ここだ。"], ["うん"]]
+
+
+def test_pasted_text_goes_on_one_line():
+    assert pasted_line(" No creo que a nadie \r\n\n le importe\u2028eso.\n") == "No creo que a nadie le importe eso."
+    assert pasted_line("- ¿Vienes?\n- No.") == "- ¿Vienes? - No."
+    assert pasted_line("映画を\n見た") == "映画を見た"
+    assert pasted_line(" \n ") == ""

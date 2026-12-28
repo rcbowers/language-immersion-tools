@@ -10,6 +10,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 from immersion_app.core.fallback_translator import AutomaticBackend
 from immersion_app.core.signals import safe_emit
+from immersion_app.core.word_in_context import meaning_in_context
 from immersion_app.core.lookup_tasks import LookupTask
 
 from immersion_app.core.online_prefetch import OnlinePrefetcher
@@ -240,6 +241,27 @@ class TranslationService(QObject):
         translate = self.translator()
         joiner = "" if self.native_language in UNSPACED_LANGUAGES else " "
         return lambda: "\n".join(joiner.join(translate(sentence).strip() for sentence in block) for block in blocks)
+
+    def word_translator(self, blocks: list[list[str]]):
+        """Capture the translation of a word or phrase from the sentences in ``blocks``, for a worker.
+
+        Alone, "banco" is always a bank. Offline, the translator has other meanings to offer, and the
+        translation of the sentence shows which one fits.
+        """
+        backend, translate, sentence = self._get_translation_backend(), self.translator(), self.block_translator(blocks)
+
+        def translate_word(text: str) -> str:
+            alone = translate(text)
+            if not wants_alternatives(text):
+                return alone
+            try:
+                candidates = backend.alternatives(text)
+                return meaning_in_context(text, [alone, *candidates], sentence()) if candidates else alone
+            except Exception as exc:  # the word by itself was translated
+                logger.warning("Could not compare a word with its sentence: %s", exc)
+                return alone
+
+        return translate_word
 
     def translate_blocks(self, blocks: list[list[str]], language: str) -> str:
         return self.block_translator(blocks)()

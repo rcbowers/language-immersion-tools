@@ -17,7 +17,7 @@ class ScreenMinerState(QObject):
         super().__init__(parent)
         self.line = ""
         self.language = ""
-        self.split_lines = False  # pasted text: translate line by line
+        self.split_lines = False  # typed text: translate line by line
         self.tokens: tuple[Token, ...] = ()
         self.translation = ""
         self.translating = False
