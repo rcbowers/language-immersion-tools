@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.screen_fit import resize_to_fit
 
 
 class ReportDialog(QDialog):
@@ -15,7 +16,7 @@ class ReportDialog(QDialog):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.setWindowTitle("Report a problem")
-        self.resize(Theme.HELP_WIDTH, Theme.HELP_HEIGHT)
+        resize_to_fit(self, Theme.HELP_WIDTH, Theme.HELP_HEIGHT)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*[Theme.DIALOG_MARGIN] * 4)
         layout.setSpacing(Theme.DIALOG_SPACING)

@@ -12,6 +12,7 @@ from immersion_app.core.book_words import ALL, NAMES, BookWord
 from immersion_app.core.known_words import Summary, WordState, band_name
 from immersion_app.core.word_count_service import CountStatus
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.screen_fit import resize_to_fit
 from immersion_app.gui.widgets.known_choices_panel import KnownChoicesPanel
 from immersion_app.gui.widgets.no_scroll_combo import NoScrollComboBox
 from immersion_app.gui.widgets.word_histogram import WordHistogram
@@ -73,7 +74,7 @@ class WordsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Words in a book or show")
-        self.resize(Theme.WORDS_DIALOG_WIDTH, Theme.WORDS_DIALOG_HEIGHT)
+        resize_to_fit(self, Theme.WORDS_DIALOG_WIDTH, Theme.WORDS_DIALOG_HEIGHT)
         self.stack = QStackedWidget()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*[Theme.DIALOG_MARGIN] * 4)

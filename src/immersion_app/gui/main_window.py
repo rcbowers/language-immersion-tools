@@ -90,6 +90,7 @@ from immersion_app.gui.widgets.startup_overlay import StartupOverlay
 from immersion_app.gui.widgets.video_page import VideoPage
 from immersion_app.gui.widgets.welcome_page import WelcomePage
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.title_bars import match_title_bars
 from immersion_app.media.subtitle_parser import SUBTITLE_SUFFIXES
 
 SUBTITLE_FILE_FILTER = f"Subtitles ({' '.join('*' + suffix for suffix in SUBTITLE_SUFFIXES)})"
@@ -406,6 +407,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self._apply_theme(refresh_pdf=True)
 
     def _apply_theme(self, refresh_pdf: bool = True):
+        match_title_bars()
         self.setStyleSheet(f"QMainWindow {{ background-color: {Theme.BG}; }}")
         for part in (
             self.command_bar, self.translation_popover, self.pdf_page, self.video_page, self.welcome_page, self.lookup_page,

@@ -69,6 +69,10 @@ class VideoPage(QWidget):
         self.offset_label.show()
         self._offset_hide_timer.start(OFFSET_SHOWN_MS)
 
+    def height_below_picture(self) -> int:
+        """The subtitle and the controls."""
+        return sum(part.height() for part in (self.subtitle_label, self.offset_label, self.transport_bar) if part.isVisible())
+
     def set_scale(self, scale: float):
         self.transport_bar.set_scale(scale)
         self.subtitle_label.set_preferred_point_size(SUBTITLE_POINT_SIZE * scale)

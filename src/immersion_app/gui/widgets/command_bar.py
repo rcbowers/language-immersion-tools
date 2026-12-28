@@ -4,7 +4,7 @@ Command bar widget for the top of the application.
 Provides recent files access, document title, stats, and settings access.
 """
 
-from PySide6.QtCore import Qt, Signal, QPoint
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import (
     QWidget,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.elided_label import ElidedLabel
 from immersion_app.gui.widgets.language_button import LanguageButton
 from immersion_app.gui.widgets.mode_switch_button import ModeSwitchButton
 from immersion_app.gui.widgets.shortcut_tip import set_tip
@@ -34,10 +35,10 @@ class TitleWidget(QWidget):
         layout.setSpacing(2)
 
         # Title
-        self.title_label = QLabel("No document loaded")
+        self.title_label = ElidedLabel("No document loaded")
 
         # Subtitle
-        self.subtitle_label = QLabel("")
+        self.subtitle_label = ElidedLabel("")
         self.refresh_theme()
 
         layout.addWidget(self.title_label)
@@ -98,6 +99,9 @@ class StatsChip(QLabel):
 class CommandBar(QWidget):
     """
     Top command bar with recent files, title, stats, and settings.
+
+    In a narrow window the title is cut, and the translator's name and the card counts give way, so the bar never
+    makes the window wider than the screen.
     """
 
     open_requested = Signal()
@@ -117,6 +121,7 @@ class CommandBar(QWidget):
 
         self.user_data = user_data
         self._total_pages = 0
+        self._translation_wanted = True
         self.setFixedHeight(Theme.COMMAND_BAR_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
@@ -258,6 +263,41 @@ class CommandBar(QWidget):
         layout.addWidget(self.help_button)
         self.refresh_theme()
 
+    # ---- fitting a narrow window ---------------------------------------
+    def _extras(self) -> tuple[tuple[QWidget, bool], ...]:
+        """What gives way, the most useful first: (widget, whether it is wanted now)."""
+        return (self.stats_chip, True), (self.translation_label, self._translation_wanted)
+
+    def _room_for(self, widget: QWidget) -> int:
+        return widget.minimumSizeHint().width() + self.layout().spacing()
+
+    def _smallest_width(self) -> int:
+        shown = sum(self._room_for(widget) for widget, _wanted in self._extras() if not widget.isHidden())
+        return self.layout().minimumSize().width() - shown
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(self._smallest_width(), super().minimumSizeHint().height())
+
+    def _fit(self) -> None:
+        room = self.width() - self._smallest_width()
+        for widget, wanted in self._extras():
+            needed = self._room_for(widget)
+            fits = wanted and needed <= room
+            if fits:
+                room -= needed
+            if fits == widget.isHidden():
+                widget.setVisible(fits)
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._fit()
+
+    def event(self, event):
+        handled = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest:  # a text or a button changed
+            self._fit()
+        return handled
+
     def refresh_theme(self):
         """Reapply command bar styles for the active theme."""
         Theme.apply_command_bar_style(self)
@@ -326,7 +366,8 @@ class CommandBar(QWidget):
     def set_page_info(self, current: int, total: int):
         """Show/update PDF page controls. Pass total=0 to hide."""
         visible = total > 0
-        self.translation_label.setVisible(not visible)
+        self._translation_wanted = not visible
+        self._fit()
         self.page_prev_button.setVisible(visible)
         self.page_current_input.setVisible(visible)
         self.page_total_label.setVisible(visible)

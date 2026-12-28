@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
@@ -18,13 +18,23 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from immersion_app.core.screen_miner_service import pasted_line
 from immersion_app.core.screen_miner_settings import PASTE_HOTKEY
 from immersion_app.core.screen_miner_state import ScreenMinerState
 from immersion_app.core.tokenizer import UNSPACED_LANGUAGES
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.line_icons import button_icon
 from immersion_app.gui.widgets.mode_switch_button import MODE_CHOICES, ModeSwitchButton
 from immersion_app.gui.widgets.ruby_line import RubyLine
+
+
+class LineEditor(QPlainTextEdit):
+    """Pasted text goes on one line; Shift+Enter still starts a new one."""
+
+    def insertFromMimeData(self, source):  # noqa: N802
+        if source.hasText():
+            self.insertPlainText(pasted_line(source.text()))
 
 
 class ScreenMinerWindow(QWidget):
@@ -85,8 +95,8 @@ class ScreenMinerWindow(QWidget):
         layout.setContentsMargins(Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN, Theme.DIALOG_MARGIN)
         layout.setSpacing(Theme.DIALOG_SPACING)
 
-        header = QHBoxLayout()
-        self.lasso_button = self._button("⛶ Capture", "Drag over text on screen (L)", self.lasso_requested)
+        self._header = header = QHBoxLayout()
+        self.lasso_button = self._button("Capture", "Drag over text on screen (L)", self.lasso_requested)
         self.paste_button = self._button(
             "Paste", f"Use the text on the clipboard (Ctrl+V, or {PASTE_HOTKEY} from any window)", self.paste_requested
         )
@@ -94,7 +104,8 @@ class ScreenMinerWindow(QWidget):
         self.clear_button = self._button("Clear", "Clear the line (Delete)", self.line_clear_requested)
         self.edit_button = self._button("Edit", "Fix the recognised text (E)", self.edit_requested)
         self.add_button = self._button("Add card", "Add to Anki (Ctrl+Enter)", self.add_requested)
-        self.settings_button = self._button("⚙", "Settings (Ctrl+,)", self.settings_requested)
+        self.settings_button = self._button("", "Settings (Ctrl+,)", self.settings_requested)
+        self.settings_button.setAccessibleName("Settings")
         self.help_button = self._button("?", "Keyboard shortcuts (F1)", self.help_requested)
         self.collapse_button = self._button("⇥", "Hide to the screen edge (H)", self.collapse_requested)
         self.mode_button = ModeSwitchButton()
@@ -124,7 +135,7 @@ class ScreenMinerWindow(QWidget):
         self.ruby_line.token_clicked.connect(self.token_clicked)
         layout.addWidget(self.ruby_line)
 
-        self.editor = QPlainTextEdit()
+        self.editor = LineEditor()
         self.editor.setFixedHeight(Theme.SCREEN_MINER_EDITOR_HEIGHT)
         self.editor.installEventFilter(self)
         layout.addWidget(self.editor)
@@ -318,6 +329,14 @@ class ScreenMinerWindow(QWidget):
         ):
             button.setStyleSheet(Theme.get_button_style("ghost"))
         self.mode_button.refresh_theme("ghost")
+        self.settings_button.setIcon(button_icon("settings", Theme.TEXT_SOFT, Theme.SCREEN_MINER_ICON_SIZE))
+        self.settings_button.setIconSize(QSize(Theme.SCREEN_MINER_ICON_SIZE, Theme.SCREEN_MINER_ICON_SIZE))
+        # Fonts are wider on some systems: never narrower than the buttons.
+        needed = 2 * Theme.DIALOG_MARGIN + len(self._header_buttons) * self._header.spacing()
+        for button in self._header_buttons:
+            button.ensurePolished()
+            needed += button.sizeHint().width()
+        self.setMinimumWidth(max(Theme.SCREEN_MINER_MIN_WIDTH, needed))
         for separator in (self.top_separator, self.bottom_separator):
             separator.setStyleSheet(f"background-color: {Theme.BORDER_STRONG}; border: none;")
         self.editor.setStyleSheet(

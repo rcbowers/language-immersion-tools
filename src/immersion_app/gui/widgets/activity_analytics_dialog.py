@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.screen_fit import resize_to_fit
 from immersion_app.gui.widgets.touch_gestures import enable_touch_scrolling
 
 
@@ -149,7 +150,7 @@ class ActivityAnalyticsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Activity")
-        self.resize(1040, 760)
+        resize_to_fit(self, 1040, 760)
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(0, 0, 0, 0)

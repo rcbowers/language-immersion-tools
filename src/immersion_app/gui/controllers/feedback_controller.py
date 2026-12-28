@@ -62,7 +62,9 @@ class FeedbackController(QObject):
         return QRect(self.window.mapToGlobal(QPoint(0, 0)), self.window.size())
 
     def _bottom_margin(self) -> int:
-        """Clear of the bar at the bottom of the reading and video pages."""
+        """Clear of the bar at the bottom of the reading and video pages, and of the subtitle line."""
+        if self.window.video_page.isVisible():
+            return self.window.video_page.height_below_picture() + Theme.DIALOG_MARGIN
         return Theme.STATUS_BAR_HEIGHT + Theme.DIALOG_MARGIN
 
     def reposition(self) -> None:

@@ -64,7 +64,7 @@ Text is read on your computer by RapidOCR (PaddleOCR models), which handles pixe
 |---|---|
 | Ctrl+Shift+Space (works from the video player) | Capture: the screen freezes, drag over the subtitle |
 | Ctrl+Alt+V (works from any window) | Use copied text without switching to Screen Miner |
-| Ctrl+V (or *Paste*) | Use copied text instead of a capture |
+| Ctrl+V (or *Paste*) | Use copied text instead of a capture; line breaks are removed |
 | H (or ⇥) | Hide to a tab on the screen edge; click the tab to come back |
 | T (or *Type*), then Enter | Type any text to translate (Shift+Enter: new line, Esc: cancel) |
 | Delete (or *Clear*) | Clear the line |
@@ -76,7 +76,7 @@ Text is read on your computer by RapidOCR (PaddleOCR models), which handles pixe
 | Ctrl+1 / Ctrl+2 / Ctrl+4 (or *Mode*) | Switch to Reading / Video / Lookup |
 | Ctrl+, / F1 / Ctrl+Q | Settings / shortcuts / return to the start page |
 
-Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. Languages, automatic translation and Anki settings are shared across all immersion modes; the capture key is set in *Settings → Screen Miner*. Players with DRM protection may capture as a black image.
+Cards have the same format as the rest of the app and are tagged `source:screen`. If Anki isn't running they go to the offline queue. With the offline translator, the translation of a selected word is the meaning its sentence uses. Languages, automatic translation and Anki settings are shared across all immersion modes; the capture key is set in *Settings → Screen Miner*. Players with DRM protection may capture as a black image.
 
 ## Translation
 

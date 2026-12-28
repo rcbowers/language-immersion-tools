@@ -88,6 +88,8 @@ class MyWidget(QWidget):
 - [ ] ALL spacing uses `Theme.*_HEIGHT` or `Theme.*_WIDTH`
 - [ ] Use `Theme.get_button_style()` for buttons
 - [ ] Use `Theme.get_label_style()` for labels
+- [ ] Icons on buttons come from `button_icon()` (`gui/widgets/line_icons.py`), not from characters: Windows shows many as coloured emoji. Ticks and dropdown arrows are pictures made by `tools/draw_control_images.py`
+- [ ] Every window must fit 1280 x 670: open larger dialogs with `resize_to_fit()`, and let bars give way (`CommandBar._fit`)
 
 ### Async Operations
 
@@ -154,6 +156,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Lookup uses `lookup_service.py`, `lookup_state.py`, `lookup_recent.py`, `lookup_tasks.py`, `word_suggestions.py`, `LookupController` and `LookupPanel`. Reference translations are separate from card drafts, and reading position determines the nearest match.
 - Screen Miner uses `ScreenWorkspaceController` for the floating window and hotkey lifecycle, `ScreenMinerController` for capture/mining, `screen_miner_service.py` for context and card building, `screen_miner_state.py`, `screen_miner_settings.py`, `tokenizer.py` and `integrations/ocr_backends.py`. Only hotkey, geometry and the invisible color scheme have their own settings file.
 - OCR is `ScreenOcr`: `NeuralOcr` (RapidOCR, for pixel fonts) with `TesseractOcr` as fallback. Keep the detector's `limit_type=max`; the default takes seconds on small captures.
+- `TranslationService.word_translator(blocks)` translates a word as its sentence uses it (`core/word_in_context.py` picks among the offline translator's alternatives). Pasted text goes through `pasted_line`; only typed line breaks are kept.
 - `GlobalHotkey` uses `RegisterHotKey` on Windows and an X11 grab on Linux. `core/capture_support.capture_problem()` says where capturing can't work; ask it, not `sys.platform`. The PyInstaller spec downloads the OCR models (`NeuralOcr.load_all`) and bundles them.
 - `immerse <mode>` is parsed in `app.parse_args` and opened by `gui/controllers/startup.py`. Collapsed state lives in `ScreenMinerState.collapsed`; `ScreenMinerTab` is the edge tab.
 - `run_immersion.sh` sets `IMMERSION_DETACH=1`; `core/detach.py` then frees the terminal and sends raw output to `logs/launcher.log`. Use `--terminal` to see the log live. `scripts/install_menu_entry.sh` writes the Linux menu entry; its `StartupWMClass` must equal the application name set in `app.main`.

@@ -3,8 +3,12 @@
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QWidget
 import re
+from pathlib import Path
 
 from immersion_app.core.appearance_manager import AppearanceManager
+
+
+_CONTROL_IMAGES = Path(__file__).parent / "assets" / "controls"  # made by tools/draw_control_images.py
 
 
 class Theme:
@@ -241,6 +245,10 @@ class Theme:
 
     # Dialog layout
     DIALOG_MARGIN = 20
+    ELIDED_LABEL_MIN_WIDTH = 60
+    # Room for a window's title bar and borders on the screen
+    WINDOW_FRAME_WIDTH = 16
+    WINDOW_FRAME_HEIGHT = 44
     DIALOG_SPACING = 12
     SETTINGS_DIALOG_WIDTH = 760
     SETTINGS_DIALOG_HEIGHT = 600
@@ -250,6 +258,7 @@ class Theme:
     QUEUE_DIALOG_WIDTH = 640
     QUEUE_DIALOG_HEIGHT = 440
     CARD_EDIT_DIALOG_WIDTH = 460
+    COMBO_ARROW_WIDTH = 24
     WORDS_DIALOG_WIDTH = 1040
     WORDS_DIALOG_HEIGHT = 780
     WORDS_CHOICES_WIDTH = 300
@@ -310,6 +319,7 @@ class Theme:
     # Screen Miner floating window
     SCREEN_MINER_WIDTH = 640
     SCREEN_MINER_MIN_WIDTH = 640
+    SCREEN_MINER_ICON_SIZE = 16
     SCREEN_MINER_LINE_FONT_PX = 17
     SCREEN_MINER_GLOSS_FONT_PX = 14
     SCREEN_MINER_EDITOR_HEIGHT = 80
@@ -592,6 +602,50 @@ class Theme:
         """
 
     @staticmethod
+    def control_image(name: str, color: str) -> str:
+        """``url(…)`` of a tick or arrow, light or dark like the text colour ``color``."""
+        tone = "light" if QColor(color).lightnessF() > 0.5 else "dark"
+        return f'url("{(_CONTROL_IMAGES / f"{name}-{tone}.png").as_posix()}")'
+
+    @staticmethod
+    def _get_check_indicator_style(size: int) -> str:
+        return f"""
+            QCheckBox::indicator {{
+                width: {size}px;
+                height: {size}px;
+                border: 2px solid {Theme.BORDER_STRONG};
+                border-radius: 4px;
+                background-color: {Theme.SURFACE_ALT};
+            }}
+            QCheckBox::indicator:checked {{
+                background-color: {Theme.ACCENT};
+                border-color: {Theme.ACCENT};
+                image: {Theme.control_image("tick", Theme.ACCENT_TEXT)};
+            }}
+            QCheckBox::indicator:hover {{
+                border-color: {Theme.ACCENT};
+            }}
+        """
+
+    @staticmethod
+    def _get_combo_arrow_style(color: str) -> str:
+        """Without it, each system draws its own button at the end of the box."""
+        return f"""
+            QComboBox::drop-down {{
+                subcontrol-origin: padding;
+                subcontrol-position: center right;
+                width: {Theme.COMBO_ARROW_WIDTH}px;
+                border: none;
+                background: transparent;
+            }}
+            QComboBox::down-arrow {{
+                image: {Theme.control_image("arrow", color)};
+                width: 12px;
+                height: 12px;
+            }}
+        """
+
+    @staticmethod
     def get_checkbox_style() -> str:
         """Styled checkbox for completion tracking."""
         return f"""
@@ -602,21 +656,7 @@ class Theme:
                 font-weight: {Theme.FONT_WEIGHT_MEDIUM};
                 spacing: 8px;
             }}
-            QCheckBox::indicator {{
-                width: 20px;
-                height: 20px;
-                border: 2px solid {Theme.BORDER_STRONG};
-                border-radius: 4px;
-                background-color: {Theme.SURFACE_ALT};
-            }}
-            QCheckBox::indicator:checked {{
-                background-color: {Theme.ACCENT};
-                border-color: {Theme.ACCENT};
-            }}
-            QCheckBox::indicator:hover {{
-                border-color: {Theme.ACCENT};
-            }}
-        """
+        """ + Theme._get_check_indicator_style(20)
 
     @staticmethod
     def get_combo_style() -> str:
@@ -642,7 +682,32 @@ class Theme:
                 selection-color: {Theme.TEXT};
                 border: 1px solid {Theme.BORDER_STRONG};
             }}
-        """
+        """ + Theme._get_combo_arrow_style(Theme.TEXT)
+
+    @staticmethod
+    def get_video_combo_style(font_px: int) -> str:
+        """A combo box on the video's bar, which is black in every theme."""
+        return f"""
+            QComboBox {{
+                background-color: rgba(255, 255, 255, 0.1);
+                color: white;
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                border-radius: 4px;
+                padding: 4px 8px;
+                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                font-size: {font_px}px;
+                font-weight: {Theme.FONT_WEIGHT_MEDIUM};
+            }}
+            QComboBox:hover {{
+                background-color: rgba(255, 255, 255, 0.15);
+            }}
+            QComboBox QAbstractItemView {{
+                background-color: #2a2a2a;
+                color: white;
+                selection-background-color: {Theme.ACCENT};
+                border: 1px solid rgba(255, 255, 255, 0.2);
+            }}
+        """ + Theme._get_combo_arrow_style("white")
 
     @staticmethod
     def get_dialog_style() -> str:
@@ -677,7 +742,7 @@ class Theme:
                 font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
                 font-size: 13px;
             }}
-        """
+        """ + Theme._get_check_indicator_style(16)
 
     @staticmethod
     def get_status_text_style(state: str) -> str:

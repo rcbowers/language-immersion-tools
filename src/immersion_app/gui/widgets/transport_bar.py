@@ -4,7 +4,7 @@ Transport bar widget for video playback control.
 Provides play/pause, replay, scrubber, speed control, and volume.
 """
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QWidget,
     QHBoxLayout,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from immersion_app.core.shortcut_specs import fill_keys
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.line_icons import button_icon
 from immersion_app.gui.widgets.shortcut_tip import set_tip
 
 
@@ -43,6 +44,7 @@ class TransportBar(QWidget):
         super().__init__(parent)
 
         self._scale = 1.0
+        self._playing = False
         self.setFixedHeight(Theme.TRANSPORT_BAR_HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._build_ui()
@@ -54,7 +56,7 @@ class TransportBar(QWidget):
         layout.setSpacing(12)
 
         # Play/Pause button (primary action)
-        self.play_pause_button = QPushButton("▶")
+        self.play_pause_button = QPushButton()
         set_tip(self.play_pause_button, "Play or pause ({play-pause})")
         self.play_pause_button.setFixedSize(32, 32)
         self.play_pause_button.setStyleSheet(f"""
@@ -77,13 +79,13 @@ class TransportBar(QWidget):
         layout.addWidget(self.play_pause_button)
 
         # Subtitle lines: previous, replay, next (styled in refresh_theme)
-        self.previous_line_button = QPushButton("⏮")
+        self.previous_line_button = QPushButton()
         set_tip(self.previous_line_button, "Previous subtitle ({previous-subtitle})")
         self.previous_line_button.clicked.connect(lambda: self.subtitle_step_requested.emit(-1))
         self.replay_button = QPushButton("↻")
         set_tip(self.replay_button, "Replay the current subtitle ({replay-subtitle})")
         self.replay_button.clicked.connect(self.replay_clicked.emit)
-        self.next_line_button = QPushButton("⏭")
+        self.next_line_button = QPushButton()
         set_tip(self.next_line_button, "Next subtitle ({next-subtitle})")
         self.next_line_button.clicked.connect(lambda: self.subtitle_step_requested.emit(1))
         self.line_buttons = (self.previous_line_button, self.replay_button, self.next_line_button)
@@ -140,37 +142,6 @@ class TransportBar(QWidget):
         self.speed_combo.addItems(["0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"])
         self.speed_combo.setCurrentText("1x")
         self.speed_combo.setFixedWidth(70)
-        self.speed_combo.setStyleSheet(f"""
-            QComboBox {{
-                background-color: rgba(255, 255, 255, 0.1);
-                color: white;
-                border: 1px solid rgba(255, 255, 255, 0.2);
-                border-radius: 4px;
-                padding: 4px 8px;
-                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
-                font-size: 11px;
-                font-weight: {Theme.FONT_WEIGHT_MEDIUM};
-            }}
-            QComboBox:hover {{
-                background-color: rgba(255, 255, 255, 0.15);
-            }}
-            QComboBox::drop-down {{
-                border: none;
-            }}
-            QComboBox::down-arrow {{
-                image: none;
-                border-left: 3px solid transparent;
-                border-right: 3px solid transparent;
-                border-top: 4px solid white;
-                margin-right: 5px;
-            }}
-            QComboBox QAbstractItemView {{
-                background-color: #2a2a2a;
-                color: white;
-                selection-background-color: {Theme.ACCENT};
-                border: 1px solid rgba(255, 255, 255, 0.2);
-            }}
-        """)
         self.speed_combo.currentTextChanged.connect(self._on_speed_changed)
         layout.addWidget(self.speed_combo)
 
@@ -270,7 +241,18 @@ class TransportBar(QWidget):
 
     def set_play_state(self, is_playing: bool):
         """Update play/pause button state."""
-        self.play_pause_button.setText("⏸" if is_playing else "▶")
+        self._playing = is_playing
+        self._draw_icons()
+
+    def _draw_icons(self):
+        size = int(16 * self._scale)
+        for button, name, colour in (
+            (self.play_pause_button, "pause" if self._playing else "play", Theme.ACCENT_TEXT),
+            (self.previous_line_button, "previous", "white"),
+            (self.next_line_button, "next", "white"),
+        ):
+            button.setIcon(button_icon(name, colour, size))
+            button.setIconSize(QSize(size, size))
 
     def set_time(self, position_ms: int, duration_ms: int):
         """Update time display."""
@@ -340,6 +322,7 @@ class TransportBar(QWidget):
                     background-color: rgba(255, 255, 255, 0.2);
                 }}
             """)
+        self._draw_icons()
         self.time_label.setFixedWidth(int(110 * s))
         self.time_label.setStyleSheet(f"""
             QLabel {{
@@ -371,37 +354,7 @@ class TransportBar(QWidget):
             }}
         """)
         self.speed_combo.setFixedWidth(int(70 * s))
-        self.speed_combo.setStyleSheet(f"""
-            QComboBox {{
-                background-color: rgba(255, 255, 255, 0.1);
-                color: white;
-                border: 1px solid rgba(255, 255, 255, 0.2);
-                border-radius: 4px;
-                padding: 4px 8px;
-                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
-                font-size: {int(11 * s)}px;
-                font-weight: {Theme.FONT_WEIGHT_MEDIUM};
-            }}
-            QComboBox:hover {{
-                background-color: rgba(255, 255, 255, 0.15);
-            }}
-            QComboBox::drop-down {{
-                border: none;
-            }}
-            QComboBox::down-arrow {{
-                image: none;
-                border-left: 3px solid transparent;
-                border-right: 3px solid transparent;
-                border-top: 4px solid white;
-                margin-right: 5px;
-            }}
-            QComboBox QAbstractItemView {{
-                background-color: #2a2a2a;
-                color: white;
-                selection-background-color: {Theme.ACCENT};
-                border: 1px solid rgba(255, 255, 255, 0.2);
-            }}
-        """)
+        self.speed_combo.setStyleSheet(Theme.get_video_combo_style(int(11 * s)))
         self.cc_button.setFixedSize(int(32 * s), int(24 * s))
         self.cc_button.setStyleSheet(f"""
             QPushButton {{

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QDialog, QGridLayout, QLabel, QLineEdit, QScrollAr
 
 from immersion_app.core.help_topics import Section, matching
 from immersion_app.gui.theme import Theme
+from immersion_app.gui.widgets.screen_fit import resize_to_fit
 from immersion_app.gui.widgets.touch_gestures import enable_touch_scrolling
 
 
@@ -15,7 +16,7 @@ class HelpDialog(QDialog):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.setWindowTitle(f"Help: {mode_name}")
-        self.resize(Theme.HELP_WIDTH, Theme.HELP_HEIGHT)
+        resize_to_fit(self, Theme.HELP_WIDTH, Theme.HELP_HEIGHT)
         self._sections = sections
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*[Theme.DIALOG_MARGIN] * 4)

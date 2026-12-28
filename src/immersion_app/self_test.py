@@ -70,6 +70,8 @@ def _icons() -> None:
     from immersion_app.gui.widgets.line_icons import line_icon
 
     assert not QPixmap(str(Path(__file__).parent / "gui" / "assets" / "app-icon.png")).isNull(), "app icon"
+    for name in ("tick-light", "tick-dark", "arrow-light", "arrow-dark"):
+        assert not QPixmap(str(Path(__file__).parent / "gui" / "assets" / "controls" / f"{name}.png")).isNull(), name
 
     picture = line_icon("book", "#000000", 32, 1.0).toImage()
     assert any(picture.pixelColor(x, y).alpha() for x in range(picture.width()) for y in range(picture.height()))
