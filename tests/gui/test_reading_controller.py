@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import zipfile
+from pathlib import Path
 
 import pymupdf
 import pytest
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QInputDialog, QMessageBox
 
 from epub_fixtures import make_epub  # noqa: F401 (fixture)
 
+import immersion_app
 from immersion_app.core.reading_layout import ReadingLayout, set_current_layout
 from immersion_app.gui.widgets.pdf_status_bar import PDFStatusBar
 from tests.gui.test_main_window_smoke import window  # noqa: F401 (fixture)
@@ -119,9 +122,19 @@ def test_copy_protected_and_damaged_files_are_explained(window, tmp_path, monkey
     assert "DRM" in shown[0] and "can't be read" in shown[1]
 
 
+@pytest.fixture
+def app_font(qapp):
+    """The font ``app.main`` loads. Windows has none offscreen and measures boxes twice as wide."""
+    fonts = [QFontDatabase.addApplicationFont(str(path))
+             for path in (Path(immersion_app.__file__).parent / "gui" / "fonts").glob("Inter-*.ttf")]
+    yield
+    for font in fonts:
+        QFontDatabase.removeApplicationFont(font)
+
+
 @pytest.mark.parametrize("width", [900, 1100, 1366, 1900])
-def test_nothing_in_the_bar_is_cut_off(qtbot, width):
-    bar = PDFStatusBar()  # by itself: in the window, the layout decides its width
+def test_nothing_in_the_bar_is_cut_off(app_font, qtbot, width):
+    bar = PDFStatusBar()
     qtbot.addWidget(bar)
     bar.resize(width, bar.height())
     bar.show()
@@ -134,5 +147,4 @@ def test_nothing_in_the_bar_is_cut_off(qtbot, width):
         return len(shown) >= 6 and all(widget.width() >= widget.sizeHint().width() for widget in shown)
 
     qtbot.waitUntil(all_fit)
-    needed = {type(widget).__name__ + " " + widget.text(): widget.sizeHint().width() for widget in controls if hasattr(widget, "text")}
-    assert bar.instruction_label.isVisible() or width < 1366, f"legend {bar.legend.sizeHint().width()}, {needed}"
+    assert bar.instruction_label.isVisible() or width < 1366
