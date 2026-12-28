@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -13,7 +14,7 @@ from immersion_app.core.user_data import save_user_data
 
 
 IDLE_TIMEOUT_SECONDS = 120
-WINDOW_HALF_SIZE_SECONDS = 60
+SHORTEST_SESSION_SECONDS = 5  # a glance at a file, up to this long, isn't study time
 STATUS_CHECK_INTERVAL_MS = 5000
 
 
@@ -28,6 +29,7 @@ class UsageTimeTracker(QObject):
     after ``IDLE_TIMEOUT_SECONDS`` without activity (or when the file closes).
     Each finished segment is saved as one session record (split at local
     midnight), and the next activity on the same file starts a new segment.
+    Time in other windows isn't counted.
     """
 
     session_started = Signal(str, str)  # (file_path, file_type)
@@ -35,13 +37,15 @@ class UsageTimeTracker(QObject):
     stats_updated = Signal(int, int)  # (today_seconds, total_seconds)
     active_status_changed = Signal(bool)  # (is_active)
 
-    def __init__(self, user_data: dict):
+    def __init__(self, user_data: dict, clock: Callable[[], datetime] = datetime.now):
         super().__init__()
         self._user_data = user_data
+        self._clock = clock
         self._ensure_usage_time_section()
 
         # In-memory session state
         self._activity_buffer: list[datetime] = []
+        self._away: list[list[datetime | None]] = []  # when the window lost the focus, and got it back
         self._current_file_path: str = ""
         self._current_file_type: str = ""
         self._session_start_time: datetime | None = None
@@ -79,6 +83,11 @@ class UsageTimeTracker(QObject):
 
     def set_window_focused(self, focused: bool) -> None:
         """Track window focus state."""
+        if self._session_start_time is not None and focused != self._is_window_focused:
+            if focused and self._away:
+                self._away[-1][1] = self._clock()
+            elif not focused:
+                self._away.append([self._clock(), None])
         self._is_window_focused = focused
         self._update_active_status()
 
@@ -95,14 +104,14 @@ class UsageTimeTracker(QObject):
         # Start new session
         self._current_file_path = self._normalize_path(file_path)
         self._current_file_type = self._doc_kind(file_path)
-        self._session_start_time = datetime.now()
+        self._session_start_time = self._clock()
         self._session_start_location = "Page 1"
         self._current_location = "Page 1"
         self._start_page_index = None
         self._current_page_index = None
         self._start_position_ms = None
         self._current_position_ms = None
-        self._activity_buffer.clear()
+        self._begin_segment(self._session_start_time)
 
         self.session_started.emit(file_path, self._current_file_type)
         self._update_active_status()
@@ -120,14 +129,14 @@ class UsageTimeTracker(QObject):
         # Start new session
         self._current_file_path = self._normalize_path(file_path)
         self._current_file_type = "video"
-        self._session_start_time = datetime.now()
+        self._session_start_time = self._clock()
         self._session_start_location = "00:00:00"
         self._current_location = "00:00:00"
         self._start_page_index = None
         self._current_page_index = None
         self._start_position_ms = None
         self._current_position_ms = None
-        self._activity_buffer.clear()
+        self._begin_segment(self._session_start_time)
 
         self.session_started.emit(file_path, "video")
         self._update_active_status()
@@ -170,7 +179,7 @@ class UsageTimeTracker(QObject):
         if not self._current_file_path:
             return
 
-        now = datetime.now()
+        now = self._clock()
         if self._session_start_time is None:
             self._begin_segment(now)
         self._activity_buffer.append(now)
@@ -189,6 +198,7 @@ class UsageTimeTracker(QObject):
         """
         self._session_start_time = start_time
         self._activity_buffer.clear()
+        self._away = [] if self._is_window_focused else [[start_time, None]]
 
     def finalize_current_session(self) -> None:
         """Save the current segment and close the file context."""
@@ -205,13 +215,13 @@ class UsageTimeTracker(QObject):
             self._clear_segment()
             return
 
-        merged_windows = self._merged_activity_windows()
+        merged_windows = self._active_ranges()
         duration_seconds = int(sum(end - start for start, end in merged_windows))
-        if duration_seconds <= 0:
+        if duration_seconds <= SHORTEST_SESSION_SECONDS:
             self._clear_segment()
             return
 
-        session_end_time = datetime.now()
+        session_end_time = self._clock()
         day_chunks = self._split_windows_by_day(merged_windows)
         session_records = []
         for index, (day_start, day_end, day_seconds) in enumerate(day_chunks):
@@ -293,17 +303,22 @@ class UsageTimeTracker(QObject):
         self._current_position_ms = None
         self._update_active_status()
 
-    def _merged_activity_windows(self) -> list[tuple[float, float]]:
-        """Merge the ±60 s window around each activity into non-overlapping ranges (epoch seconds)."""
+    def _active_ranges(self) -> list[tuple[float, float]]:
+        """When the user was active (epoch seconds): exactly while :meth:`is_currently_active` was true, and from
+        opening the file until the first activity if that came soon enough.
+        """
+        now = self._clock().timestamp()
         merged: list[list[float]] = []
-        for activity_time in sorted(self._activity_buffer):
-            timestamp = activity_time.timestamp()
-            start = timestamp - WINDOW_HALF_SIZE_SECONDS
-            end = timestamp + WINDOW_HALF_SIZE_SECONDS
+        for mark in sorted([self._session_start_time, *self._activity_buffer]):
+            start = mark.timestamp()
+            end = min(start + IDLE_TIMEOUT_SECONDS, now)
             if merged and start <= merged[-1][1]:
                 merged[-1][1] = max(merged[-1][1], end)
-            else:
+            elif end > start:
                 merged.append([start, end])
+        for left, back in self._away:
+            left_at, back_at = left.timestamp(), back.timestamp() if back else now
+            merged = [[start, end] for a, b in merged for start, end in ((a, min(b, left_at)), (max(a, back_at), b)) if end > start]
         return [(start, end) for start, end in merged]
 
     @staticmethod
@@ -336,10 +351,6 @@ class UsageTimeTracker(QObject):
             result[-1] = (day_start, day_end, seconds + drift)
         return result
 
-    def _calculate_session_duration(self) -> int:
-        """Total active seconds for the current segment (merged ±60 s activity windows)."""
-        return int(sum(end - start for start, end in self._merged_activity_windows()))
-
     def _check_inactivity(self) -> None:
         """Refresh the active indicator and close the segment after the idle timeout."""
         self._update_active_status()
@@ -347,7 +358,7 @@ class UsageTimeTracker(QObject):
         if self._session_start_time is None or not self._activity_buffer:
             return
 
-        time_since_last_activity = (datetime.now() - max(self._activity_buffer)).total_seconds()
+        time_since_last_activity = (self._clock() - max(self._activity_buffer)).total_seconds()
         if time_since_last_activity > IDLE_TIMEOUT_SECONDS:
             # Close the idle segment but keep the file open so the user's
             # next action resumes tracking.
@@ -355,7 +366,7 @@ class UsageTimeTracker(QObject):
 
     def get_today_usage_seconds(self) -> int:
         """Get total usage time for today."""
-        today = datetime.now().date()
+        today = self._clock().date()
         total_seconds = 0
 
         for session in self._user_data["usage_time"]["sessions"]:
@@ -402,7 +413,7 @@ class UsageTimeTracker(QObject):
             return False
 
         # Check if there's been activity in the last 2 minutes
-        now = datetime.now()
+        now = self._clock()
         last_activity = max(self._activity_buffer)
         time_since_last_activity = (now - last_activity).total_seconds()
 

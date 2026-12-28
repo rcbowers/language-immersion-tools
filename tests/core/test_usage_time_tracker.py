@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import time
 from datetime import datetime, timedelta
 from unittest.mock import Mock, patch
 
@@ -63,12 +62,32 @@ def populated_user_data():
     }
 
 
+class _Clock:
+    """Time that passes only when told to."""
+
+    def __init__(self):
+        self.now = datetime.combine(datetime.now().date(), datetime.min.time()) + timedelta(hours=12)
+
+    def __call__(self):
+        return self.now
+
+    def pass_time(self, seconds):
+        self.now += timedelta(seconds=seconds)
+
+
+def _tracker(user_data):
+    clock = _Clock()
+    tracker = UsageTimeTracker(user_data, clock)
+    tracker.clock = clock
+    return tracker
+
+
 class TestUsageTimeTrackerInitialization:
     """Test UsageTimeTracker initialization."""
 
     def test_initialization_with_empty_user_data(self, empty_user_data):
         """Ensure usage_time section is created if missing."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         assert "usage_time" in tracker._user_data
         assert "sessions" in tracker._user_data["usage_time"]
         assert "total_seconds" in tracker._user_data["usage_time"]
@@ -77,7 +96,7 @@ class TestUsageTimeTrackerInitialization:
     def test_initialization_without_usage_time_section(self):
         """Ensure usage_time section is created when not present."""
         user_data = {}
-        tracker = UsageTimeTracker(user_data)
+        tracker = _tracker(user_data)
         assert "usage_time" in user_data
         assert isinstance(user_data["usage_time"]["sessions"], list)
         assert user_data["usage_time"]["total_seconds"] == 0
@@ -90,7 +109,7 @@ class TestUsageTimeTrackerInitialization:
                 "total_seconds": "invalid",  # Should be int
             }
         }
-        tracker = UsageTimeTracker(user_data)
+        tracker = _tracker(user_data)
         assert isinstance(user_data["usage_time"]["sessions"], list)
         assert isinstance(user_data["usage_time"]["total_seconds"], int)
 
@@ -101,7 +120,7 @@ class TestSessionTracking:
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_session_start_on_document_loaded(self, mock_save, empty_user_data):
         """Verify session starts when document is loaded."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         signal_spy = Mock()
         tracker.session_started.connect(signal_spy)
 
@@ -115,7 +134,7 @@ class TestSessionTracking:
 
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_epub_session_is_typed_epub_and_records_page_metrics(self, mock_save, empty_user_data):
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         signal_spy = Mock()
         tracker.session_started.connect(signal_spy)
 
@@ -131,7 +150,7 @@ class TestSessionTracking:
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_session_end_on_document_closed(self, mock_save, empty_user_data):
         """Verify session ends when document is closed."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
 
         # Start session
@@ -139,7 +158,7 @@ class TestSessionTracking:
 
         # Record some activity
         tracker.record_activity()
-        time.sleep(0.1)  # Small delay to ensure different timestamps
+        tracker.clock.pass_time(30)
         tracker.record_activity()
 
         # End session
@@ -156,7 +175,7 @@ class TestSessionTracking:
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_video_session_tracking(self, mock_save, empty_user_data):
         """Test video session tracking."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
 
         # Start video session
@@ -165,6 +184,7 @@ class TestSessionTracking:
 
         # Record activity
         tracker.record_activity()
+        tracker.clock.pass_time(60)
 
         # End session
         tracker.on_video_closed()
@@ -173,13 +193,14 @@ class TestSessionTracking:
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_session_finalization_saves_data(self, mock_save, empty_user_data):
         """Verify session finalization persists data."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
         signal_spy = Mock()
         tracker.session_ended.connect(signal_spy)
 
         tracker.on_document_loaded("C:\\test\\book.pdf")
         tracker.record_activity()
+        tracker.clock.pass_time(60)
         tracker.finalize_current_session()
 
         signal_spy.assert_called_once()
@@ -188,7 +209,7 @@ class TestSessionTracking:
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_no_save_without_activity(self, mock_save, empty_user_data):
         """Don't save session if no activity was recorded."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
 
         tracker.on_document_loaded("C:\\test\\book.pdf")
@@ -204,7 +225,7 @@ class TestActivityRecording:
 
     def test_activity_only_when_focused(self, empty_user_data):
         """Activity should only be recorded when window is focused."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.on_document_loaded("C:\\test\\book.pdf")
 
         # Not focused - no activity
@@ -219,7 +240,7 @@ class TestActivityRecording:
 
     def test_activity_buffer_accumulation(self, empty_user_data):
         """Activity buffer should accumulate timestamps."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
         tracker.on_document_loaded("C:\\test\\book.pdf")
 
@@ -232,7 +253,7 @@ class TestActivityRecording:
 
     def test_activity_buffer_cleared_on_session_end(self, empty_user_data):
         """Activity buffer should be cleared when session ends."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
         tracker.on_document_loaded("C:\\test\\book.pdf")
 
@@ -245,64 +266,62 @@ class TestActivityRecording:
 
 
 class TestDurationCalculation:
-    """Test the 2-minute window duration calculation."""
+    """Time counts while the file is open, the window active, and something was touched in the last two minutes."""
 
-    @patch("immersion_app.core.usage_time_tracker.save_user_data")
-    def test_single_activity_creates_2_minute_window(self, mock_save, empty_user_data):
-        """Single activity should create a 2-minute window."""
-        tracker = UsageTimeTracker(empty_user_data)
-        tracker.set_window_focused(True)
-        tracker.on_document_loaded("C:\\test\\book.pdf")
+    @pytest.fixture
+    def tracker(self, empty_user_data):
+        with patch("immersion_app.core.usage_time_tracker.save_user_data"):
+            tracker = _tracker(empty_user_data)
+            tracker.set_window_focused(True)
+            tracker.on_document_loaded("book.pdf")
+            yield tracker
 
+    @staticmethod
+    def _counted(tracker):
+        tracker.finalize_current_session()
+        return [session["duration_seconds"] for session in tracker._user_data["usage_time"]["sessions"]]
+
+    @pytest.mark.parametrize("seconds, counted", [(3, []), (5, []), (6, [6]), (45, [45]), (100, [100])])
+    def test_the_time_a_file_was_open_is_counted_and_a_glance_is_not(self, tracker, seconds, counted):
         tracker.record_activity()
-        tracker.finalize_current_session()
+        tracker.clock.pass_time(seconds)
+        assert self._counted(tracker) == counted
 
-        # Should have ~120 seconds (2 minutes)
-        session = empty_user_data["usage_time"]["sessions"][0]
-        assert session["duration_seconds"] == 120
-        assert session["elapsed_seconds"] >= 120
-        assert session["metadata"]["start_page_index"] == 0
-        assert session["metadata"]["end_page_index"] == 0
-        assert session["metadata"]["pages_advanced"] == 0
+    def test_activity_adds_nothing_of_its_own(self, tracker):
+        for _ in range(10):
+            tracker.clock.pass_time(20)
+            tracker.record_activity()
+        assert self._counted(tracker) == [200]
 
-    @patch("immersion_app.core.usage_time_tracker.save_user_data")
-    def test_overlapping_windows_are_merged(self, mock_save, empty_user_data):
-        """Overlapping 2-minute windows should be merged."""
-        tracker = UsageTimeTracker(empty_user_data)
+    def test_a_break_is_counted_for_two_minutes_only(self, tracker):
+        tracker.clock.pass_time(30)
+        tracker.record_activity()
+        tracker.clock.pass_time(600)
+        tracker.record_activity()  # before the timer has noticed
+        tracker.clock.pass_time(10)
+        assert self._counted(tracker) == [30 + 120 + 10]
+
+    def test_time_in_other_windows_is_not_counted(self, tracker):
+        tracker.record_activity()
+        tracker.clock.pass_time(20)
+        tracker.set_window_focused(False)
+        tracker.clock.pass_time(40)
         tracker.set_window_focused(True)
-        tracker.on_document_loaded("C:\\test\\book.pdf")
+        tracker.record_activity()
+        tracker.clock.pass_time(15)
+        tracker.set_window_focused(False)
+        tracker.clock.pass_time(50)
+        assert self._counted(tracker) == [35]
 
-        # Record two activities within 2 minutes of each other
-        now = datetime.now()
-        tracker._activity_buffer.append(now)
-        tracker._activity_buffer.append(now + timedelta(seconds=30))
-
-        tracker.finalize_current_session()
-
-        # Windows should overlap and merge
-        # First window: [now-60, now+60]
-        # Second window: [now+30-60, now+30+60] = [now-30, now+90]
-        # Merged: [now-60, now+90] = 150 seconds
-        session = empty_user_data["usage_time"]["sessions"][0]
-        assert session["duration_seconds"] == 150
-
-    @patch("immersion_app.core.usage_time_tracker.save_user_data")
-    def test_separate_windows_not_merged(self, mock_save, empty_user_data):
-        """Non-overlapping windows should remain separate."""
-        tracker = UsageTimeTracker(empty_user_data)
-        tracker.set_window_focused(True)
-        tracker.on_document_loaded("C:\\test\\book.pdf")
-
-        # Record two activities more than 2 minutes apart
-        now = datetime.now()
-        tracker._activity_buffer.append(now)
-        tracker._activity_buffer.append(now + timedelta(minutes=5))
-
-        tracker.finalize_current_session()
-
-        # Should have two separate 2-minute windows = 240 seconds
-        session = empty_user_data["usage_time"]["sessions"][0]
-        assert session["duration_seconds"] == 240
+    def test_a_file_opened_in_the_background_counts_from_when_it_is_seen(self, empty_user_data):
+        with patch("immersion_app.core.usage_time_tracker.save_user_data"):
+            tracker = _tracker(empty_user_data)
+            tracker.on_document_loaded("book.pdf")
+            tracker.clock.pass_time(50)
+            tracker.set_window_focused(True)
+            tracker.record_activity()
+            tracker.clock.pass_time(10)
+            assert self._counted(tracker) == [10]
 
 
 class TestStatisticsQueries:
@@ -310,26 +329,26 @@ class TestStatisticsQueries:
 
     def test_get_total_usage_seconds(self, populated_user_data):
         """Query total usage time."""
-        tracker = UsageTimeTracker(populated_user_data)
+        tracker = _tracker(populated_user_data)
         total = tracker.get_total_usage_seconds()
         assert total == 2700
 
     def test_get_today_usage_seconds(self, populated_user_data):
         """Query today's usage time."""
-        tracker = UsageTimeTracker(populated_user_data)
+        tracker = _tracker(populated_user_data)
         today_usage = tracker.get_today_usage_seconds()
         # Only the second session (video) is from today
         assert today_usage == 900
 
     def test_get_file_usage_seconds(self, populated_user_data):
         """Query usage time for a specific file."""
-        tracker = UsageTimeTracker(populated_user_data)
+        tracker = _tracker(populated_user_data)
         pdf_usage = tracker.get_file_usage_seconds("C:\\test\\book.pdf")
         assert pdf_usage == 1800
 
     def test_get_file_usage_seconds_nonexistent_file(self, empty_user_data):
         """Query for nonexistent file should return 0."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         usage = tracker.get_file_usage_seconds("C:\\nonexistent.pdf")
         assert usage == 0
 
@@ -340,29 +359,31 @@ class TestEdgeCases:
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_rapid_file_switching(self, mock_save, empty_user_data):
         """Test rapid switching between files."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
 
         # Load first file
         tracker.on_document_loaded("C:\\test\\book1.pdf")
         tracker.record_activity()
 
-        # Immediately switch to second file
+        # Then switch to the second file
+        tracker.clock.pass_time(10)
         tracker.on_document_loaded("C:\\test\\book2.pdf")
         tracker.record_activity()
 
         # First session should have been finalized
-        assert mock_save.call_count >= 1
+        assert mock_save.call_count == 1
 
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_path_normalization(self, mock_save, empty_user_data):
         """Windows path case handling."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
 
         # Load with different case
         tracker.on_document_loaded("C:\\Test\\Book.pdf")
         tracker.record_activity()
+        tracker.clock.pass_time(60)
         tracker.finalize_current_session()
 
         # Query with different case should still work
@@ -378,7 +399,7 @@ class TestEdgeCases:
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_session_metadata(self, mock_save, empty_user_data, tmp_path):
         """Verify session metadata is correctly stored."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
 
         tracker.on_document_loaded(str(tmp_path / "book.pdf"))
@@ -386,6 +407,7 @@ class TestEdgeCases:
         tracker.set_pdf_page_index(4)
         tracker.update_location("Page 5")
         tracker.record_activity()
+        tracker.clock.pass_time(60)
         tracker.finalize_current_session()
 
         session = empty_user_data["usage_time"]["sessions"][0]
@@ -399,13 +421,14 @@ class TestEdgeCases:
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_video_session_metadata(self, mock_save, empty_user_data):
         """Verify machine-readable video session metrics are stored."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
 
         tracker.on_video_loaded("C:\\test\\video.mp4")
         tracker.set_video_position_ms(0)
         tracker.set_video_position_ms(120000)
         tracker.record_activity()
+        tracker.clock.pass_time(60)
         tracker.finalize_current_session()
 
         session = empty_user_data["usage_time"]["sessions"][0]
@@ -420,10 +443,11 @@ class TestDataPersistence:
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_session_timestamp_format(self, mock_save, empty_user_data):
         """Ensure timestamps are ISO format."""
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
         tracker.on_document_loaded("C:\\test\\book.pdf")
         tracker.record_activity()
+        tracker.clock.pass_time(60)
         tracker.finalize_current_session()
 
         session = empty_user_data["usage_time"]["sessions"][0]
@@ -441,7 +465,7 @@ class TestDataPersistence:
 
     def test_loaded_data_compatibility(self, populated_user_data):
         """Ensure tracker works with pre-existing data."""
-        tracker = UsageTimeTracker(populated_user_data)
+        tracker = _tracker(populated_user_data)
 
         # Should find pre-existing sessions
         total = tracker.get_total_usage_seconds()
@@ -457,13 +481,13 @@ class TestIdleAndResume:
 
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_activity_after_idle_starts_new_segment(self, mock_save, empty_user_data):
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
         tracker.on_document_loaded("C:\test\book.pdf")
         tracker.record_activity()
 
         # Simulate 3 minutes of idleness, then the inactivity check.
-        tracker._activity_buffer = [datetime.now() - timedelta(minutes=3)]
+        tracker.clock.pass_time(180)
         tracker._check_inactivity()
         assert not tracker.is_currently_active()
         assert len(empty_user_data["usage_time"]["sessions"]) == 1
@@ -473,6 +497,7 @@ class TestIdleAndResume:
         assert tracker.is_currently_active()
         assert len(tracker._activity_buffer) == 1
 
+        tracker.clock.pass_time(60)
         tracker.finalize_current_session()
         sessions = empty_user_data["usage_time"]["sessions"]
         assert len(sessions) == 2
@@ -480,17 +505,18 @@ class TestIdleAndResume:
 
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_idle_segment_keeps_page_progress_continuous(self, mock_save, empty_user_data):
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
         tracker.on_document_loaded("C:\test\book.pdf")
         tracker.set_pdf_page_index(2)
         tracker.record_activity()
         tracker.set_pdf_page_index(3)
-        tracker._activity_buffer = [datetime.now() - timedelta(minutes=3)]
+        tracker.clock.pass_time(180)
         tracker._check_inactivity()
 
         tracker.set_pdf_page_index(5)
         tracker.record_activity()
+        tracker.clock.pass_time(60)
         tracker.finalize_current_session()
 
         first, second = empty_user_data["usage_time"]["sessions"]
@@ -499,11 +525,12 @@ class TestIdleAndResume:
 
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_restored_page_is_not_counted_as_progress(self, mock_save, empty_user_data):
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
         tracker.on_document_loaded("C:\test\book.pdf")
         tracker.set_pdf_page_index(40)  # reopened at a saved position
         tracker.record_activity()
+        tracker.clock.pass_time(60)
         tracker.finalize_current_session()
 
         metadata = empty_user_data["usage_time"]["sessions"][0]["metadata"]
@@ -511,14 +538,14 @@ class TestIdleAndResume:
         assert metadata["pages_advanced"] == 0
 
     def test_no_activity_without_open_file(self, empty_user_data):
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
         tracker.record_activity()
         assert tracker._activity_buffer == []
         assert not tracker.is_currently_active()
 
     def test_losing_focus_marks_idle_immediately(self, empty_user_data):
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         statuses = []
         tracker.active_status_changed.connect(statuses.append)
         tracker.set_window_focused(True)
@@ -533,14 +560,14 @@ class TestMidnightSplit:
 
     @patch("immersion_app.core.usage_time_tracker.save_user_data")
     def test_segment_spanning_midnight_is_split(self, mock_save, empty_user_data):
-        tracker = UsageTimeTracker(empty_user_data)
+        tracker = _tracker(empty_user_data)
         tracker.set_window_focused(True)
-        tracker.on_document_loaded("C:\test\book.pdf")
-
-        midnight = datetime.combine(datetime.now().date(), datetime.min.time())
-        tracker._session_start_time = midnight - timedelta(minutes=5)
-        # Activities every 30 s from 23:58 to 00:02 -> one merged window 23:57..00:03
-        tracker._activity_buffer = [midnight + timedelta(seconds=offset) for offset in range(-120, 121, 30)]
+        midnight = datetime.combine(tracker.clock().date(), datetime.min.time())
+        tracker.clock.now = midnight - timedelta(minutes=3)
+        tracker.on_document_loaded("book.pdf")
+        for _ in range(12):
+            tracker.clock.pass_time(30)
+            tracker.record_activity()
         tracker.finalize_current_session()
 
         sessions = empty_user_data["usage_time"]["sessions"]

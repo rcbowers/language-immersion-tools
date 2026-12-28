@@ -7,6 +7,7 @@ Run with: python -m pytest tests/test_usage_time_integration.py
 from __future__ import annotations
 
 import os
+from datetime import timedelta
 from datetime import datetime
 from unittest.mock import Mock, patch
 
@@ -77,6 +78,8 @@ class TestPDFWorkflow:
         selection_state.set_manual_word("content")
         qtbot.wait(100)
 
+        tracker._session_start_time -= timedelta(minutes=1)  # as if opened a minute ago
+
         # Close PDF
         pdf_service.close_document()
         qtbot.wait(100)
@@ -117,6 +120,8 @@ class TestVideoWorkflow:
 
         tracker.record_activity()
         qtbot.wait(100)
+
+        tracker._session_start_time -= timedelta(minutes=1)  # as if opened a minute ago
 
         # Close video
         tracker.on_video_closed()

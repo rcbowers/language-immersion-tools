@@ -37,7 +37,7 @@ If Anki isn't ready when you add a card, the card waits in a queue and is sent b
 
 Added a card by mistake? *Undo* in the message that appears removes it again.
 
-The dot in the status bar fills in (●) when study time is being counted. It counts while Language Immersion Tools is the active window and you've touched the mouse or keyboard in the last 2 minutes, or while a video is playing. Otherwise it pauses.
+The dot in the status bar fills in (●) when study time is being counted. It counts while Language Immersion Tools is the active window and you've touched the mouse or keyboard in the last 2 minutes, or while a video is playing. Otherwise it pauses. Looking into a file for 5 seconds or less isn't counted.
 
 ![Dark mode](screenshots/reader_dark.png)
 
