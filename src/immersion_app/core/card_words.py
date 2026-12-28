@@ -66,3 +66,12 @@ def _add(found: dict[str, int], text: str, level: CardLevel, language: str, form
             for token in forms.split(whole):
                 if any(character.isalpha() for character in token.text) and (base := forms.look_up(token).base):
                     found[base] = max(found.get(base, 0), int(level))
+
+
+def fetch_decks_and_fields(url: str | None = None, invoke=anki_connect_invoke) -> tuple[list[str], list[str]]:
+    """All decks, and all fields of all note types."""
+    decks = sorted(invoke("deckNames", _url=url))
+    fields: dict[str, None] = {}
+    for model in invoke("modelNames", _url=url):
+        fields.update(dict.fromkeys(invoke("modelFieldNames", _url=url, modelName=model)))
+    return decks, list(fields)

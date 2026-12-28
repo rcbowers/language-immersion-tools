@@ -60,8 +60,8 @@ class WordMarks(QObject):
         before = {word: marks.get(word) for word in words if marks.get(word) != value}
         if not before:
             return 0
+        self._undo = (language, before)  # first, so that whoever hears of the change can offer to undo it
         self._apply(language, {word: value for word in before})
-        self._undo = (language, before)
         return len(before)
 
     @property

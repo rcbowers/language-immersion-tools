@@ -128,6 +128,7 @@ class ContentBrowserGrid(QWidget):
     """Content browser grid with preview thumbnails."""
 
     content_selected = Signal(str)  # (file_path)
+    words_requested = Signal(str)  # (file_path)
 
     def __init__(
         self,
@@ -230,6 +231,7 @@ class ContentBrowserGrid(QWidget):
                 item = ContentBrowserItem(content_data)
                 item.clicked.connect(self.content_selected.emit)
                 item.remove_requested.connect(self._on_remove_requested)
+                item.words_requested.connect(self.words_requested.emit)
                 self.grid_layout.addWidget(item)
 
                 # Load preview (sync from cache or async generation)

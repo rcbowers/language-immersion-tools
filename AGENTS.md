@@ -193,6 +193,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 
 - `src/immersion_app/words/<language>.txt.gz` gives each word's base form and rank. `tools/build_word_lists.py` makes the lists (its header says what it needs); fix a wrong base form in its `CORRECTIONS`, never in the lists. `core/word_forms.py` reads them: loading takes up to a second, so not on the UI thread.
 - `core/word_count_job.py` counts in a process of its own and talks to the window through files in `word-counts/`, a cache that may be deleted. Raise its `VERSION` when counting changes. `media/text_sections.py` reads sources by section, `core/word_count.py` counts.
+- `WordCountService` runs the job and restarts it without the section that crashed it. `KnownWordsState` holds choices, marks and cards for each language; `BookWords` holds the open page. `WordsController` and `WordsDialog` show it; colours of the states come from `Theme.word_state_color`.
 - `core/known_words.py` decides what is known: a mark by hand (`core/word_marks.py`), then the common words, then the cards. Changing the choices needs no new count.
 
 ### Languages without spaces

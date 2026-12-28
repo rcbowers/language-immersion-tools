@@ -21,7 +21,7 @@ Reading text from the screen and generating subtitles both happen on your comput
 
 ## What is kept on your computer
 
-Settings, reading places, statistics, words you have met, waiting cards, backups, and log files. Logs can contain words and sentences you translated and the names of files you opened. *Settings → Data* shows the folder. You can delete it whenever the app is closed; that also erases your settings and history.
+Settings, reading places, statistics, words you have met or marked, waiting cards, backups, and log files. *Words in a book or show* also keeps the different words of what you counted, each with an example sentence, and the words on your cards. Those stay on your computer too, and are left out of backups. Logs can contain words and sentences you translated and the names of files you opened. *Settings → Data* shows the folder. You can delete it whenever the app is closed; that also erases your settings and history.
 
 ## Problem reports
 

@@ -74,7 +74,7 @@ def test_each_word_counts_once_with_its_first_example():
 
 
 def test_names_are_set_apart():
-    words = _count("Ayer vi a Marta en Sevilla. Ella dijo: «Hola, Marta».\nCASA EN VENTA\nMañana vuelvo.")
+    words = _count("Ayer vi a Marta en Sevilla. Ella dijo: «Hola, Marta».\nCASA EN VENTA\nMañana vuelvo. Vi a Marta.")
     assert {base for base, word in words.items() if word.is_name} == {"marta", "sevilla"}
 
 
@@ -202,6 +202,8 @@ def test_marks_are_saved_and_can_be_undone(tmp_path):
     path = tmp_path / "state" / "word_marks.json"
     marks, changes = WordMarks(path), []
     marks.changed.connect(changes.append)
+    could_undo = []
+    marks.changed.connect(lambda _language: could_undo.append(marks.can_undo))
     assert marks.mark("es", ["casa", "perro"], WordState.KNOWN) == 2
     assert marks.mark("es", ["casa"], WordState.KNOWN) == 0  # nothing new, so undo still means the first
     assert WordMarks(path).of("es") == {"casa": "known", "perro": "known"}
@@ -209,7 +211,7 @@ def test_marks_are_saved_and_can_be_undone(tmp_path):
     assert marks.undo() and marks.of("es")["casa"] == "known" and not marks.undo()
     marks.mark("es", ["casa"], WordState.NEW)
     assert WordMarks(path).of("es") == {"perro": "known"} and WordMarks(path).of("ja") == {}
-    assert changes == ["es"] * 4
+    assert changes == ["es"] * 4 and could_undo == [True, True, False, True]
 
 
 def test_damaged_marks_are_set_aside_not_overwritten(tmp_path):

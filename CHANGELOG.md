@@ -5,6 +5,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- *Tools → Words in a book or show* tells you how many of the different words of a book, a video or a whole folder of subtitles you know. A chart shows how common its words are in the language; click a bar to list them, mark words as known, learning or ignored, and export any list. Also on right-click in the library.
+- You decide what counts as known: words you made cards for, every word in your cards' sentences, the most common 500 to 5,000 words of the language (or your own number), words you mark by hand, and lists from a file. Counting runs in the background, and goes on where it stopped.
 - Screen Miner works on Windows: capture text with a key from any window, and the installer includes the text recognition. On Wayland and macOS, where capturing can't work, the start page and Screen Miner say so and offer pasting and typing.
 - *Tools → Report a problem* prepares a report for GitHub. You see all of it first, and it leaves out what you were reading.
 - The installed app says when a new version is out, with a link in the *Tools* menu. Turn this off in *Settings → General*.

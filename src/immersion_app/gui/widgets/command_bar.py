@@ -110,6 +110,7 @@ class CommandBar(QWidget):
     page_jump_requested = Signal(int)  # 1-based page number
     mode_requested = Signal(object)  # WorkspaceMode
     recent_file_selected = Signal(str, str)  # (file_path, file_type)
+    task_clicked = Signal()
 
     def __init__(self, user_data: dict, parent=None):
         super().__init__(parent)
@@ -171,6 +172,13 @@ class CommandBar(QWidget):
 
         # Spacer
         layout.addStretch()
+
+        # What is running in the background, to come back to it
+        self.task_button = QPushButton("")
+        self.task_button.setFixedHeight(28)
+        self.task_button.clicked.connect(lambda: self.task_clicked.emit())
+        self.task_button.setVisible(False)
+        layout.addWidget(self.task_button)
 
         # Page navigation: [<] [current] [>]
         self.page_prev_button = QPushButton("<")
@@ -259,6 +267,7 @@ class CommandBar(QWidget):
         self.tools_button.refresh_theme()
         self.language_button.refresh_theme()
         self.translation_label.setStyleSheet(Theme.get_label_style("caption"))
+        self.task_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.recent_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.open_button.setStyleSheet(Theme.get_button_style("secondary"))
         self.analytics_button.setStyleSheet(Theme.get_button_style("secondary"))
@@ -290,6 +299,11 @@ class CommandBar(QWidget):
 
     def set_translation_backend(self, label: str):
         self.translation_label.setText(f"Translation: {label}")
+
+    def set_task(self, text: str):
+        """Name the work going on in the background; empty hides the button."""
+        self.task_button.setText(text)
+        self.task_button.setVisible(bool(text))
 
     def set_stats(self, today_count: int, total_count: int):
         """Update the stats chip."""

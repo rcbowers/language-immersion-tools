@@ -13,7 +13,7 @@ class WrappedLabel(QLabel):
         self.setWordWrap(True)
 
     def fit(self) -> None:
-        self.setMinimumHeight(self.heightForWidth(self.width()))
+        self.setMinimumHeight(max(0, self.heightForWidth(self.width())))  # -1 without text
 
     def setText(self, text: str) -> None:
         super().setText(text)

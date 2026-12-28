@@ -128,6 +128,17 @@ def load_cards(request: CountRequest) -> CardWords | None:
         return None
 
 
+def note_crash(request: CountRequest) -> bool:
+    """After the process died: leave out the section it was reading next time. False if it wasn't reading."""
+    state = read_json(request.folder / "progress.json") or {}
+    if state.get("step") != "read" or not state.get("detail"):
+        return False
+    path = request.folder / "crashed.json"
+    names = (read_json(path) or {}).get("sections", [])
+    write_json(path, {"signature": source_signature(request.source), "sections": [*names, state["detail"]]})
+    return True
+
+
 class Progress:
     """Writes ``progress.json``; not at every step, because the window only looks a few times a second."""
 
@@ -150,6 +161,8 @@ def run(request: CountRequest, *, invoke=None) -> int:
     from immersion_app.core.word_forms import word_forms
     from immersion_app.media.text_sections import NoTextError
 
+    for half in (*request.folder.glob("*.tmp"), *WORD_COUNT_DIR.glob("*.tmp")):  # from a count that was stopped
+        half.unlink(missing_ok=True)
     progress = Progress(request.folder / "progress.json")
     progress.tell(step="prepare", now=True)
     forms = word_forms(request.language)
@@ -175,8 +188,13 @@ def _count_source(request: CountRequest, forms, progress: Progress) -> None:
     signature = source_signature(request.source)
     sections = open_sections(request.source, request.language)
     words, skipped, used = {}, [], set()
+    crash = read_json(request.folder / "crashed.json") or {}
+    crashed = crash.get("sections", []) if crash.get("signature") == signature else []
     for index, section in enumerate(sections):
-        progress.tell(step="read", done=index, total=len(sections), detail=section.name)
+        progress.tell(step="read", done=index, total=len(sections), detail=section.name, now=True)
+        if section.name in crashed:
+            skipped.append(section.name)
+            continue
         info = section.source.stat()
         key = json.dumps([VERSION, str(section.source), info.st_size, info.st_mtime_ns, section.name, request.language])
         saved = request.folder / f"section-{hashlib.sha1(key.encode('utf-8', 'surrogatepass')).hexdigest()[:20]}.json"
@@ -247,6 +265,8 @@ def command(request: CountRequest) -> list[str]:
 
 
 def main(request_path: str) -> int:
+    global WORD_COUNT_DIR
+    WORD_COUNT_DIR = Path(request_path).resolve().parents[1]  # the window's folder, whatever this process would use
     data = read_json(Path(request_path))
     if data is None:
         return 2

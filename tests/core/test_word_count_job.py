@@ -170,8 +170,8 @@ def test_the_real_process(tmp_path):
     request = job.CountRequest("es", str(book))
     done = subprocess.run(job.command(request), env=env, capture_output=True, timeout=60)
     assert done.returncode == 0, done.stderr.decode(errors="replace")
-    results = list((tmp_path / "data" / "word-counts").glob("*/result.json"))
-    assert len(results) == 1 and "casa" in results[0].read_text(encoding="utf-8")
+    assert _bases(request) == {"el", "casa"}  # in the window's folder, not in the one of its own environment
+    assert not (tmp_path / "data" / "word-counts").exists()
 
 
 def test_a_packaged_app_starts_itself(monkeypatch):

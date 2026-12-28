@@ -104,6 +104,17 @@ Settings, the card queue, study history and logs are all stored in a per-user fo
 
 Choose **Lookup** on the start page and type an unfamiliar word from a paper book or another application. *Find example sentences in a book…* takes a digital copy (PDF, EPUB, SRT or web page URL) and puts the word's own sentence on the card. The app shows nearby spelling suggestions and starts at the match nearest your most recent reading position. The buttons that then appear let you go through the matches, adjust the card sentence, or translate a sentence or page for reference. You can edit the word translation and sentence before adding the card with Ctrl+Enter.
 
+## Words in a book or show
+
+*Tools → Words in a book or show…* counts the different words of the open book or video and compares them with what you know. Without an open file, choose a book, a video with subtitles, or a folder with the subtitles of a whole show, which is counted as one. In the library, right-click a file for the same.
+
+- *hablo* and *hablaron* count as one word, *hablar*. Names and numbers aren't counted; the list *Names* shows what was taken for a name.
+- *Count as known* sets what you know: words you made a card for, all words in your cards' sentences, and the most common words of the language. Choose which decks to read and whether only reviewed or mature cards count. The numbers change at once.
+- The chart shows how common the words are in the language, not how often they appear in the book. Click a bar to list its words.
+- Mark words with the buttons or K, L, I and C (known, learning, ignore, clear). A mark always wins over the other rules. Ctrl+Z takes back the last one.
+- *Keep reading* closes the page while counting goes on. If you cancel, or the app closes, the next count goes on where it stopped.
+- When Anki is closed, the cards as last read are used. The page says from when they are.
+
 ## Space out sentences
 
 **Tools → Space out sentences** turns a dense PDF or EPUB into an easier-to-read EPUB copy: one sentence at a time with space around it, and long sentences broken at natural pauses. Scanned PDFs without selectable text and copy-protected books can't be converted, and tables or complicated page layouts may come out rough.

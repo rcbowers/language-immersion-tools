@@ -8,6 +8,7 @@ from immersion_app.gui.theme import Theme
 
 class ToolsButton(QPushButton):
     space_sentences_requested = Signal()
+    words_requested = Signal()
     queue_requested = Signal()
     theme_toggle_requested = Signal()
     report_requested = Signal()
@@ -17,6 +18,9 @@ class ToolsButton(QPushButton):
         super().__init__("Tools ▾", parent)
         self.menu_widget = QMenu(self)
         self.menu_widget.setToolTipsVisible(True)
+        self.words_action = self.menu_widget.addAction("Words in a book or show…")
+        self.words_action.setToolTip("How many of its words you know, and which ones are new")
+        self.words_action.triggered.connect(lambda _checked=False: self.words_requested.emit())
         self.space_action = self.menu_widget.addAction("Space out sentences…")
         self.space_action.setToolTip(
             "Make a copy of a PDF or EPUB with space between the sentences, to read dense text one sentence at a time")

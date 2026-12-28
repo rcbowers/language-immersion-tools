@@ -28,6 +28,7 @@ class WelcomeController(QObject):
         launcher.queue_requested.connect(window.queue_controller.show)
         page.recent_files.file_selected.connect(window.workspace_controller.on_recent_file_selected)
         page.library_grid.content_selected.connect(window.workspace_controller.open_library_item)
+        page.library_grid.words_requested.connect(window.words_controller.open_library_item)
         checklist.anki_fix_requested.connect(window.anki_setup_controller.fix)
         checklist.sample_requested.connect(self.open_sample)
         checklist.dismissed.connect(self._dismiss_checklist)

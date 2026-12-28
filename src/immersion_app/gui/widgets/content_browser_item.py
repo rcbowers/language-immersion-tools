@@ -14,6 +14,7 @@ class ContentBrowserItem(QWidget):
 
     clicked = Signal(str)  # (file_path)
     remove_requested = Signal(str)  # (file_path)
+    words_requested = Signal(str)  # (file_path)
 
     ITEM_WIDTH = 180
     ITEM_HEIGHT = 240
@@ -156,6 +157,7 @@ class ContentBrowserItem(QWidget):
         """Handle right-click context menu."""
         menu = QMenu(self)
 
+        words_action = menu.addAction("Words in this book…" if self.content_type in ("pdf", "epub") else "Words in this video…")
         remove_action = menu.addAction("Remove from library")
 
         # Style the menu
@@ -179,7 +181,9 @@ class ContentBrowserItem(QWidget):
         """)
 
         action = menu.exec_(event.globalPos())
-        if action == remove_action:
+        if action == words_action:
+            self.words_requested.emit(self.file_path)
+        elif action == remove_action:
             self.remove_requested.emit(self.file_path)
 
     def refresh_theme(self):

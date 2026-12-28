@@ -250,6 +250,15 @@ class Theme:
     QUEUE_DIALOG_WIDTH = 640
     QUEUE_DIALOG_HEIGHT = 440
     CARD_EDIT_DIALOG_WIDTH = 460
+    WORDS_DIALOG_WIDTH = 1040
+    WORDS_DIALOG_HEIGHT = 780
+    WORDS_CHOICES_WIDTH = 300
+    WORDS_STEPS_WIDTH = 480
+    HISTOGRAM_HEIGHT = 190
+    HISTOGRAM_BAR_WIDTH = 56
+    # Shares of the accent and of the muted text colour; these can be told apart in every theme, also colour-blind.
+    LEARNING_SHARE = 0.58
+    NEW_SHARE = 0.22
     TEXT_EDIT_PADDING = 22  # frame and margins around the lines of a text box
     LAUNCHER_CARD_WIDTH = 340
     LAUNCHER_CARD_HEIGHT = 84
@@ -343,6 +352,50 @@ class Theme:
         """Document page colour of a theme (0xRRGGBB): SURFACE, slightly lighter than the BG around it."""
         theme = AppearanceManager.normalize_mode(mode)
         return int(cls._PALETTES[theme.value]["SURFACE"].lstrip("#"), 16)
+
+    @classmethod
+    def word_state_color(cls, state: str) -> QColor:
+        """For "known", "learning" and "new" in charts: the more is known, the stronger."""
+        if state == "known":
+            return QColor(cls.ACCENT)
+        ink, share = (cls.ACCENT, cls.LEARNING_SHARE) if state == "learning" else (cls.TEXT_MUTED, cls.NEW_SHARE)
+        ink, page = QColor(ink), QColor(cls.SURFACE)
+        return QColor(*(round(over * share + under * (1 - share)) for over, under in
+                        zip((ink.red(), ink.green(), ink.blue()), (page.red(), page.green(), page.blue()))))
+
+    @staticmethod
+    def get_table_style() -> str:
+        return f"""
+            QTableView {{
+                background-color: {Theme.SURFACE};
+                color: {Theme.TEXT};
+                border: 1px solid {Theme.BORDER_STRONG};
+                border-radius: 8px;
+                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                font-size: 13px;
+                selection-background-color: {Theme.ACCENT_SOFT};
+                selection-color: {Theme.TEXT};
+                outline: 0;
+            }}
+            QTableView::item {{ padding: 4px 8px; border-bottom: 1px solid {Theme.BORDER}; }}
+            QHeaderView::section {{
+                background-color: {Theme.SURFACE};
+                color: {Theme.TEXT_SOFT};
+                border: none;
+                border-bottom: 1px solid {Theme.BORDER_STRONG};
+                padding: 6px 8px;
+                font-family: {Theme.FONT_FAMILY}, {Theme.FONT_FALLBACK};
+                font-size: {Theme.FONT_SIZE_CAPTION};
+            }}
+        """ + Theme.get_scrollbar_style()
+
+    @staticmethod
+    def get_progress_style() -> str:
+        return f"""
+            QProgressBar {{ background-color: {Theme.SURFACE_ALT}; border: none; border-radius: 4px;
+                            min-height: 8px; max-height: 8px; }}
+            QProgressBar::chunk {{ background-color: {Theme.ACCENT}; border-radius: 4px; }}
+        """
 
     @staticmethod
     def to_qcolor(color_string: str) -> QColor:

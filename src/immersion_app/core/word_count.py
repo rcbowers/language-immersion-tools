@@ -42,8 +42,8 @@ def count_words(paragraphs: Iterable[str], language: str, forms: WordForms) -> W
     for paragraph in paragraphs:
         for sentence in split_sentences(" ".join(paragraph.split()), prose=True):
             tokens = [part for token in tokenize(sentence, language) for part in forms.split(token)]
-            capitals = sum(token.text[0].isupper() for token in tokens)
-            title = len(tokens) > 1 and capitals > len(tokens) * 0.6  # a heading or a shouted line
+            capitals = sum(token.text[0].isupper() for token in tokens[1:])  # the first one always has one
+            title = capitals > (len(tokens) - 1) * 0.6  # a heading or a shouted line
             for index, token in enumerate(tokens):
                 if not any(character.isalpha() for character in token.text):
                     continue

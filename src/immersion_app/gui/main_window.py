@@ -37,6 +37,7 @@ from immersion_app.core.language_config import (
     get_language_label,
     list_language_codes,
 )
+from immersion_app.core.known_words_state import KnownWordsState
 from immersion_app.core.lookup_state import LookupState
 from immersion_app.core.mode import WorkspaceMode, ModeManager
 from immersion_app.core.logging_config import log_startup
@@ -77,6 +78,7 @@ from immersion_app.gui.controllers.translation_setup_controller import Translati
 from immersion_app.gui.controllers.file_drop_controller import FileDropController
 from immersion_app.gui.controllers.welcome_controller import WelcomeController
 from immersion_app.gui.controllers.word_highlight_controller import WordHighlightController
+from immersion_app.gui.controllers.words_controller import WordsController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
 from immersion_app.gui.widgets.lookup_panel import LookupPanel
 from immersion_app.gui.controllers.mode_switch_controller import ModeSwitchController
@@ -136,6 +138,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         )
         self.completion_tracker = CompletionTracker(self.user_data)
         self.bookmarks = Bookmarks(self.user_data)
+        self.known_words = KnownWordsState(self.user_data, parent=self)
         set_current_layout(ReadingLayout.from_preferences(self.user_data["preferences"]))
         self.content_browser_manager = ContentBrowserManager(self.user_data)
         self.preview_generator = PreviewGenerator(PREVIEW_DIR)
@@ -220,6 +223,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.word_highlights.start(self.anki_service)
         self.anki_analytics.stats_changed.connect(self.activity_analytics.refresh)
         self.translation_setup_controller = TranslationSetupController(self, self.translation_service, self.thread_pool)
+        self.words_controller = WordsController(self, self.known_words, self.thread_pool)
         self.welcome_controller = WelcomeController(self, self.welcome_page)
         self.file_drop_controller = FileDropController(self)
         self.language_controller = LanguageController(self)
@@ -333,6 +337,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         bar.page_jump_requested.connect(self.pdf_controller.jump_to_page)
         bar.recent_file_selected.connect(self.workspace_controller.on_recent_file_selected)
         tools.space_sentences_requested.connect(self.generate_content_controller.space_out_sentences)
+        tools.words_requested.connect(self.words_controller.open_current)
         tools.queue_requested.connect(self.queue_controller.show)
         tools.theme_toggle_requested.connect(self.appearance_manager.toggle_mode)
 
@@ -403,7 +408,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.setStyleSheet(f"QMainWindow {{ background-color: {Theme.BG}; }}")
         for part in (
             self.command_bar, self.translation_popover, self.pdf_page, self.video_page, self.welcome_page, self.lookup_page,
-            self.feedback_controller, self.reading_controller, self.queue_controller,
+            self.feedback_controller, self.reading_controller, self.queue_controller, self.words_controller,
         ):
             part.refresh_theme()
         self.find_controller.refresh_highlights()
@@ -633,6 +638,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.usage_tracker.finalize_current_session()
         self._persist_session()
         self.generate_content_controller.cancel()
+        self.words_controller.shutdown()
         self.subtitle_generation_controller.cancel()
         self.translation_setup_controller.cancel_download()
         # Drop queued background work (prefetch translations etc.) and give running tasks a moment.
