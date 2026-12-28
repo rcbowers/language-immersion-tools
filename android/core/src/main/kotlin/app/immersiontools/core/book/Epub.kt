@@ -1,6 +1,6 @@
 package app.immersiontools.core.book
 
-import app.immersiontools.core.JAPANESE
+import app.immersiontools.core.isUnspaced
 import app.immersiontools.core.Span
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -45,7 +45,7 @@ private class EpubReader(private val zip: ZipFile, private val name: String, pri
         val content = packagePath?.let(::xml) ?: throw BookException("This file isn't a valid EPUB.")
         val items = content.getElementsByTag("item").associateBy { it.id() }
         val language = tag(content, "dc:language")?.take(2)?.lowercase()
-        japanese = language == JAPANESE
+        japanese = language != null && isUnspaced(language)
         val spine = content.getElementsByTag("itemref").mapNotNull { items[it.attr("idref")] }
         val nav = items.values.firstOrNull { "nav" in it.attr("properties").split(" ") }
         for ((index, item) in spine.withIndex()) {

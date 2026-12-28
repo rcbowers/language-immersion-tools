@@ -46,6 +46,7 @@ dependencies {
     implementation("com.artifex.mupdf:fitz:1.28.5")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.github.ankidroid:Anki-Android:api-v1.1.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

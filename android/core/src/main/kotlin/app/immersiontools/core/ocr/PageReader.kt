@@ -3,7 +3,7 @@ package app.immersiontools.core.ocr
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import app.immersiontools.core.JAPANESE
+import app.immersiontools.core.isUnspaced
 import app.immersiontools.core.OcrBlock
 import app.immersiontools.core.OcrWord
 import kotlinx.coroutines.currentCoroutineContext
@@ -61,12 +61,12 @@ class PageReader(private val model: (String) -> ByteArray) : AutoCloseable {
     private fun readLine(photo: Picture, line: TextLine, language: String, recognizer: Recognizer): ReadLine? {
         var letters = recognizer.read(line.straighten(photo))
         if (confidence(letters) < MIN_CONFIDENCE) return null
-        if (language == JAPANESE && line.vertical) letters = fillGaps(photo, line, letters, recognizer::read)
-        return ReadLine(line, if (language == JAPANESE) characters(line, letters) else words(line, letters))
+        if (isUnspaced(language) && line.vertical) letters = fillGaps(photo, line, letters, recognizer::read)
+        return ReadLine(line, if (isUnspaced(language)) characters(line, letters) else words(line, letters))
     }
 
     private fun recognizerFor(language: String): Recognizer {
-        val name = if (language == JAPANESE) JAPANESE_READER else LATIN_READER
+        val name = if (isUnspaced(language)) EAST_ASIAN_READER else LATIN_READER
         recognizer?.let { (loaded, it) -> if (loaded == name) return it else it.session.close() }
         recognizer = null
         return Recognizer(open(name)).also { recognizer = name to it }
@@ -119,7 +119,7 @@ class PageReader(private val model: (String) -> ByteArray) : AutoCloseable {
 
     companion object {
         const val DETECTOR = "PP-OCRv6_det_small.onnx"
-        const val JAPANESE_READER = "PP-OCRv6_rec_small.onnx"
+        const val EAST_ASIAN_READER = "PP-OCRv6_rec_small.onnx"
         const val LATIN_READER = "latin_PP-OCRv5_rec_mobile.onnx"
         private const val DETECTION_SIDE = 1280f
         private const val DETECTION_SHARE = 0.2f
@@ -153,7 +153,7 @@ internal fun words(line: TextLine, letters: List<Letter>): List<OcrWord> {
     return words
 }
 
-/** Japanese has no spaces to go by, so each character can be picked. */
+/** Japanese and Chinese have no spaces to go by, so each character can be picked. */
 internal fun characters(line: TextLine, letters: List<Letter>): List<OcrWord> {
     val shown = letters.filter { it.text.isNotBlank() }
     val reach = 0.45f * line.height

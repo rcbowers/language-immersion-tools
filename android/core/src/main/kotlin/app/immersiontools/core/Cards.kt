@@ -23,7 +23,7 @@ data class MiningCard(
 }
 
 fun joinLines(text: String, language: String): String =
-    text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(if (language == JAPANESE) "" else " ")
+    text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(if (isUnspaced(language)) "" else " ")
 
 // A sentence runs to its closing punctuation; Latin punctuation also needs a space after it.
 private val SENTENCE = Regex(""".+?(?:[。！？]+[」』）"”]*|[.!?…]+["'»”’)\]]*(?=\s|$)|$)""")

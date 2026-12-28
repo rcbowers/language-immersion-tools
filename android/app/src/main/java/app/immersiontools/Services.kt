@@ -1,5 +1,7 @@
 package app.immersiontools
 
+import app.immersiontools.core.ENGLISH
+import app.immersiontools.core.translationLanguage
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -21,6 +23,8 @@ import java.io.File
 interface Services : AutoCloseable {
     val translator: Translator
     val downloading: StateFlow<Boolean>
+    /** What the user speaks, which is translated into. */
+    var spoken: String
     val speaker: Speaker
     /** The Obsidian notes that logs are written to. */
     val vault: Vault
@@ -38,8 +42,11 @@ interface Services : AutoCloseable {
 class PhoneServices(private val context: Context) : Services {
     private val anki = AnkiDroid(context)
     private val reader = AccurateReader(context)
-    private val offline = PhoneTranslator()
-    override val translator = OnlineFirst(GoogleTranslator(), offline, onOnline = offline::fetchQuietly)
+    @Volatile
+    override var spoken = ENGLISH
+    private val into = { learning: String -> translationLanguage(learning, spoken) }
+    private val offline = PhoneTranslator(into)
+    override val translator = OnlineFirst(GoogleTranslator(into), offline, onOnline = offline::fetchQuietly)
     override val downloading = offline.downloading
     override val speaker = PhoneSpeaker(context)
     override val vault = PhoneVault(context)

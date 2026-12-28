@@ -10,6 +10,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Reading and Video: choose which words are highlighted in *Settings → Reading*: words you made a card for, all words on your cards with their sentences, words you marked, new words, or nothing. Leave out the most common words of the language if you like (`highlight` and `highlight-skip-common` in `immersion_settings.py`).
 - Reading and Video: mark a word with *Known* beside its translation, or with K (known), L (learning) and I (ignore). Ctrl+Z takes it back.
 - Start page: books and videos whose words were counted show how many of them you know.
+- Android: learn French, Italian, English and Chinese as well as Spanish and Japanese, in photos, books and *Listen*. Choose the language to translate into in *Settings*.
 - Android: a short setup on the first start, for the language, AnkiDroid and the deck.
 - Android: cards are kept while AnkiDroid can't be used, and are sent once it can. The start page shows how many are waiting.
 - Android: open text, photos, PDFs and EPUBs from other apps with *Share* or *Open with*.
@@ -76,6 +77,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Lookup Mode: a word typed without accents is translated and duplicate-checked using the source's spelling (`cancion` -> `canción`); duplicate checks now ignore accents.
 
 ### Changed
+- Android: translations are into your phone's language if the app knows it, instead of always English.
 - Android: *Log immersion* shows only once it is switched on in *Settings*. It stays on if you had already chosen a vault folder.
 - Android: the book you were reading opens again at its place after Android has closed the app in the background.
 - Reading and Video: all forms of a word on your cards are highlighted, not only the form on the card: a card for *hablar* also highlights *hablaron*.

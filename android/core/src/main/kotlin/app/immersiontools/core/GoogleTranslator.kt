@@ -10,10 +10,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** Google Translate into English, through the same free service as the desktop app's `googletrans`. */
-class GoogleTranslator(private val address: String = "https://translate.googleapis.com/translate_a/single") : Translator {
+/** Google Translate into [into], through the same free service as the desktop app's `googletrans`. */
+class GoogleTranslator(private val into: (language: String) -> String = { ENGLISH }, private val address: String = "https://translate.googleapis.com/translate_a/single") : Translator {
     override suspend fun translate(text: String, language: String): String = withContext(Dispatchers.IO) {
-        val connection = URL("$address?client=gtx&sl=$language&tl=en&dt=t").openConnection() as HttpURLConnection
+        val connection = URL("$address?client=gtx&sl=${code(language)}&tl=${code(into(language))}&dt=t").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 3_000
             connection.readTimeout = 5_000
@@ -25,6 +25,8 @@ class GoogleTranslator(private val address: String = "https://translate.googleap
             connection.disconnect()
         }
     }
+
+    private fun code(language: String) = if (language == CHINESE) "zh-CN" else language
 
     /** The answer starts with a list of sentences, each a list that starts with its translation. */
     private fun parse(answer: String): String = try {

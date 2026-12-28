@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import app.immersiontools.core.JAPANESE
+import app.immersiontools.core.isUnspaced
 import app.immersiontools.core.book.Book
 import app.immersiontools.core.book.Emphasis
 import app.immersiontools.core.book.LaidBlock
@@ -168,7 +168,7 @@ class BookLayout(
             fontWeight = if (heading) FontWeight.SemiBold else FontWeight.Normal,
             textAlign = when {
                 kind == TextKind.MARK -> TextAlign.Center
-                heading || language == JAPANESE -> TextAlign.Start
+                heading || isUnspaced(language) -> TextAlign.Start
                 else -> TextAlign.Justify
             },
             hyphens = if (heading) Hyphens.None else Hyphens.Auto,

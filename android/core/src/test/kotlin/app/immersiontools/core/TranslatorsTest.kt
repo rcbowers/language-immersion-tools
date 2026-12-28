@@ -23,7 +23,7 @@ class TranslatorsTest {
         }
         server.start()
         try {
-            return runCatching { GoogleTranslator("http://127.0.0.1:${server.address.port}/t").translate("¿Sí & no?", SPANISH) } to asked
+            return runCatching { GoogleTranslator(address = "http://127.0.0.1:${server.address.port}/t").translate("¿Sí & no?", SPANISH) } to asked
         } finally {
             server.stop(0)
         }

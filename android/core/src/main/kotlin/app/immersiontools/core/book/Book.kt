@@ -1,6 +1,6 @@
 package app.immersiontools.core.book
 
-import app.immersiontools.core.JAPANESE
+import app.immersiontools.core.isUnspaced
 import app.immersiontools.core.Span
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -67,7 +67,7 @@ class Book(
     fun progress(position: Position) = if (length == 0) 0f else distance(position).toFloat() / length
 
     /** About a printed page, for books without pages. Unlike the pages on the screen, it doesn't depend on the text size. */
-    private val pageLength = if (language?.startsWith(JAPANESE) == true) 600 else 1800
+    private val pageLength = if (language != null && isUnspaced(language.take(2))) 600 else 1800
     val pageCount = if (pages.isNotEmpty()) pages.size else maxOf(1, (length + pageLength - 1) / pageLength)
 
     /** The number of the page [position] is on; the first is 1. */

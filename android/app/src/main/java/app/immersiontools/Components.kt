@@ -1,5 +1,7 @@
 package app.immersiontools
 
+import app.immersiontools.core.LANGUAGES
+import app.immersiontools.core.languageName
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -46,9 +48,6 @@ import androidx.compose.ui.unit.dp
 import app.immersiontools.core.Fix
 import app.immersiontools.core.JAPANESE
 import app.immersiontools.core.SPANISH
-
-val LANGUAGES = listOf(SPANISH, JAPANESE)
-fun languageName(code: String) = if (code == JAPANESE) "Japanese" else "Spanish"
 
 @Composable
 fun ActionIcon(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {

@@ -1,5 +1,7 @@
 package app.immersiontools
 
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
@@ -60,6 +62,7 @@ class FirstRunTest {
         var problem: AnkiLookup.Problem? = null
         override val translator = Translator { text, _ -> "($text)" }
         override val downloading = MutableStateFlow(false)
+        override var spoken = "en"
         override val speaker = FakeSpeaker()
         override val vault = FakeVault()
         override fun showListening(listening: Listening?) = Unit
@@ -86,7 +89,7 @@ class FirstRunTest {
     private fun prepare(setup: Boolean = false, deck: String = "Español") {
         for (name in listOf("cards", "books", "immersion")) File(app.filesDir, name).deleteRecursively()
         runBlocking {
-            Settings(app).run { setLanguage("es"); setTarget("es", CardTarget(deck)); setSetupDone(!setup); setImmersion { ImmersionOptions() } }
+            Settings(app).run { setLanguage("es"); setSpoken("en"); setTarget("es", CardTarget(deck)); setSetupDone(!setup); setImmersion { ImmersionOptions() } }
         }
         model = MinerViewModel(app, phone)
     }
@@ -121,6 +124,18 @@ class FirstRunTest {
         until { runBlocking { !Settings(app).needsSetup() } }
         assertEquals("Libros", runBlocking { Settings(app).target("es").first().deck })
         ui.onNodeWithText("Log immersion").assertDoesNotExist()
+    }
+
+    @Test
+    fun `every language can be learned and translated into`() {
+        start(setup = true)
+        click("Spanish"); captureScreenRoboImage("$IMAGES/setup_languages.png"); click("Chinese")
+        click("English"); click("French")
+        until { model.language.value == "zh" && phone.spoken == "fr" }
+        ui.runOnIdle { model.setLanguage("fr") }; ui.waitForIdle() // never into the language itself
+        ui.onAllNodesWithText("French").assertCountEquals(1); shows("English")
+        click("Start"); share(Shared.Text("L'école est fermée."))
+        until { model.session.state.value.tokens.size == 4 }
     }
 
     @Test

@@ -1,5 +1,8 @@
 package app.immersiontools
 
+import app.immersiontools.core.translationLanguage
+import app.immersiontools.core.LANGUAGES
+import app.immersiontools.core.languageName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,10 +36,12 @@ import app.immersiontools.core.Fix
 @Composable
 fun SettingsScreen(
     language: String,
+    spoken: String,
     target: CardTarget,
     anki: AnkiLookup,
     fastGallery: Boolean,
     onLanguage: (String) -> Unit,
+    onSpoken: (String) -> Unit,
     onFastGallery: (Boolean) -> Unit,
     onTarget: (CardTarget) -> Unit,
     onFix: (Fix) -> Unit,
@@ -51,10 +56,9 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Group("Language") {
-                Choice("Settings for", languageName(language), LANGUAGES.map(::languageName)) { name ->
-                    onLanguage(LANGUAGES.first { languageName(it) == name })
-                }
+                LanguageChoice("Settings for", language, LANGUAGES, onLanguage)
                 Hint("Each language keeps its own Anki and Obsidian settings.")
+                LanguageChoice("Translate into", translationLanguage(language, spoken), LANGUAGES - language, onSpoken)
             }
             Group("Anki") {
                 when (anki) {
@@ -112,6 +116,10 @@ internal fun Group(title: String, content: @Composable () -> Unit) {
         }
     }
 }
+
+@Composable
+internal fun LanguageChoice(label: String, value: String, options: List<String>, onChoose: (String) -> Unit) =
+    Choice(label, languageName(value), options.map(::languageName)) { name -> onChoose(options.first { languageName(it) == name }) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

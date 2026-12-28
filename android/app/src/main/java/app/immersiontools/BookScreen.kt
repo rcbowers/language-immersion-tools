@@ -1,5 +1,7 @@
 package app.immersiontools
 
+import app.immersiontools.core.LANGUAGES
+import app.immersiontools.core.languageName
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility

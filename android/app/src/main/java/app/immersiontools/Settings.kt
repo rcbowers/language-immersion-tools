@@ -1,5 +1,8 @@
 package app.immersiontools
 
+import java.util.Locale
+import app.immersiontools.core.ENGLISH
+import app.immersiontools.core.LANGUAGES
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -18,6 +21,7 @@ import kotlinx.coroutines.flow.map
 private val Context.store by preferencesDataStore("settings")
 private val FAST_GALLERY = booleanPreferencesKey("fast_gallery")
 private val LANGUAGE = stringPreferencesKey("language")
+private val SPOKEN = stringPreferencesKey("spoken")
 
 enum class PageColor(val label: String) { AUTO("Auto"), SEPIA("Sepia"), WHITE("White"), DARK("Dark") }
 
@@ -68,6 +72,15 @@ class Settings(private val context: Context) {
 
     suspend fun setLanguage(language: String) {
         context.store.edit { it[LANGUAGE] = language }
+    }
+
+    /** What to translate into: the phone's language, until another is chosen. */
+    val spoken: Flow<String> = context.store.data.map { saved ->
+        (saved[SPOKEN] ?: Locale.getDefault().language).takeIf { it in LANGUAGES } ?: ENGLISH
+    }
+
+    suspend fun setSpoken(language: String) {
+        context.store.edit { it[SPOKEN] = language }
     }
 
     /** Whether someone new still has to be asked for the basics. Who has any settings already isn't new. */

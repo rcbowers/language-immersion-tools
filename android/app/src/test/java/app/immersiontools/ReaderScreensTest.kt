@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import app.immersiontools.core.LANGUAGES
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
@@ -101,6 +102,7 @@ class ReaderScreensTest {
             mapOf("mar" to "sea", "balsa" to "raft", "見る" to "to see")[text] ?: if (text.length > 40) "The night was calm, and the sea rose and fell beneath the raft without a sound." else "($text)"
         }
         override val downloading = MutableStateFlow(false)
+        override var spoken = "en"
         override val speaker = FakeSpeaker()
         override val vault = FakeVault()
         var listening: Listening? = null

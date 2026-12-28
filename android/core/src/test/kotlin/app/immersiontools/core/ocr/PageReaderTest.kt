@@ -48,6 +48,19 @@ class PageReaderTest {
     }
 
     @Test
+    fun `french accents and ligatures on a curved page`() = assertEquals(
+        "Le garçon ouvrit la fenêtre et regarda la forêt. « Où êtes-vous allés cet été ? » demanda-t-il à sa sœur.\n" +
+            "Après le dîner, elle répondit que l'hôtel était fermé depuis Noël, mais que la mer restait très belle.",
+        read("french-curved", "fr").text,
+    )
+
+    @Test
+    fun `chinese on a curved page`() = assertEquals(
+        "昨天晚上，我和朋友一起去看电影。电影院在火车站旁边，走路只要十分钟。\n外面下着大雨，可是我们都很高兴。回家以后，妈妈给我们做了热汤面。",
+        read("chinese-curved", "zh").text,
+    )
+
+    @Test
     fun `japanese on a curved page`() = assertContains(
         read("japanese-curved", JAPANESE).text,
         "「今日は誰も来ないかもしれないね」と彼女は言った。けれども、雨の日ほど客は長く残るものだ。",

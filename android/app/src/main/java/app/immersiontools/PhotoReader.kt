@@ -1,5 +1,8 @@
 package app.immersiontools
 
+import app.immersiontools.core.CHINESE
+import app.immersiontools.core.isUnspaced
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -90,7 +93,11 @@ class AccurateReader(private val context: Context) : AutoCloseable {
 /** Reads with ML Kit: at once, but with more mistakes. */
 suspend fun readFast(photo: Bitmap, language: String): PageText {
     val recognizer = TextRecognition.getClient(
-        if (language == JAPANESE) JapaneseTextRecognizerOptions.Builder().build() else TextRecognizerOptions.DEFAULT_OPTIONS
+        when (language) {
+            JAPANESE -> JapaneseTextRecognizerOptions.Builder().build()
+            CHINESE -> ChineseTextRecognizerOptions.Builder().build()
+            else -> TextRecognizerOptions.DEFAULT_OPTIONS
+        }
     )
     val found = try {
         recognizer.process(InputImage.fromBitmap(photo, 0)).await()
@@ -99,8 +106,8 @@ suspend fun readFast(photo: Bitmap, language: String): PageText {
     }
     val blocks = found.textBlocks.map { block ->
         OcrBlock(block.lines.map { line ->
-            // Japanese has no spaces to go by, so there each character can be picked.
-            if (language == JAPANESE) line.elements.flatMap { it.symbols }.mapNotNull { word(it.text, it.cornerPoints) }
+            // Japanese and Chinese have no spaces to go by, so there each character can be picked.
+            if (isUnspaced(language)) line.elements.flatMap { it.symbols }.mapNotNull { word(it.text, it.cornerPoints) }
             else line.elements.mapNotNull { word(it.text, it.cornerPoints) }
         })
     }

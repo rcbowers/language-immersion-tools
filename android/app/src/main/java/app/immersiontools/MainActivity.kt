@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import app.immersiontools.core.ENGLISH
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -102,6 +103,7 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
     var choosingDeck by rememberSaveable { mutableStateOf<DeckChoice?>(null) }
 
     val options by immersion.options.collectAsState(null)
+    val spoken by model.spoken.collectAsState(ENGLISH)
     val logging = options?.enabled == true
     val waitingCards by model.waitingCards.collectAsState()
     var showingWaiting by rememberSaveable { mutableStateOf(false) }
@@ -229,7 +231,7 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
                 AnimatedContent(screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { shown ->
                     when (shown) {
                         Screen.SETUP -> SetupScreen(
-                            language, target, anki, model::setLanguage, { model.saveTarget(language, it) }, ::fix, model::finishSetup, Modifier.safeDrawingPadding(),
+                            language, spoken, target, anki, model::setLanguage, model::setSpoken, { model.saveTarget(language, it) }, ::fix, model::finishSetup, Modifier.safeDrawingPadding(),
                         )
                         Screen.HOME -> HomeScreen(
                             language, reader.books.firstOrNull(), waitingCards.size, logging, immersion.waiting.collectAsState(null).value, model::setLanguage,
@@ -295,7 +297,7 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
                             val shownTarget by remember(settingsLanguage) { model.target(settingsLanguage) }.collectAsState(CardTarget())
                             val fastGallery by model.fastGallery.collectAsState(false)
                             SettingsScreen(
-                                settingsLanguage, shownTarget, anki, fastGallery, { settingsLanguage = it }, model::setFastGallery,
+                                settingsLanguage, spoken, shownTarget, anki, fastGallery, { settingsLanguage = it }, model::setSpoken, model::setFastGallery,
                                 { model.saveTarget(settingsLanguage, it) }, ::fix, ::back,
                                 Modifier.safeDrawingPadding(),
                             ) { LogSettings(immersion, settingsLanguage, onChooseFolder = { vaultFolder.launch(null) }) }

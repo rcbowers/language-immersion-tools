@@ -1,5 +1,7 @@
 package app.immersiontools
 
+import app.immersiontools.core.translationLanguage
+import app.immersiontools.core.LANGUAGES
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,9 +29,11 @@ import app.immersiontools.core.Fix
 @Composable
 fun SetupScreen(
     language: String,
+    spoken: String,
     target: CardTarget,
     anki: AnkiLookup,
     onLanguage: (String) -> Unit,
+    onSpoken: (String) -> Unit,
     onTarget: (CardTarget) -> Unit,
     onFix: (Fix) -> Unit,
     onDone: () -> Unit,
@@ -48,7 +52,8 @@ fun SetupScreen(
                 )
             }
             Group("1. What are you learning?") {
-                Choice("Language", languageName(language), LANGUAGES.map(::languageName)) { name -> onLanguage(LANGUAGES.first { languageName(it) == name }) }
+                LanguageChoice("Language", language, LANGUAGES, onLanguage)
+                LanguageChoice("Translate into", translationLanguage(language, spoken), LANGUAGES - language, onSpoken)
             }
             Group("2. Connect AnkiDroid") {
                 when (anki) {

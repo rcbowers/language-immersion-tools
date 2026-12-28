@@ -1,5 +1,7 @@
 package app.immersiontools
 
+import app.immersiontools.core.CHINESE
+import app.immersiontools.core.languageName
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -25,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
+private val MANDARIN = setOf("zh", "cmn") // engines differ in the name
 val SPEECH_AUDIO: AudioAttributes = AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 
@@ -60,7 +63,7 @@ class PhoneSpeaker(private val context: Context) : Speaker, AutoCloseable {
     } catch (_: RuntimeException) { // some engines fail when they have none
         emptyList()
     }.filter {
-        it.locale.language == Locale.forLanguageTag(language).language && !it.isNetworkConnectionRequired &&
+        it.locale.language in (if (language == CHINESE) MANDARIN else setOf(Locale.forLanguageTag(language).language)) && !it.isNetworkConnectionRequired &&
             TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
     }.sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.name })
 

@@ -84,7 +84,7 @@ class PageText private constructor(
                 block.lines.forEachIndexed { lineIndex, line ->
                     line.forEachIndexed { wordIndex, word ->
                         val startsLine = wordIndex == 0 && lineIndex > 0
-                        if (startsLine && language != JAPANESE && endsHyphenated(text) && word.text.first().isLowerCase()) {
+                        if (startsLine && !isUnspaced(language) && endsHyphenated(text) && word.text.first().isLowerCase()) {
                             // "co-" + "mer" is one word: drop the hyphen here and from the first half.
                             text.setLength(text.length - 1)
                             val half = words.removeAt(words.lastIndex)
@@ -108,7 +108,7 @@ class PageText private constructor(
             text.length >= 2 && text.last() in "-‐\u00AD" && text[text.length - 2].isLetter()
 
         private fun needsSpace(before: Char, after: Char, language: String) =
-            language != JAPANESE || (before.code < 128 && before.isLetterOrDigit() && after.code < 128 && after.isLetterOrDigit())
+            !isUnspaced(language) || (before.code < 128 && before.isLetterOrDigit() && after.code < 128 && after.isLetterOrDigit())
     }
 }
 
@@ -121,7 +121,7 @@ internal fun readingOrder(blocks: List<OcrBlock>, language: String): List<OcrBlo
     if (blocks.size < 2) return blocks
     // Most of the text decides which way the page is held.
     val d = blocks.groupBy { quarterTurn(it.direction) }.maxBy { (_, some) -> some.sumOf { it.lines.sumOf { line -> line.size } } }.key
-    val tiers = language == JAPANESE && d.y > 0
+    val tiers = isUnspaced(language) && d.y > 0
 
     class Box(val block: OcrBlock) {
         private val corners = block.lines.flatten().flatMap { it.quad.corners }

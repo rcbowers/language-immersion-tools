@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import app.immersiontools.core.LANGUAGES
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -80,6 +81,7 @@ class ScreensTest {
             words[text] ?: if (text.startsWith("Que")) "Who spent ten days adrift on a raft." else "($text)"
         }
         override val downloading = MutableStateFlow(false)
+        override var spoken = "en"
         override val speaker = FakeSpeaker()
         override val vault = FakeVault()
         var listening: Listening? = null

@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import app.immersiontools.core.languageName
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

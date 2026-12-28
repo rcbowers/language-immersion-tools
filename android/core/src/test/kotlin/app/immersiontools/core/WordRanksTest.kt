@@ -1,5 +1,6 @@
 package app.immersiontools.core
 
+import java.util.zip.GZIPInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -9,14 +10,22 @@ import kotlin.test.assertTrue
 class WordRanksTest {
     private fun use(word: String, language: String = SPANISH, lemma: String = "") = WordRanks.use(Token(0, word.length, word, lemma), language)
 
+    /** Unpacks a list in the simplest way, to compare with. */
+    private fun all(language: String) = buildList {
+        var word = ""
+        GZIPInputStream(WordRanks::class.java.getResourceAsStream("/words/$language.txt.gz")!!).bufferedReader().forEachLine { line ->
+            val (shared, rest, cut, ending, rank) = line.split('\t')
+            word = word.substring(0, word.offsetByCodePoints(0, shared.toInt())) + rest
+            add(word to WordForm(word.substring(0, word.offsetByCodePoints(word.length, -cut.toInt())) + ending, rank.toIntOrNull(), true))
+        }
+    }
+
     @Test
     fun `every word in the lists is found`() {
-        for (language in listOf(SPANISH, JAPANESE)) {
-            val lines = WordRanks::class.java.getResource("/words/$language.txt")!!.readText().trimEnd().lines()
-            for (line in listOf(lines.first(), lines.last()) + lines.filterIndexed { i, _ -> i % 97 == 0 }) {
-                val (word, rank) = line.split('\t')
-                assertEquals(rank.toInt(), use(word, language)?.rank, word)
-            }
+        for (language in LANGUAGES) {
+            val forms = WordForms.of(language)!!
+            val lines = all(language).filter { (word) -> normal(word) == word && (language != CHINESE || ChineseSplitter.simplified(word) == word) }
+            for ((word, form) in listOf(lines.first(), lines.last()) + lines.filterIndexed { i, _ -> i % 97 == 0 }) assertEquals(form, forms.lookUp(word), word)
         }
     }
 

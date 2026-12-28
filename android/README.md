@@ -63,7 +63,7 @@ Nothing else in a note is changed. Before each change the app keeps a copy of th
 
 Translations come from Google Translate, so the words and sentences you translate are sent to Google. Without a connection, or when Google doesn't answer, ML Kit translates on the phone; its model (about 30 MB per language) is downloaded over Wi-Fi after the first translation, or when it is first needed.
 
-Tapping a word also shows how common it is. Spanish forms count together with their dictionary word. The lists come from wordfreq; `tools/word_ranks.py` makes them.
+Tapping a word also shows how common it is. All forms count together with their dictionary word. The lists are the desktop app's (`src/immersion_app/words`). Chinese is split into words with data from [jieba](https://github.com/fxsjy/jieba) (MIT) and [OpenCC](https://github.com/BYVoid/OpenCC) (Apache 2.0); `tools/chinese_data.py` makes it.
 
 ## Cards
 

@@ -50,6 +50,11 @@ val ocrModels by tasks.registering {
     }
 }
 
+// The desktop app's lists, so that both apps count words alike.
+tasks.processResources {
+    from(rootProject.file("../src/immersion_app/words")) { into("words") }
+}
+
 tasks.test {
     dependsOn(ocrModels)
     inputs.dir(rootProject.file("models/ocr"))
@@ -57,9 +62,13 @@ tasks.test {
     System.getenv("BOOKS")?.let { systemProperty("books", it) }
     systemProperty("ocr.models", rootProject.file("models/ocr").path)
     maxHeapSize = "1g"
+    maxParallelForks = 2
     useJUnitPlatform()
     // Shared with the desktop app's pytest suite: both must build the same cards.
     val fixture = rootProject.file("../tests/fixtures/mining_parity.json")
     inputs.file(fixture)
     systemProperty("parity.fixture", fixture.path)
+    val counting = rootProject.file("../tests/fixtures/counting_parity.json")
+    inputs.file(counting)
+    systemProperty("counting.fixture", counting.path)
 }

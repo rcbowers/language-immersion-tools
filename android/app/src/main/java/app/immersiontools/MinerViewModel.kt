@@ -96,6 +96,13 @@ class MinerViewModel @JvmOverloads constructor(
             _needsSetup.value = settings.needsSetup()
         }
         viewModelScope.launch { cards.load() }
+        viewModelScope.launch { settings.spoken.collect { services.spoken = it } }
+    }
+
+    val spoken: Flow<String> = settings.spoken
+
+    fun setSpoken(language: String) {
+        viewModelScope.launch { settings.setSpoken(language) }
     }
 
     fun finishSetup() {

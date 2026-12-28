@@ -1,6 +1,6 @@
 package app.immersiontools.core.ocr
 
-import app.immersiontools.core.JAPANESE
+import app.immersiontools.core.isUnspaced
 import app.immersiontools.core.OcrBlock
 import app.immersiontools.core.OcrWord
 import app.immersiontools.core.Point
@@ -19,7 +19,7 @@ private const val CLOSERS = "\"'»”’)]」』）"
 
 /** Joins lines into paragraphs, so that a sentence can run from one line into the next. */
 fun paragraphs(lines: List<ReadLine>, language: String): List<OcrBlock> =
-    lines.filter { it.words.isNotEmpty() && (language != JAPANESE || lines.none { line -> line.isAnnotatedBy(it) }) }.groupBy { it.line.vertical }.values.flatMap { some ->
+    lines.filter { it.words.isNotEmpty() && (!isUnspaced(language) || lines.none { line -> line.isAnnotatedBy(it) }) }.groupBy { it.line.vertical }.values.flatMap { some ->
         // Turn the page so that text runs along x and lines follow each other along y. For vertical
         // Japanese that makes the next column, to the left, the next line.
         val longest = some.sortedByDescending { it.line.length }.take(9).sortedBy { it.line.direction.let { d -> atan2(d.y, d.x) } }
@@ -76,7 +76,7 @@ private fun joinRows(rows: List<Row>, language: String): List<Row> {
         val before = joined.indices.filter { i ->
             val other = joined[i]
             val gap = row.left - other.right
-            gap < (if (language == JAPANESE) 0.8f else 1f) * min(row.height, other.height) && gap > -0.8f * row.height &&
+            gap < (if (isUnspaced(language)) 0.8f else 1f) * min(row.height, other.height) && gap > -0.8f * row.height &&
                 abs(other.distanceTo(row)) < 0.3f * min(row.height, other.height) && similar(row, other)
         }.minByOrNull { abs(joined[it].distanceTo(row)) }
         if (before == null) joined += row else joined[before] = joined[before].plus(row)
@@ -110,10 +110,10 @@ private fun split(rows: List<Row>, language: String): List<List<Row>> {
     for ((above, row) in rows.zipWithNext()) {
         val end = above.text.trimEnd { it in CLOSERS || it == ' ' }.lastOrNull()
         val ended = end == null || end in SENTENCE_ENDS
-        val goesOn = !ended && (language == JAPANESE || end in "-‐,;" || row.text.first().isLowerCase())
+        val goesOn = !ended && (isUnspaced(language) || end in "-‐,;" || row.text.first().isLowerCase())
         // A line is only broken when the next word does not fit any more. If it did fit, the break was meant.
         val first = row.words.first()
-        val needed = if (language == JAPANESE) 2.5f * row.height else (first.text.length + 2) * row.width() + 0.5f * row.height
+        val needed = if (isUnspaced(language)) 2.5f * row.height else (first.text.length + 2) * row.width() + 0.5f * row.height
         val meant = edge - above.right > needed
         val indented = ended && row.left - above.left > 0.6f * row.height
         if (indented || (meant && !goesOn)) blocks += mutableListOf(row) else blocks.last() += row

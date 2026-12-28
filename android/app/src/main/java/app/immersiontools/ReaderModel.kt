@@ -1,11 +1,14 @@
 package app.immersiontools
 
+import app.immersiontools.core.languageOf
+import app.immersiontools.core.isUnspaced
+import app.immersiontools.core.ENGLISH
+import app.immersiontools.core.LANGUAGES
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.immersiontools.core.CardQueue
-import app.immersiontools.core.JAPANESE
 import app.immersiontools.core.book.Book
 import app.immersiontools.core.book.BookException
 import app.immersiontools.core.book.BookFile
@@ -349,6 +352,7 @@ class ReaderModel(
     private fun languageOf(book: Book): String {
         book.language?.takeIf { it in LANGUAGES }?.let { return it }
         val sample = book.blocks.asSequence().filterIsInstance<TextBlock>().take(200).joinToString("") { it.text }
-        return if (sample.count { it in '\u3040'..'\u30FF' } * 10 > sample.length) JAPANESE else language()
+        // A book that doesn't say, in Latin letters, is in the language being learned, unless that has others.
+        return languageOf(sample, language().takeUnless(::isUnspaced) ?: ENGLISH)
     }
 }
