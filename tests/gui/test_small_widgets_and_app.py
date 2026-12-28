@@ -151,7 +151,7 @@ def test_menu_forwards_item_selection(qtbot, tmp_path):
 # --- app.main wiring -----------------------------------------------------
 
 
-def test_main_wires_logging_migration_and_window(monkeypatch):
+def test_main_wires_logging_migration_and_window(qapp, monkeypatch):
     order = []
 
     class _App:
@@ -160,6 +160,10 @@ def test_main_wires_logging_migration_and_window(monkeypatch):
 
         def setApplicationName(self, name):
             order.append(("name", name))
+
+        def setWindowIcon(self, icon):
+            assert not icon.pixmap(32, 32).isNull()
+            order.append("icon")
 
         def exec(self):
             order.append("exec")
@@ -182,5 +186,6 @@ def test_main_wires_logging_migration_and_window(monkeypatch):
     assert app_module.main([]) == 7
     # Data is migrated before the window loads it; logging is up before the window starts.
     assert order.index("migrate") < order.index("dirs") < order.index("logging") < order.index("window")
+    assert order.index("icon") < order.index("window")
     assert order[-2:] == ["show", "exec"]
     assert ("name", "Language Immersion Tools") in order

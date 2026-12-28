@@ -14,7 +14,7 @@ os.environ.setdefault("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", "")
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, Qt, QTimer
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtGui import QFontDatabase, QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from immersion_app.core.data_backup import apply_pending_restore
@@ -84,6 +84,7 @@ def main(argv: list[str] | None = None):
     mode, path = parse_args(sys.argv[1:] if argv is None else argv)
     app = QApplication(sys.argv)
     app.setApplicationName("Language Immersion Tools")
+    app.setWindowIcon(QIcon(str(Path(__file__).parent / "gui" / "assets" / "app-icon.png")))
 
     instance = SingleInstance(DATA_ROOT)
     if not instance.acquire():

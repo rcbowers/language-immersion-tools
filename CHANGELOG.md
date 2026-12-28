@@ -79,6 +79,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - *Generate subtitles* is greyed out and says what is missing when Whisper or FFmpeg isn't installed.
 - A card is kept in the queue when its deck or note type is missing in Anki, instead of being refused.
 - The message after adding a card is short: word, translation and deck.
+- Desktop and Android: the app icon now shows a red bookmark on a page.
 - Android, *Read*: the title in a book's top bar has its own line.
 - Android, *Listen*: a plain play/pause button, in the colour of the page's text, is always in the bottom right corner of the page. It replaces the ▶ in the top bar, and starts with the first sentence that begins on the page or goes on after a pause.
 - Android, *Listen*: tapping a word offers *Start audio here*, next to its translation.
