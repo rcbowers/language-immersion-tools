@@ -15,6 +15,8 @@ import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field, replace
 
+from immersion_app.core.card_text import mined_word
+
 logger = logging.getLogger(__name__)
 
 
@@ -366,25 +368,8 @@ def fetch_deck_words() -> set:
         return set()
     notes = anki_connect_invoke("notesInfo", _timeout=ANKI_BULK_REQUEST_TIMEOUT_SECONDS, notes=note_ids)
     logger.debug(f"Retrieved info for {len(notes)} notes")
-    words: set[str] = set()
-    span_re = re.compile(r'<span[^>]*color:\s*red[^>]*>(.*?)</span>', re.IGNORECASE)
-    bracket_re = re.compile(r'\[([^\[\]]+)\]')
-    tag_re = re.compile(r'<[^>]+>')
-    for note in notes:
-        front = note.get("fields", {}).get(settings.sentence_field, {}).get("value", "")
-        word = None
-        span_match = span_re.search(front)
-        if span_match:
-            inner = tag_re.sub("", span_match.group(1)).strip()
-            bracket_match = bracket_re.search(inner)
-            word = bracket_match.group(1).strip().lower() if bracket_match else inner.lower()
-        else:
-            text = tag_re.sub("", front)
-            bracket_match = bracket_re.search(text)
-            if bracket_match:
-                word = bracket_match.group(1).strip().lower()
-        if word:
-            words.add(word)
+    fields = (note.get("fields", {}).get(settings.sentence_field, {}).get("value", "") for note in notes)
+    words = {word.lower() for word in map(mined_word, fields) if word}
     sample_words = sorted(words)[:10]
     logger.info(f"Extracted {len(words)} unique words from deck")
     logger.debug(f"Sample words: {sample_words}{'...' if len(words) > 10 else ''}")

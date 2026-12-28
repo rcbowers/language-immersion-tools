@@ -23,6 +23,7 @@ datas = [
     *collect_data_files("rapidocr"),
     (str(SRC / "immersion_app" / "gui" / "fonts"), "immersion_app/gui/fonts"),
     (str(SRC / "immersion_app" / "samples"), "immersion_app/samples"),
+    (str(SRC / "immersion_app" / "words"), "immersion_app/words"),
     (str(SRC / "immersion_app" / "gui" / "assets" / "app-icon.png"), "immersion_app/gui/assets"),
     (str(ROOT / "LICENSE"), "."),
     # Word splitters for Japanese and Chinese; they are imported only when needed.

@@ -185,7 +185,7 @@ def _with_class(element: str, tag: str) -> str:
     return opening[:len(tag) + 1] + ' class="spaced-one"' + opening[len(tag) + 1:] + rest
 
 
-def _is_protected(archive: zipfile.ZipFile) -> bool:
+def is_protected(archive: zipfile.ZipFile) -> bool:
     """True for DRM. Scrambled fonts are listed in the same file but don't affect the text."""
     if "META-INF/encryption.xml" not in archive.namelist():
         return False
@@ -200,7 +200,7 @@ def _space_epub(source: Path, output: zipfile.ZipFile, sentences: list[str], ste
     except zipfile.BadZipFile as exc:
         raise SpacedTextError("This file isn't a valid EPUB.") from exc
     with archive:
-        if _is_protected(archive):
+        if is_protected(archive):
             raise SpacedTextError("This book is copy-protected (DRM), so its text can't be read.")
         entries = [info for info in archive.infolist() if not info.is_dir()]
         entries.sort(key=lambda info: info.filename != "mimetype")  # the format needs it first

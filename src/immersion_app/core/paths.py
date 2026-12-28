@@ -50,6 +50,8 @@ QUEUE_DIR = DATA_ROOT / "queue"
 LOG_DIR = DATA_ROOT / "logs"
 STATE_DIR = DATA_ROOT / "state"
 PREVIEW_DIR = DATA_ROOT / "previews"
+# What was counted in books and shows. Only a cache: it can be deleted, and backups leave it out.
+WORD_COUNT_DIR = DATA_ROOT / "word-counts"
 # Offline translation models converted for CTranslate2 (one folder per language pair).
 CT2_MODEL_DIR = DATA_ROOT / "models" / "ctranslate2"
 

@@ -29,6 +29,19 @@ def _word_splitters() -> None:
         assert 1 < count < len(text), f"{language}: {count} words"  # one per character is the fallback
 
 
+def _word_counting() -> None:
+    """The word lists, and that the app can start itself to count a book."""
+    import subprocess
+
+    from immersion_app.core import samples
+    from immersion_app.core.word_count_job import CountRequest, command, load_result
+
+    request = CountRequest("es", str(samples.sample_path("es")))
+    code = subprocess.run(command(request), timeout=120).returncode
+    result = load_result(request)
+    assert code == 0 and result and len(result.words) > 100, f"exit code {code}"
+
+
 def _text_recognition() -> None:
     from PySide6.QtCore import QBuffer, Qt
     from PySide6.QtGui import QColor, QFont, QImage, QPainter
@@ -85,7 +98,7 @@ def _hotkey() -> None:
     assert not problem, problem
 
 
-CHECKS = (_samples, _word_splitters, _text_recognition, _icons, _translation, _video, _hotkey)
+CHECKS = (_samples, _word_splitters, _word_counting, _text_recognition, _icons, _translation, _video, _hotkey)
 
 
 def run(report: str) -> int:

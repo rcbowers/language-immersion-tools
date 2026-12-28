@@ -93,7 +93,8 @@ def extract_srt_contexts(path: str | Path) -> list[SourceContext]:
 
 
 _SKIPPED_TAGS = frozenset(
-    {"script", "style", "noscript", "svg", "nav", "footer", "header", "aside", "form", "head"}
+    {"script", "style", "noscript", "svg", "nav", "footer", "header", "aside", "form", "head",
+     "rt", "rp"}  # furigana would repeat the word it stands above
 )
 _BLOCK_TAGS = frozenset(
     {"p", "div", "br", "li", "ul", "ol", "section", "article", "main", "blockquote", "tr",
@@ -154,9 +155,18 @@ class _PageTextParser(HTMLParser):
         self._all.append("")
         self._article.append("")
 
-    def paragraphs(self) -> list[str]:
-        blocks = self._article if any(block.strip() for block in self._article) else self._all
+    def paragraphs(self, *, whole_page: bool = False) -> list[str]:
+        """The visible paragraphs, only those of the article if the page has one."""
+        blocks = self._article if not whole_page and any(block.strip() for block in self._article) else self._all
         return [cleaned for block in blocks if (cleaned := _clean_text(block))]
+
+
+def html_paragraphs(markup: str) -> list[str]:
+    """All visible paragraphs of a page or book chapter."""
+    parser = _PageTextParser()
+    parser.feed(markup)
+    parser.close()
+    return parser.paragraphs(whole_page=True)
 
 
 def _fetch_html(url: str) -> str:

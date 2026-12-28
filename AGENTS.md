@@ -189,6 +189,12 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - `ModeSwitchController.switch_to(mode)` is the entry point for user-requested mode changes (`ModeSwitchButton` and Ctrl+1-4, listed in `MODE_CHOICES`). Reading and video stay loaded in the background and are resumed; without an open file the file dialog opens.
 - Clean-up on leaving a mode hangs off `ModeManager.mode_changed`, so it also runs when a file is opened from another mode. Background PDF renders and video position updates must not touch shared source state (`current_source_*`, page controls).
 
+### Counting words
+
+- `src/immersion_app/words/<language>.txt.gz` gives each word's base form and rank. `tools/build_word_lists.py` makes the lists (its header says what it needs); fix a wrong base form in its `CORRECTIONS`, never in the lists. `core/word_forms.py` reads them: loading takes up to a second, so not on the UI thread.
+- `core/word_count_job.py` counts in a process of its own and talks to the window through files in `word-counts/`, a cache that may be deleted. Raise its `VERSION` when counting changes. `media/text_sections.py` reads sources by section, `core/word_count.py` counts.
+- `core/known_words.py` decides what is known: a mark by hand (`core/word_marks.py`), then the common words, then the cards. Changing the choices needs no new count.
+
 ### Languages without spaces
 
 - `core/tokenizer.py` splits Japanese and Chinese everywhere; check `UNSPACED_LANGUAGES`, never the language codes. Its packages are normal dependencies and are listed in `packaging/immersion.spec`.

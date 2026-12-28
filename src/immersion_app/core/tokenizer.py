@@ -33,6 +33,7 @@ class Token:
     end: int
     text: str
     lemma: str = ""  # dictionary form, when the tokenizer knows it
+    is_name: bool = False  # a person, place or brand, when the tokenizer knows it
 
 
 def _japanese_tagger():
@@ -61,11 +62,12 @@ def _japanese(line: str) -> list[Token]:
                 tokens.append(Token(number.start, position, number.text + surface))
                 continue
             lemma = getattr(word.feature, "orthBase", None) or ""
-            tokens.append(Token(start, position, surface, lemma if lemma != "*" else ""))
+            is_name = getattr(word.feature, "pos2", "") == "固有名詞"
+            tokens.append(Token(start, position, surface, lemma if lemma != "*" else "", is_name))
     return tokens
 
 
-def _simplified(line: str) -> str:
+def simplified(line: str) -> str:
     """``line`` in Simplified characters, one for one: the splitter knows few Traditional words."""
     global _to_simplified
     if _to_simplified is None:
@@ -82,7 +84,7 @@ def _chinese(line: str) -> list[Token]:
     tokens: list[Token] = []
     position = 0
     with _tagger_lock:
-        words = rjieba.cut(_simplified(line))
+        words = rjieba.cut(simplified(line))
     for word in words:
         start, position = position, position + len(word)
         if _CHARACTER.search(word):
