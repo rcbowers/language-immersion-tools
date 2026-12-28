@@ -17,6 +17,10 @@ if __name__ == "__main__":
         from immersion_app.self_test import run
 
         raise SystemExit(run(sys.argv[2]))
+    if len(sys.argv) == 3 and sys.argv[1] == "--pictures":
+        from immersion_app.picture_tour import run
+
+        raise SystemExit(run(sys.argv[2]))
     from immersion_app.app import main
 
     raise SystemExit(main())

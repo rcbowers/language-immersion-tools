@@ -47,6 +47,31 @@ jobs:
           $app = Start-Process "$target\LanguageImmersionTools.exe" -ArgumentList "--self-test","$env:RUNNER_TEMP\report.txt" -Wait -PassThru
           Get-Content "$env:RUNNER_TEMP\report.txt" -Encoding utf8
           if ($app.ExitCode -ne 0) { throw "The installed app failed its self-test" }
+      - name: Take pictures of the installed app
+        continue-on-error: true # to be looked at; not a reason to hold back a release
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "Resolution unchanged: $_" }
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          $failed = $false
+          foreach ($scale in "1", "1.5") {
+            $folder = "$env:RUNNER_TEMP\pictures\scale-$scale"
+            New-Item -ItemType Directory -Force $folder | Out-Null
+            Copy-Item packaging/tour/* $folder
+            $env:QT_SCALE_FACTOR = $scale
+            $env:IMMERSION_DATA_DIR = "$env:RUNNER_TEMP\tour-data-$scale"
+            $app = Start-Process "$env:RUNNER_TEMP\lit\LanguageImmersionTools.exe" -ArgumentList "--pictures",$folder -Wait -PassThru
+            Get-Content "$folder\pictures.txt" -Encoding utf8
+            if ($app.ExitCode -ne 0) { $failed = $true }
+          }
+          if ($failed) { throw "Some pictures failed" }
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

@@ -267,6 +267,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 ### Releases, reports and privacy
 
 - `self_test.py` checks a packaged app (`--self-test REPORT`); the release workflow runs it on the installed app. When you add a dependency, data file or model that PyInstaller could miss, add a check.
+- `picture_tour.py` (`--pictures FOLDER`) saves a picture of every mode from the packaged app. The release workflow runs it in Windows at 100% and 150% scaling; look at its *windows-pictures* artifact after a UI change (`gh workflow run release.yml --ref dev`, which publishes nothing without a tag). Give a new mode a step there.
 - `core/problem_report.py` must never copy a log message: messages can hold reading text and file names.
 - If the app sends or stores something new, update `docs/privacy.md`. User documentation is in `docs/guide.md`; keep the README short.
 

@@ -4,7 +4,7 @@ import sys
 
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from immersion_app import self_test
+from immersion_app import picture_tour, self_test
 from tests.gui.test_main_window_smoke import window  # noqa: F401 (fixture)
 
 
@@ -50,3 +50,9 @@ def test_the_self_test_reports_a_failure(tmp_path, monkeypatch, qapp):
     assert self_test.run(str(report)) == 1
     text = report.read_text(encoding="utf-8")
     assert "ok      icons" in text and "FAILED  broken" in text and "missing part" in text
+
+
+def test_the_picture_tour_refuses_to_run_on_real_data(tmp_path, monkeypatch):
+    monkeypatch.delenv("IMMERSION_DATA_DIR", raising=False)
+    assert picture_tour.run(str(tmp_path)) == 2
+    assert "empty folder" in (tmp_path / "pictures.txt").read_text(encoding="utf-8")
