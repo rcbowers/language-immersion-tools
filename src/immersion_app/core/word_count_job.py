@@ -91,7 +91,9 @@ def read_json(path: Path) -> dict | None:
 
 
 def source_signature(source: str | Path) -> str:
-    """Changes when the file does, or any file with text in the folder."""
+    """Changes when the file does, or any file with text in the folder. How ``source`` itself is written doesn't
+    matter: on Windows the library keeps paths in lower case.
+    """
     from immersion_app.media.subtitle_parser import SUBTITLE_SUFFIXES
 
     path = Path(source)
@@ -102,7 +104,8 @@ def source_signature(source: str | Path) -> str:
             info = file.stat()
         except OSError:
             continue
-        found.append([str(file), info.st_size, info.st_mtime_ns])
+        name = os.path.normcase(file.relative_to(path)) if file != path else ""
+        found.append([name, info.st_size, info.st_mtime_ns])
     return hashlib.sha1(json.dumps(found).encode("utf-8", "surrogatepass")).hexdigest()
 
 

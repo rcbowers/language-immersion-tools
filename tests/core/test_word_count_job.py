@@ -196,3 +196,12 @@ def test_only_the_newest_counts_are_kept(tmp_path, monkeypatch):
         job.run(request)
         os.utime(request.folder, (1000 + age, 1000 + age))
     assert [job.load_result(request) is not None for request in requests] == [False, True, True]
+
+
+def test_a_count_is_found_however_the_path_is_written(tmp_path):
+    (tmp_path / "x").mkdir()
+    book = _book(tmp_path / "a.epub", ["Casa."])
+    assert job.source_signature(book) == job.source_signature(tmp_path / "x" / ".." / "a.epub")
+    before = job.source_signature(book)
+    book.write_bytes(book.read_bytes() + b" ")
+    assert job.source_signature(book) != before

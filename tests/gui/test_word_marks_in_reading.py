@@ -132,10 +132,9 @@ def test_sentences_are_read_again_only_when_they_are_shown(reading, monkeypatch)
 def test_counted_books_show_their_share_on_the_start_page(window, qtbot, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(job, "WORD_COUNT_DIR", tmp_path / "counts")
     window.known_words.marks._path = tmp_path / "marks.json"
-    counted, other = str(_book(tmp_path / "a.epub", ["Casa perro."])), str(_book(tmp_path / "b.epub", ["Gato."]))
-    for path in (counted, other):
-        window.content_browser_manager.add_content(path, "epub")
-    job.run(job.CountRequest("es", counted))
+    paths = [str(_book(tmp_path / "A.epub", ["Casa perro."])), str(_book(tmp_path / "B.epub", ["Gato."]))]
+    counted, other = (window.content_browser_manager.add_content(path, "epub")["path"] for path in paths)
+    job.run(job.CountRequest("es", paths[0]))  # as opened: the library's spelling is another one on Windows
     grid = window.welcome_page.library_grid
     window.welcome_controller.refresh()
     assert grid._known == {}  # nothing is known yet, so "0%" would say nothing
