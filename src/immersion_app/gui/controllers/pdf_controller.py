@@ -17,6 +17,7 @@ from immersion_app.core.pdf_service import PasswordNeeded, ProtectedBook
 from immersion_app.core.reading_layout import PAGE_WIDTH, set_current_layout
 from immersion_app.core.recent_files import add_recent_file
 from immersion_app.core.user_data import save_user_data
+from immersion_app.core.word_text import clean_word, unique_clean_words
 from immersion_app.gui.theme import Theme
 
 
@@ -99,7 +100,6 @@ class PDFController:
         self.mining_controller.clear_selection()
         QTimer.singleShot(0, self.fit_width)
         QTimer.singleShot(0, self.window._reset_pdf_scroll_position)
-        self.window._update_source_summary()
         self.window._persist_session()
         self.window._set_status(f"Opened {self.pdf_service.doc_kind.upper()}: {Path(path).name}")
         self.window.command_bar.set_title(Path(path).name, f"{doc.page_count} pages")
@@ -284,7 +284,7 @@ class PDFController:
 
     def _rebuild_word_geometry(self):
         """Per-page, vocabulary-independent word rects + normalised text (computed once per applied page)."""
-        clean = self.window._clean_word
+        clean = clean_word
         geometry = []
         for word in self.page_words:
             cleaned = clean(whole_text(word))
@@ -325,12 +325,11 @@ class PDFController:
             self.window.current_source_location = f"Page {self.current_page_index + 1}"
             if hasattr(self.window, "usage_tracker"):
                 self.window.usage_tracker.set_pdf_page_index(self.current_page_index)
-            self.window._update_source_summary()
             self.window.command_bar.set_page_info(self.current_page_index + 1, result.page_count)
             self.window.pdf_status_bar.set_zoom_level(self.zoom_factor / self._text_scale())
             if getattr(self.window, "reading_controller", None) is not None:
                 self.window.reading_controller.refresh()
-            words = list(self.window._iter_unique_clean_words(whole_text(word) for word in self.page_word_order))
+            words = list(unique_clean_words(whole_text(word) for word in self.page_word_order))
             self.mining_controller.prefetch_translations(words)
             self.refresh_highlights()
             if getattr(self.window, "find_controller", None) is not None:
@@ -357,7 +356,7 @@ class PDFController:
             return
 
         def usable(index):
-            return bool(self.window._clean_word(words[index][4]))
+            return bool(clean_word(words[index][4]))
 
         selected = [self.page_word_index[self.pdf_service.word_key(word)] for word in self.selection.pdf.selected_words
                     if self.pdf_service.word_key(word) in self.page_word_index]
@@ -394,11 +393,11 @@ class PDFController:
 
     def _select_words(self, selected_words: list[tuple], anchor_key) -> str:
         """Make ``selected_words`` the selection; returns the text to translate ("" if there is no word)."""
-        cleaned_words = [self.window._clean_word(selected[4]) for selected in selected_words if self.window._clean_word(selected[4])]
+        cleaned_words = [clean_word(selected[4]) for selected in selected_words if clean_word(selected[4])]
         if not cleaned_words:
             return ""
         unspaced = all(isinstance(word, SplitWord) for word in selected_words)
-        display_word = self.window._clean_word(text_of(selected_words)) if unspaced else " ".join(cleaned_words)
+        display_word = clean_word(text_of(selected_words)) if unspaced else " ".join(cleaned_words)
         # For phrases, join raw PDF tokens (which retain attached punctuation like "Bueno,")
         # so the translation model receives properly punctuated input.
         if unspaced or len(selected_words) == 1:
@@ -470,7 +469,7 @@ class PDFController:
         hit_word = self.pdf_service.word_at_point(self.page_word_order, x_pdf, y_pdf)
         if hit_word is None:
             return
-        word_text = self.window._clean_word(whole_text(hit_word))
+        word_text = clean_word(whole_text(hit_word))
         if not word_text or word_text == self.selection.word:
             return
         selected_words, anchor_key = self.pdf_service.resolve_selected_words(

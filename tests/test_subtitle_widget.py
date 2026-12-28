@@ -3,18 +3,12 @@
 
 import os
 import unittest
-from types import SimpleNamespace
-from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPushButton, QTextEdit
+from PySide6.QtWidgets import QApplication
 
-from immersion_app.core.anki_analytics import AnkiAnalyticsManager
-from immersion_app.core.selection_state import SelectionState
-from immersion_app.core.user_data import default_user_data
-from immersion_app.gui.main_window import UnifiedSentenceMinerWindow
 from immersion_app.gui.widgets.subtitle_widget import ClickableSubtitleLabel
 from immersion_app.media.subtitle_parser import SRTParser
 
@@ -100,86 +94,6 @@ class SubtitleWidgetTests(unittest.TestCase):
         self.assertEqual(anchor.top(), int(first_rect.top()))
         self.assertLessEqual(anchor.left(), int(first_rect.left()))
 
-
-class UnifiedSelectionTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-
-    def _make_selection_stub(self):
-        class _Stub:
-            pass
-
-        stub = _Stub()
-        stub.word_value = QLineEdit()
-        stub.sentence_value = QTextEdit()
-        stub.translation_value = QTextEdit()
-        stub.add_now_button = QPushButton()
-        stub.add_queue_button = QPushButton()
-        stub.source_header_label = QLabel()
-        stub.selection = SelectionState()
-        stub.current_source_name = ""
-        stub.current_source_location = ""
-        stub.selected_subtitle_indices = []
-        stub.selected_pdf_words = []
-        stub.translation_popover = type("_Popover", (), {"isVisible": lambda self: False, "close": lambda self: None})()
-        stub.mode_manager = type("_ModeManager", (), {"mode_string": lambda self: "video"})()
-        stub._close_popover = lambda: None
-        return stub
-
-    def test_manual_translation_enables_card_actions_without_context(self):
-        window = self._make_selection_stub()
-        window.selection.word = "por si acaso"
-        window.selection.sentence = ""
-        window.selection.translation = "just in case"
-        UnifiedSentenceMinerWindow._update_action_buttons(window)
-        self.assertTrue(window.add_now_button.isEnabled())
-        self.assertTrue(window.add_queue_button.isEnabled())
-
-
-class AnkiStatsUpdateTests(unittest.TestCase):
-    def _make_stats_stub(self):
-        class _CommandBar:
-            def __init__(self):
-                self.stats_calls = []
-
-            def set_stats(self, today_count, total_count):
-                self.stats_calls.append((today_count, total_count))
-
-        class _SubtitleLabel:
-            def __init__(self):
-                self.vocabulary_seen = []
-
-            def set_vocabulary_seen(self, vocabulary_seen):
-                self.vocabulary_seen.append(set(vocabulary_seen))
-
-        window = UnifiedSentenceMinerWindow.__new__(UnifiedSentenceMinerWindow)
-        window.user_data = default_user_data()
-        window.anki_analytics = AnkiAnalyticsManager(window.user_data)
-        window.analytics_vocabulary = set()
-        window.command_bar = _CommandBar()
-        window.subtitle_label = _SubtitleLabel()
-        window.pdf_service = SimpleNamespace(doc=None)
-        window.current_pdf_path = ""
-        window._render_current_page = lambda: None
-        window._refresh_word_highlights = UnifiedSentenceMinerWindow._refresh_word_highlights.__get__(
-            window, UnifiedSentenceMinerWindow
-        )
-        window._on_anki_analytics_changed = UnifiedSentenceMinerWindow._on_anki_analytics_changed.__get__(
-            window, UnifiedSentenceMinerWindow
-        )
-        window.anki_analytics.stats_changed.connect(window._on_anki_analytics_changed)
-        return window
-
-    def test_record_successful_card_add_updates_command_bar_today_count(self):
-        window = self._make_stats_stub()
-
-        with patch("immersion_app.core.anki_analytics.save_user_data"):
-            UnifiedSentenceMinerWindow._record_successful_card_add(window, "hola")
-
-        self.assertEqual(window.command_bar.stats_calls[-1], (1, 1))
-        self.assertEqual(window.analytics_vocabulary, {"hola"})
-        self.assertEqual(window.subtitle_label.vocabulary_seen[-1], {"hola"})
 
 if __name__ == "__main__":
     unittest.main()

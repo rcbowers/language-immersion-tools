@@ -107,7 +107,7 @@ def test_leaving_video_pauses_it_and_returning_restores_its_source(qtbot, app, b
     _open_book(qtbot, app, book)
     _open_fake_video(app)
     app.mode_switch_controller.switch_to(WorkspaceMode.VIDEO)
-    assert (app.current_source_name, app.current_source_location) == ("clip.mp4", app._fmt_ms(65_000))
+    assert (app.current_source_name, app.current_source_location) == ("clip.mp4", "01:05")
     assert app.command_bar.page_current_input.isHidden()
     app.media_player.state = QMediaPlayer.PlaybackState.PlayingState
 
@@ -124,7 +124,7 @@ def test_background_page_render_leaves_video_mode_alone(qtbot, app, book):
     app.pdf_controller.render_current_page()
     qtbot.waitUntil(lambda: not app.pdf_controller.render_pending, timeout=5000)
     assert app.current_source_name == "clip.mp4"
-    assert app.current_source_location == app._fmt_ms(65_000)
+    assert app.current_source_location == "01:05"
     assert app.command_bar.page_current_input.isHidden()
 
 

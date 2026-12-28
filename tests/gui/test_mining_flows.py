@@ -62,9 +62,6 @@ class _Window:
     def _update_selection_panel(self):
         pass
 
-    def _update_action_buttons(self):
-        pass
-
     def _build_note_sentence(self):
         return "Ella dijo hola a todos."
 

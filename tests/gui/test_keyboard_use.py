@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QAbstractButton, QAbstractSlider, QComboBox, QDial
 
 from epub_fixtures import make_epub  # noqa: F401 (fixture)
 
+from immersion_app.core.word_text import clean_word
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.gui.widgets.activity_analytics_dialog import ActivityAnalyticsDialog
 from immersion_app.gui.widgets.keyboard_focus import KeyboardFocus
@@ -28,7 +29,7 @@ def _run(window, name):
 
 
 def test_words_are_picked_with_the_keyboard(reader):
-    words = [reader._clean_word(word[4]) for word in reader.pdf_controller.page_word_order]
+    words = [clean_word(word[4]) for word in reader.pdf_controller.page_word_order]
     words = [word for word in words if word]
     _run(reader, "next-word")
     assert reader.selection.word == words[0]

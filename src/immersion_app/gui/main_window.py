@@ -3,29 +3,17 @@
 from __future__ import annotations
 
 import logging
-import os
-from datetime import datetime
-from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QThreadPool, QTimer, QUrl
+from PySide6.QtCore import QEvent, Qt, QThreadPool, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
     QMainWindow,
-    QMessageBox,
-    QPushButton,
-    QScrollArea,
     QSizePolicy,
     QStackedWidget,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -36,7 +24,6 @@ from immersion_app.core.saved_places import SavedPlaces
 from immersion_app.core.activity_analytics import ActivityAnalyticsManager
 from immersion_app.core.anki_analytics import AnkiAnalyticsManager
 from immersion_app.core.anki_service import AnkiService
-from immersion_app.core.anki_snapshot import load_snapshot, save_snapshot
 from immersion_app.core.appearance_manager import AppearanceManager, AppearanceMode
 from immersion_app.core.bookmarks import Bookmarks
 from immersion_app.core.completion_tracker import CompletionTracker
@@ -52,13 +39,13 @@ from immersion_app.core.language_config import (
 )
 from immersion_app.core.lookup_state import LookupState
 from immersion_app.core.mode import WorkspaceMode, ModeManager
+from immersion_app.core.logging_config import log_startup
 from immersion_app.core.perf import perf_timed
 from immersion_app.core.pdf_service import PDFService
 from immersion_app.core.selection_state import SelectionState
 from immersion_app.core.shortcuts import ShortcutManager
 from immersion_app.core.status_state import StatusState
 from immersion_app.core.translation_service import TranslationService
-from immersion_app.core.user_messages import explain_translation_error
 from immersion_app.core.video_service import VideoService
 from immersion_app.core.paths import DATA_ROOT, PREVIEW_DIR
 from immersion_app.core.user_data import flush_user_data, load_user_data, save_user_data, take_recovery
@@ -74,6 +61,8 @@ from immersion_app.gui.controllers.anki_setup_controller import AnkiSetupControl
 from immersion_app.gui.controllers.backup_controller import BackupController
 from immersion_app.gui.controllers.feedback_controller import FeedbackController
 from immersion_app.gui.controllers.generate_content_controller import GenerateContentController
+from immersion_app.gui.controllers.player_controller import PlayerController
+from immersion_app.gui.controllers.popover_controller import PopoverController
 from immersion_app.gui.controllers.queue_controller import QueueController
 from immersion_app.gui.controllers.language_controller import LanguageController
 from immersion_app.gui.controllers.reading_controller import ReadingController
@@ -87,56 +76,25 @@ from immersion_app.gui.controllers.subtitle_generation_controller import Subtitl
 from immersion_app.gui.controllers.translation_setup_controller import TranslationSetupController
 from immersion_app.gui.controllers.file_drop_controller import FileDropController
 from immersion_app.gui.controllers.welcome_controller import WelcomeController
+from immersion_app.gui.controllers.word_highlight_controller import WordHighlightController
 from immersion_app.gui.activity_monitor import UserActivityMonitor
 from immersion_app.gui.widgets.lookup_panel import LookupPanel
-from immersion_app.gui.widgets.pdf_clickable_label import ClickablePdfLabel as PdfClickableLabelWidget
-from immersion_app.gui.widgets.subtitle_widget import ClickableSubtitleLabel
 from immersion_app.gui.controllers.mode_switch_controller import ModeSwitchController
 from immersion_app.gui.widgets.command_bar import CommandBar
 from immersion_app.gui.widgets.translation_popover import TranslationPopover
-from immersion_app.gui.widgets.touch_gestures import TouchGestures, TouchScroller
-from immersion_app.gui.widgets.find_bar import FindBar
 from immersion_app.gui.controllers.find_controller import FindController
-from immersion_app.gui.widgets.pdf_status_bar import PDFStatusBar
-from immersion_app.gui.widgets.transport_bar import TransportBar
+from immersion_app.gui.widgets.pdf_page import PdfPage
+from immersion_app.gui.widgets.startup_overlay import StartupOverlay
+from immersion_app.gui.widgets.video_page import VideoPage
 from immersion_app.gui.widgets.welcome_page import WelcomePage
 from immersion_app.gui.theme import Theme
 from immersion_app.media.subtitle_parser import SUBTITLE_SUFFIXES
 
-
-
 SUBTITLE_FILE_FILTER = f"Subtitles ({' '.join('*' + suffix for suffix in SUBTITLE_SUFFIXES)})"
-
-
-class _StartupOverlay(QWidget):
-    """Full-window overlay that blocks interaction while the session restores."""
-    def __init__(self, parent: QWidget):
-        super().__init__(parent)
-        self.setObjectName("StartupOverlay")
-        self.setStyleSheet("background: rgba(0,0,0,0.45);")
-        label = QLabel("Restoring session…", self)
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        label.setStyleSheet("color: white; font-size: 18px; background: transparent;")
-        layout = QVBoxLayout(self)
-        layout.addWidget(label, alignment=Qt.AlignmentFlag.AlignCenter)
-        self._resize_to_parent()
-        self.raise_()
-
-    def _resize_to_parent(self):
-        if self.parent():
-            self.setGeometry(self.parent().rect())
-
-    def resizeEvent(self, event):
-        self._resize_to_parent()
-
-    def mousePressEvent(self, event): event.accept()
-    def mouseReleaseEvent(self, event): event.accept()
-    def keyPressEvent(self, event): event.accept()
 
 
 class UnifiedSentenceMinerWindow(QMainWindow):
     restart_requested = False
-    _popover_active = False  # stays True while the popover is only scrolled out of view
     SUPPORTED_CONTENT_FILTER = "Content Files (*.pdf *.epub *.mp4 *.mkv *.avi *.mov *.webm)"
 
     def __init__(self):
@@ -151,39 +109,9 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.user_data["preferences"].get("theme_mode", AppearanceMode.LIGHT.value)
         )
         Theme.apply_mode(self.appearance_manager.mode_string())
-        snapshot_words = load_snapshot()
-        self.anki_analytics = AnkiAnalyticsManager(self.user_data, snapshot_words=snapshot_words)
-        self.analytics_vocabulary = set(self.anki_analytics.vocabulary_seen)
-        logger.info(f"Analytics vocabulary initialized with {len(self.analytics_vocabulary)} words ({len(snapshot_words)} from snapshot)")
-
-        # Log startup configuration
-        logger.info("=" * 60)
-        logger.info("Language Immersion Tools - Application Startup")
-        logger.info("=" * 60)
-        logger.info(f"Learning Language: {self.user_data['preferences']['learning_language']}")
-        logger.info(f"Native Language: {self.user_data['preferences']['native_language']}")
-        logger.info(f"Translation Mode: {self.user_data['preferences']['translation_mode']}")
-        logger.info(f"Theme Mode: {self.user_data['preferences'].get('theme_mode', 'light')}")
-        logger.info(f"Video Playback Speed: {self.user_data['preferences']['video_playback_speed']}x")
-        logger.info(f"Recent Files: {len(self.user_data['recent_files'])} file(s)")
-        logger.info(f"Total Cards Added: {self.user_data['analytics']['cards_added_total']}")
-        logger.info(f"Vocabulary Seen: {len(self.user_data['analytics'].get('vocabulary_seen', []))} words")
-        logger.info("-" * 60)
-        last_session = self.user_data['last_session']
-        if last_session.get('content_type'):
-            logger.info(f"Last Session Type: {last_session['content_type']}")
-            if last_session.get('pdf_path'):
-                logger.info(f"  PDF: {last_session['pdf_path']}")
-                logger.info(f"  Page: {last_session.get('page_index', 0) + 1}")
-            if last_session.get('video_path'):
-                logger.info(f"  Video: {last_session['video_path']}")
-                logger.info(f"  Position: {last_session.get('video_position_ms', 0) / 1000:.1f}s")
-                if last_session.get('srt_path'):
-                    logger.info(f"  Subtitles: {last_session['srt_path']}")
-                    logger.info(f"  Subtitle Offset: {last_session.get('subtitle_offset_ms', 0)}ms")
-        else:
-            logger.info("Last Session: None (starting fresh)")
-        logger.info("=" * 60)
+        self.anki_analytics = AnkiAnalyticsManager(self.user_data)
+        self.word_highlights = WordHighlightController(self, self.anki_analytics)
+        log_startup(self.user_data)
 
         # Mode management
         self.mode_manager = ModeManager()
@@ -234,35 +162,25 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self.usage_tracker.set_window_focused(
                 app.applicationState() == Qt.ApplicationState.ApplicationActive
             )
-        self.usage_tracker.active_status_changed.connect(self._on_usage_tracking_status_changed)
         self.usage_tracker.session_ended.connect(lambda *_: self.activity_analytics.refresh())
 
         self.current_source_name = ""
         self.current_source_location = ""
-        self.is_anki_connected = False
         self.learning_language = self.user_data["preferences"].get("learning_language", DEFAULT_LEARNING_LANGUAGE)
         self.native_language = self.user_data["preferences"].get("native_language", DEFAULT_NATIVE_LANGUAGE)
 
         self.current_pdf_path = ""
         self.current_page_index = 0
-        self.zoom_factor = 2.0
-        self.page_words = []
-        self.page_line_words = {}
-        self.page_word_order = []
-        self.page_word_index = {}
-
         self.media_player = None
         self.audio_output = None
         self.current_video_path = ""
         self.current_srt_path = ""
-        self.subtitle_parser = None
-        self.current_subtitle = None
-        self.subtitle_offset_ms = int(self.user_data["last_session"].get("subtitle_offset_ms") or 0)
-        self.video_ui_scale = 1.0
-        self._is_slider_dragging = False
         self._initial_layout_pending = True
 
         self._build_ui()
+        # Before any controller connects: they expect the window to have changed its page already.
+        self.mode_manager.mode_changed.connect(self._on_mode_changed_internal)
+        self.mode_manager.mode_transition_failed.connect(self._on_mode_transition_failed)
         self.mining_controller = MiningController(
             self,
             self.selection,
@@ -278,12 +196,14 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             self, self.pdf_controller, self.bookmarks, self.completion_tracker)
         self.find_controller = FindController(self, self.pdf_service, self.pdf_controller, self.find_bar)
         self.video_controller = VideoController(self, self.video_service, self.mining_controller, self.content_browser_manager)
+        self.player_controller = PlayerController(self, self.video_page, self.video_controller)
         self.subtitle_generation_controller = SubtitleGenerationController(self, self.video_controller, self.thread_pool)
         self.mining_controller.editing_started.connect(self.video_controller.pause_for_editing)
         self.mining_controller.editing_finished.connect(self.video_controller.resume_after_editing)
         self.workspace_controller = WorkspaceController(self, self.pdf_controller, self.video_controller)
         self.generate_content_controller = GenerateContentController(self, self.pdf_controller, self.thread_pool)
-        self._wire_lookup_mode()
+        self.lookup_controller = LookupController(
+            self, self.lookup_state, self.anki_service, thread_pool=self.thread_pool, parent=self)
         self.analytics_controller = AnalyticsController(self, self.activity_analytics)
         self.backup_controller = BackupController(self, self.user_data, self.thread_pool)
         self.settings_controller = SettingsController(self, self.user_data, self.anki_service, thread_pool=self.thread_pool, parent=self)
@@ -296,20 +216,23 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.queue_controller.count_changed.connect(self._on_queue_count_changed)
         self.feedback_controller.undo_requested.connect(self.anki_service.undo_card_async)
         self.anki_service.auto_send_queue = self.user_data["preferences"].get("auto_send_queue", True)
-        self._bind_anki_service()
-        self.anki_analytics.stats_changed.connect(self._on_anki_analytics_changed)
+        self.anki_setup_controller.guide_changed.connect(self._on_anki_guide_changed)
+        self.word_highlights.start(self.anki_service)
         self.anki_analytics.stats_changed.connect(self.activity_analytics.refresh)
-        self._determine_translation_mode()
+        self.translation_setup_controller = TranslationSetupController(self, self.translation_service, self.thread_pool)
         self.welcome_controller = WelcomeController(self, self.welcome_page)
         self.file_drop_controller = FileDropController(self)
         self.language_controller = LanguageController(self)
-        self._refresh_anki_status()
+        self._connect_widgets()
+        self._show_translation_backend(self.translation_service.translation_mode)
+        self.translation_service.check_availability_async()
+        self.anki_service.refresh_connection()
         self.anki_service.start_watching()
         self._apply_theme(refresh_pdf=False)
         self.transport_bar.set_generation_note(self.subtitle_generation_controller.explain_missing())
         self.video_controller.apply_playback_preferences()
         self.video_controller.set_language(self.learning_language)
-        self._startup_overlay = _StartupOverlay(self)
+        self._startup_overlay = StartupOverlay(self)
         self._startup_overlay.show()
         QTimer.singleShot(0, self._deferred_startup)
 
@@ -328,99 +251,141 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.support_controller.check_for_update()
 
     @property
+    def analytics_vocabulary(self) -> set[str]:
+        """The words that are highlighted as being on a card."""
+        return self.word_highlights.words
+
+    @property
     def doc(self):
         """The open PDF document (owned by ``PDFService``), or None."""
         return self.pdf_service.doc
 
-    def _ensure_media_player(self):
-        """Lazily create QMediaPlayer the first time a video is loaded."""
-        if self.media_player is not None:
-            return
-        logger.info("Creating QMediaPlayer (QT_MEDIA_BACKEND=%s)", os.environ.get("QT_MEDIA_BACKEND", "not set"))
-        self.media_player = QMediaPlayer(self)
-        self.audio_output = QAudioOutput(self)
-        self.media_player.setAudioOutput(self.audio_output)
-        self.media_player.setVideoOutput(self.video_widget)
-        self.media_player.positionChanged.connect(self._on_position_changed)
-        self.media_player.durationChanged.connect(self._on_duration_changed)
-        self.media_player.playbackStateChanged.connect(self._on_playback_state_changed)
-        self.media_player.errorOccurred.connect(self._on_media_error)
-        self.media_player.mediaStatusChanged.connect(self._on_media_status_changed)
-        self.video_controller.apply_playback_preferences()
-
     def _build_ui(self):
-        # Create main container
+        """Create every widget. Controllers come next, then ``_connect_widgets``."""
         main_container = QWidget()
         main_layout = QVBoxLayout(main_container)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
-        self._main_container = main_container
-        self._main_layout = main_layout
 
-        # Command bar at top
         self.command_bar = CommandBar(self.user_data)
-        self.command_bar.open_requested.connect(self._open_content_dialog)
-        self.command_bar.close_requested.connect(self._close_current_file)
-        self.command_bar.analytics_requested.connect(self._show_activity_analytics)
+        self.command_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        main_layout.addWidget(self.command_bar, stretch=0)
         self.help_controller = HelpController(self)
         self.support_controller = SupportController(self, self.command_bar.tools_button)
         self.keyboard_focus = KeyboardFocus(self)
-        self.command_bar.help_requested.connect(self.help_controller.show)
-        self.command_bar.settings_requested.connect(lambda: self._open_settings())
-        self.command_bar.previous_page_requested.connect(self._prev_page)
-        self.command_bar.next_page_requested.connect(self._next_page)
-        self.command_bar.page_jump_requested.connect(self._jump_to_page)
-        self.command_bar.tools_button.space_sentences_requested.connect(
-            lambda: self.generate_content_controller.space_out_sentences())
-        self.command_bar.tools_button.queue_requested.connect(self._show_queue_dialog)
-        self.command_bar.tools_button.theme_toggle_requested.connect(self.appearance_manager.toggle_mode)
-        self.command_bar.recent_file_selected.connect(self._on_recent_file_selected)
-        self.command_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        main_layout.addWidget(self.command_bar, stretch=0)
 
-        # Workspace stack (Welcome/PDF/Video pages)
         self.workspace_stack = QStackedWidget()
         self.workspace_stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.workspace_stack.setMinimumHeight(400)
         languages = [(code, get_language_label(code)) for code in list_language_codes()]
         self.welcome_page = WelcomePage(self.user_data, languages, self.content_browser_manager, self.preview_generator)
-        self.pdf_page = self._build_pdf_page()
-        self.video_page = self._build_video_page()
-        self.workspace_stack.addWidget(self.welcome_page)
-        self.workspace_stack.addWidget(self.pdf_page)
-        self.workspace_stack.addWidget(self.video_page)
+        self.pdf_page = PdfPage()
+        self.video_page = VideoPage(self.analytics_vocabulary)
         self.lookup_page = LookupPanel(self.lookup_state)
-        self.workspace_stack.addWidget(self.lookup_page)
+        for page in (self.welcome_page, self.pdf_page, self.video_page, self.lookup_page):
+            self.workspace_stack.addWidget(page)
         main_layout.addWidget(self.workspace_stack, stretch=1)
-
         self.setCentralWidget(main_container)
 
-        # Apply background theme
-        self.setStyleSheet(f"QMainWindow {{ background-color: {Theme.BG}; }}")
+        # The parts of the pages that controllers work with.
+        self.pdf_label = self.pdf_page.label
+        self.scroll_area = self.pdf_page.scroll_area
+        self.find_bar = self.pdf_page.find_bar
+        self.pdf_status_bar = self.pdf_page.status_bar
+        self.subtitle_label = self.video_page.subtitle_label
+        self.transport_bar = self.video_page.transport_bar
 
-        # Initialize legacy widgets (temporary, will be removed with popover)
-        self._init_legacy_widgets()
-
-        # Create translation popover
         self.translation_popover = TranslationPopover(self)
-        self.translation_popover.add_requested.connect(self._add_now)
-        self.translation_popover.edit_requested.connect(self._edit_card)
-        self.translation_popover.retry_requested.connect(lambda: self.mining_controller.retry_translation())
-        self.translation_popover.closed.connect(lambda: self.video_controller.resume_after_lookup())
-        self.translation_popover.alternative_chosen.connect(self._on_alternative_chosen)
+        self.popover_controller = PopoverController(self, self.translation_popover, self.selection)
         self.feedback_controller = FeedbackController(self, self.status_state)
 
-        # Load and apply saved prefetch preference
-        prefetch_enabled = self.user_data.get("preferences", {}).get("prefetch_enabled", True)
-        self.translation_service.set_prefetch_enabled(prefetch_enabled)
+    def _connect_widgets(self):
+        """Connect the widgets' signals to the controllers (no logic lives here)."""
+        self._connect_command_bar()
+        self._connect_reading()
+        self._connect_video()
+        self._connect_lookup()
 
+        popover = self.translation_popover
+        popover.add_requested.connect(self._add_now)
+        popover.edit_requested.connect(self._edit_card)
+        popover.retry_requested.connect(self.mining_controller.retry_translation)
+        popover.closed.connect(self.video_controller.resume_after_lookup)
+        popover.alternative_chosen.connect(self.mining_controller.choose_translation)
 
+        self.translation_service.set_prefetch_enabled(self.user_data["preferences"].get("prefetch_enabled", True))
+        self.translation_service.backend_changed.connect(self._show_translation_backend)
+        self.translation_service.availability_changed.connect(self._on_translation_availability_changed)
+        self.usage_tracker.active_status_changed.connect(self.pdf_status_bar.set_usage_tracking_active)
+        self.usage_tracker.active_status_changed.connect(self.transport_bar.set_usage_tracking_active)
         self.shortcuts = ShortcutController(
             self, self.shortcut_manager, self.user_data["preferences"].get("shortcuts", {}))
 
-        # Connect mode manager signals
-        self.mode_manager.mode_changed.connect(self._on_mode_changed_internal)
-        self.mode_manager.mode_transition_failed.connect(self._on_mode_transition_failed)
+    def _connect_command_bar(self):
+        bar, tools = self.command_bar, self.command_bar.tools_button
+        bar.open_requested.connect(self._open_content_dialog)
+        bar.close_requested.connect(self._close_current_file)
+        bar.analytics_requested.connect(self.analytics_controller.show_dialog)
+        bar.help_requested.connect(self.help_controller.show)
+        bar.settings_requested.connect(lambda: self._open_settings())
+        bar.previous_page_requested.connect(self.pdf_controller.prev_page)
+        bar.next_page_requested.connect(self.pdf_controller.next_page)
+        bar.page_jump_requested.connect(self.pdf_controller.jump_to_page)
+        bar.recent_file_selected.connect(self.workspace_controller.on_recent_file_selected)
+        tools.space_sentences_requested.connect(self.generate_content_controller.space_out_sentences)
+        tools.queue_requested.connect(self.queue_controller.show)
+        tools.theme_toggle_requested.connect(self.appearance_manager.toggle_mode)
+
+    def _connect_reading(self):
+        page, controller, bar = self.pdf_page, self.pdf_controller, self.pdf_status_bar
+        page.label.clicked.connect(self._on_pdf_click)
+        page.label.hovered.connect(controller.hover_at)
+        page.margin_pressed.connect(controller.click_outside_page)
+        page.scrolled.connect(self.popover_controller.place)
+        touch = page.page_touch
+        touch.tapped.connect(self._on_pdf_tap)
+        touch.selection_started.connect(controller.begin_drag_selection)
+        touch.selection_moved.connect(controller.extend_drag_selection)
+        touch.selection_finished.connect(controller.finish_drag_selection)
+        page.margin_touch.tapped.connect(lambda _point: controller.click_outside_page())
+        for gestures in (touch, page.margin_touch):
+            gestures.pinch_moved.connect(controller.preview_zoom)
+            gestures.pinch_finished.connect(lambda scale, center: controller.set_zoom(
+                controller.zoom_factor * scale, anchor=self.pdf_label.mapFromGlobal(center)))
+        bar.zoom_in_clicked.connect(controller.zoom_in)
+        bar.zoom_out_clicked.connect(controller.zoom_out)
+        bar.fit_width_clicked.connect(controller.fit_width)
+        bar.reset_zoom_clicked.connect(controller.reset_zoom)
+        bar.anki_status_clicked.connect(self.anki_setup_controller.fix)
+
+    def _connect_video(self):
+        controller, bar = self.video_controller, self.transport_bar
+        self.video_page.picture_pressed.connect(self._clear_selection_state)
+        self.subtitle_label.clicked.connect(lambda _word, index, modifiers: controller.on_subtitle_click(index, modifiers))
+        self.subtitle_label.background_clicked.connect(lambda _modifiers: self._clear_selection_state())
+        bar.play_pause_clicked.connect(controller.toggle_play_pause)
+        bar.replay_clicked.connect(controller.replay_subtitle)
+        bar.subtitle_step_requested.connect(controller.go_to_subtitle)
+        bar.speed_changed.connect(controller.set_speed)
+        bar.volume_slider.valueChanged.connect(controller.set_volume)
+        bar.load_subtitles_requested.connect(self._open_subtitle_dialog)
+        bar.generate_subtitles_requested.connect(self.subtitle_generation_controller.open)
+
+    def _connect_lookup(self):
+        panel, controller = self.lookup_page, self.lookup_controller
+        panel.source_submitted.connect(controller.load_source)
+        panel.word_submitted.connect(controller.submit_word)
+        panel.add_requested.connect(controller.add)
+        panel.step_requested.connect(controller.step_candidate)
+        panel.window_adjust_requested.connect(controller.adjust_window)
+        panel.back_requested.connect(controller.leave)
+        panel.cancel_requested.connect(controller.cancel)
+        panel.clear_source_requested.connect(controller.clear_source)
+        panel.context_translation_requested.connect(controller.translate_context)
+        panel.page_translation_requested.connect(controller.translate_page)
+        panel.browse_context_requested.connect(controller.browse_context)
+        controller.card_added.connect(panel.reset_for_next_word)
+        controller.sources_changed.connect(lambda: panel.set_recent_sources(controller.recent_sources()))
 
     def _on_prefetch_toggled(self, enabled: bool):
         self.translation_service.set_prefetch_enabled(enabled)
@@ -436,58 +401,15 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _apply_theme(self, refresh_pdf: bool = True):
         self.setStyleSheet(f"QMainWindow {{ background-color: {Theme.BG}; }}")
-        if hasattr(self, "command_bar"):
-            self.command_bar.refresh_theme()
-        if hasattr(self, "translation_popover"):
-            self.translation_popover.refresh_theme()
-        if hasattr(self, "find_bar"):
-            self.find_bar.refresh_theme()
-        if getattr(self, "find_controller", None) is not None:
-            self.find_controller.refresh_highlights()
-        if hasattr(self, "feedback_controller"):
-            self.feedback_controller.refresh_theme()
-        if hasattr(self, "reading_controller"):
-            self.reading_controller.refresh_theme()
-        if hasattr(self, "welcome_page"):
-            self.welcome_page.refresh_theme()
-        if hasattr(self, "lookup_page"):
-            self.lookup_page.refresh_theme()
-        if hasattr(self, "pdf_page"):
-            self._refresh_pdf_page_theme()
-        if hasattr(self, "video_page"):
-            self._refresh_video_page_theme()
-        if hasattr(self, "analytics_controller"):
-            self.analytics_controller.refresh()
-        if hasattr(self, "queue_controller"):
-            self.queue_controller.refresh_theme()
+        for part in (
+            self.command_bar, self.translation_popover, self.pdf_page, self.video_page, self.welcome_page, self.lookup_page,
+            self.feedback_controller, self.reading_controller, self.queue_controller,
+        ):
+            part.refresh_theme()
+        self.find_controller.refresh_highlights()
+        self.analytics_controller.refresh()
         if self.doc and refresh_pdf:
-            self._render_current_page()
-
-    def _refresh_pdf_page_theme(self):
-        self.pdf_page.setStyleSheet(f"QWidget {{ background-color: {Theme.BG}; }}")
-        self.scroll_area.setStyleSheet(f"""
-            QScrollArea {{
-                border: none;
-                background-color: {Theme.BG};
-            }}
-            {Theme.get_scrollbar_style()}
-        """)
-        self.pdf_status_bar.refresh_theme()
-
-    def _refresh_video_page_theme(self):
-        self.video_page.setStyleSheet("QWidget { background-color: black; }")
-        self.subtitle_label.setStyleSheet("""
-            ClickableSubtitleLabel {
-                background-color: transparent;
-            }
-        """)
-        self.transport_bar.refresh_theme()
-
-    def _bind_anki_service(self):
-        """Bind Anki service state changes into window UI updates."""
-        self.anki_service.connection_changed.connect(self._on_anki_connection_changed)
-        self.anki_setup_controller.guide_changed.connect(self._on_anki_guide_changed)
-        self.anki_service.vocabulary_loaded.connect(self._on_anki_vocabulary_loaded)
+            self.pdf_controller.render_current_page()
 
     def resizeEvent(self, event):
         """Handle window resize - update layouts and reposition overlays."""
@@ -504,8 +426,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         """Handle window state changes (maximize/minimize/fullscreen)."""
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange:
-            if hasattr(self, 'command_bar'):
-                self.command_bar.setVisible(not self.isFullScreen())
+            self.command_bar.setVisible(not self.isFullScreen())
             # 50ms delay allows Qt to complete state transition
             QTimer.singleShot(50, self._reposition_overlays)
 
@@ -516,32 +437,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
     def _reposition_overlays(self):
         """Reposition all floating overlays based on current window geometry."""
         self.feedback_controller.reposition()
-        self._place_popover()
-
-    def _on_recent_file_selected(self, file_path: str, file_type: str):
-        self.workspace_controller.on_recent_file_selected(file_path, file_type)
-
-    def _wire_lookup_mode(self):
-        """Connect the Lookup panel's signals to its controller (no logic lives here)."""
-        self.lookup_controller = LookupController(
-            self, self.lookup_state, self.anki_service, thread_pool=self.thread_pool, parent=self
-        )
-        panel = self.lookup_page
-        panel.source_submitted.connect(self.lookup_controller.load_source)
-        panel.word_submitted.connect(self.lookup_controller.submit_word)
-        panel.add_requested.connect(self.lookup_controller.add)
-        panel.step_requested.connect(self.lookup_controller.step_candidate)
-        panel.window_adjust_requested.connect(self.lookup_controller.adjust_window)
-        panel.back_requested.connect(self.lookup_controller.leave)
-        panel.cancel_requested.connect(self.lookup_controller.cancel)
-        panel.clear_source_requested.connect(self.lookup_controller.clear_source)
-        panel.context_translation_requested.connect(self.lookup_controller.translate_context)
-        panel.page_translation_requested.connect(self.lookup_controller.translate_page)
-        panel.browse_context_requested.connect(self.lookup_controller.browse_context)
-        self.lookup_controller.card_added.connect(panel.reset_for_next_word)
-        self.lookup_controller.sources_changed.connect(
-            lambda: panel.set_recent_sources(self.lookup_controller.recent_sources())
-        )
+        self.popover_controller.place()
 
     def _on_mode_changed_internal(self, mode: WorkspaceMode):
         """
@@ -551,7 +447,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         if mode != WorkspaceMode.WELCOME:
             self.user_data.setdefault("onboarding", {})["started_immersion"] = True
             save_user_data(self.user_data)
-        if mode != WorkspaceMode.PDF and getattr(self, "find_controller", None) is not None:
+        if mode != WorkspaceMode.PDF:
             self.find_controller.close()
         if mode == WorkspaceMode.SCREEN:
             self.feedback_controller.hide_all()  # this window is hidden; Screen Miner has its own status line
@@ -587,14 +483,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         """Handle failed mode transition."""
         self._set_status(f"Cannot switch to {mode_name}: {reason}", "warning")
 
-    def _mode_to_string(self, mode: WorkspaceMode) -> str:
-        """Convert WorkspaceMode to string for backward compatibility."""
-        if mode == WorkspaceMode.PDF:
-            return "pdf"
-        elif mode == WorkspaceMode.VIDEO:
-            return "video"
-        return ""
-
     def showEvent(self, event):
         super().showEvent(event)
         if self._initial_layout_pending:
@@ -603,192 +491,6 @@ class UnifiedSentenceMinerWindow(QMainWindow):
 
     def _open_settings(self, page: str = ""):
         self.settings_controller.show_dialog(page)
-
-    def _init_legacy_widgets(self):
-        """
-        Create stub widgets that were previously in dock panels and status bar.
-        These are kept temporarily to avoid breaking existing code.
-        Will be removed once popover is fully integrated.
-        """
-        # Legacy widgets from source dock (hidden)
-        self.source_summary_label = QLabel("No source loaded")
-
-        # Legacy widgets from inspector dock (hidden)
-        self.source_header_label = QLabel("Nothing selected")
-        self.word_value = QLineEdit()
-        self.sentence_value = QTextEdit()
-        self.translation_value = QTextEdit()
-        self.add_now_button = QPushButton("Add Now")
-        self.add_queue_button = QPushButton("Add to Queue")
-        self.process_queue_button = QPushButton("Process Queue")
-        self.mode_indicator_label = QLabel()
-        self.subtitle_offset_label = QLabel("Subtitle Offset: 0.00s")
-
-        # Legacy widgets from status bar (hidden)
-        self.translation_status_label = QLabel("Translation: checking...")
-
-        # Connect legacy button signals (will be replaced by popover)
-        self.add_now_button.clicked.connect(self._add_now)
-        self.add_queue_button.clicked.connect(self._add_to_queue)
-        self.process_queue_button.clicked.connect(self._process_queue)
-        self.word_value.returnPressed.connect(self._translate_word_field_input)
-
-    def _build_pdf_page(self):
-        """Build PDF page with centered reading column layout."""
-        page = QWidget()
-        page.setStyleSheet(f"QWidget {{ background-color: {Theme.BG}; }}")
-
-        # Overall layout: vertical stack
-        page_layout = QVBoxLayout(page)
-        page_layout.setContentsMargins(0, 0, 0, 0)
-        page_layout.setSpacing(0)
-
-        # Main horizontal layout: spacer | reading column | spacer | chapter rail
-        main_layout = QHBoxLayout()
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
-
-        # Central reading column
-        reading_column = QWidget()
-        reading_column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        column_layout = QVBoxLayout(reading_column)
-        column_layout.setContentsMargins(8, 4, 8, 4)
-        column_layout.setSpacing(0)
-
-        # PDF scroll area
-        self.pdf_label = PdfClickableLabelWidget()
-        self.pdf_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        self.pdf_label.clicked.connect(self._on_pdf_click)
-        self.pdf_label.hovered.connect(self._on_pdf_hover)
-        self.pdf_label.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Expanding
-        )
-        self.pdf_label.setMinimumSize(400, 400)  # Prevent collapse
-        self.scroll_area = QScrollArea()
-        self.scroll_area.setWidgetResizable(False)
-        self.scroll_area.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-        self.scroll_area.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.scroll_area.setFocusPolicy(Qt.FocusPolicy.WheelFocus)
-        self.scroll_area.setWidget(self.pdf_label)
-        self.scroll_area.setStyleSheet(f"""
-            QScrollArea {{
-                border: none;
-                background-color: {Theme.BG};
-            }}
-            {Theme.get_scrollbar_style()}
-        """)
-        self._wire_pdf_touch()
-        for scroll_bar in (self.scroll_area.verticalScrollBar(), self.scroll_area.horizontalScrollBar()):
-            scroll_bar.valueChanged.connect(lambda _value: self._place_popover())
-        self.find_bar = FindBar()
-        column_layout.addWidget(self.find_bar)
-        column_layout.addWidget(self.scroll_area, stretch=1)
-        # Clicks on the blank space around the page dismiss the translation popup.
-        self.reading_column = reading_column
-        reading_column.installEventFilter(self)
-        self.scroll_area.viewport().installEventFilter(self)
-
-        main_layout.addWidget(reading_column, stretch=1)
-        page_layout.addLayout(main_layout, stretch=1)
-
-        # Status bar at bottom
-        self.pdf_status_bar = PDFStatusBar()
-        self.pdf_status_bar.zoom_in_clicked.connect(self._zoom_in)
-        self.pdf_status_bar.zoom_out_clicked.connect(self._zoom_out)
-        self.pdf_status_bar.fit_width_clicked.connect(self._fit_width)
-        self.pdf_status_bar.reset_zoom_clicked.connect(self._reset_zoom)
-        self.pdf_status_bar.anki_status_clicked.connect(lambda: self.anki_setup_controller.fix())
-        page_layout.addWidget(self.pdf_status_bar)
-
-        return page
-
-    def _wire_pdf_touch(self):
-        """Finger input on the page and the blank margins around it."""
-        scroller = TouchScroller(self.scroll_area)
-        page = TouchGestures(self.pdf_label, stop_motion=scroller.stop)
-        margins = TouchGestures(self.scroll_area.viewport(), stop_motion=scroller.stop)
-        for gestures in (page, margins):
-            scroller.attach(gestures)
-            gestures.pinch_moved.connect(lambda scale: self.pdf_controller.preview_zoom(scale))
-            gestures.pinch_finished.connect(self._on_pdf_pinch_finished)
-        page.tapped.connect(self._on_pdf_tap)
-        page.selection_started.connect(lambda point: self.pdf_controller.begin_drag_selection(point))
-        page.selection_moved.connect(lambda point: self.pdf_controller.extend_drag_selection(point))
-        page.selection_finished.connect(lambda: self.pdf_controller.finish_drag_selection())
-        margins.tapped.connect(lambda _point: self.pdf_controller.click_outside_page())
-
-    def _on_pdf_tap(self, point):
-        self.scroll_area.setFocus()  # take the keyboard back from the find box
-        self.pdf_controller.tap_at(point)
-
-    def _on_pdf_pinch_finished(self, scale: float, center):
-        controller = self.pdf_controller
-        controller.set_zoom(controller.zoom_factor * scale, anchor=self.pdf_label.mapFromGlobal(center))
-
-    def _build_video_page(self):
-        """Build video page with full-bleed layout and overlay subtitles."""
-        page = QWidget()
-        page.setStyleSheet(f"QWidget {{ background-color: black; }}")
-
-        # Use absolute positioning for overlays
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-
-        # Full-bleed video widget
-        self.video_widget = QVideoWidget(page)
-        self.video_widget.setMinimumHeight(480)
-        self.video_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.video_widget.installEventFilter(self)
-        layout.addWidget(self.video_widget, stretch=1)
-
-        # Subtitle overlay (positioned at bottom, above transport bar)
-        self.subtitle_label = ClickableSubtitleLabel(page, vocabulary_seen=self.analytics_vocabulary)
-        self.subtitle_label.setFixedHeight(80)
-        self.subtitle_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.subtitle_label.clicked.connect(self._on_subtitle_click)
-        self.subtitle_label.background_clicked.connect(lambda _mods: self._clear_selection_state())
-        self.subtitle_label.setStyleSheet("""
-            ClickableSubtitleLabel {
-                background-color: transparent;
-            }
-        """)
-        layout.addWidget(self.subtitle_label, stretch=0)
-
-        # Subtitle offset display
-        self.video_offset_label = QLabel(self._fmt_offset(getattr(self, 'subtitle_offset_ms', 0)))
-        self.video_offset_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.video_offset_label.setStyleSheet(
-            "QLabel { color: rgba(255,255,255,160); font-size: 17px; background: transparent; padding: 2px 0; }"
-        )
-        layout.addWidget(self.video_offset_label, stretch=0)
-        self.video_offset_label.hide()
-
-        self._offset_hide_timer = QTimer(self)
-        self._offset_hide_timer.setSingleShot(True)
-        self._offset_hide_timer.timeout.connect(self.video_offset_label.hide)
-
-        # Transport bar with full controls
-        self.transport_bar = TransportBar()
-        self.transport_bar.play_pause_clicked.connect(self._toggle_play_pause)
-        self.transport_bar.replay_clicked.connect(self._replay_subtitle)
-        self.transport_bar.subtitle_step_requested.connect(lambda step: self.video_controller.go_to_subtitle(step))
-        self.transport_bar.slider_pressed.connect(self._on_slider_pressed)
-        self.transport_bar.slider_released.connect(self._on_slider_released)
-        self.transport_bar.slider_moved.connect(self._on_slider_moved)
-        self.transport_bar.speed_changed.connect(self._on_speed_changed)
-        self.transport_bar.load_subtitles_requested.connect(self._open_subtitle_dialog)
-        self.transport_bar.generate_subtitles_requested.connect(self._generate_subtitles_interactive)
-        self.transport_bar.volume_slider.valueChanged.connect(self._on_volume_changed)
-        layout.addWidget(self.transport_bar, stretch=0)
-
-        # Keep references for backward compatibility
-        self.play_pause_button = self.transport_bar.play_pause_button
-        self.position_slider = self.transport_bar.position_slider
-        self.time_label = self.transport_bar.time_label
-
-        return page
 
     def _set_status(self, message, level="info", timeout_ms=None):
         self.status_state.show(message, level, timeout_ms)
@@ -800,171 +502,65 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         DATA_ROOT.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(DATA_ROOT)))
 
-    def _show_queue_dialog(self):
-        self.queue_controller.show()
-
-    def _show_activity_analytics(self):
-        if hasattr(self, "analytics_controller"):
-            self.analytics_controller.show_dialog()
-
     def _on_queue_count_changed(self, count: int):
         self.welcome_page.launcher.set_queue_count(count)
         self.command_bar.tools_button.set_queue_count(count)
-
-    def _determine_translation_mode(self):
-        self.translation_setup_controller = TranslationSetupController(self, self.translation_service, self.thread_pool)
-        self._update_translation_status_label(self.translation_service.translation_mode)
-        self.translation_service.backend_changed.connect(self._update_translation_status_label)
-        self.translation_service.availability_changed.connect(self._on_translation_availability_changed)
-        self.translation_service.check_availability_async()
 
     def _on_translation_availability_changed(self, availability: dict):
         if not any(availability.values()):
             self._set_status("Translation isn't available: there is no internet connection, and the offline language pack isn't downloaded.", "warning")
 
-    def _update_translation_status_label(self, backend="auto"):
+    def _show_translation_backend(self, backend: str):
         label = self.translation_setup_controller.backend_label(backend)
-        self.translation_status_label.setText(f"Translation: {label}")
-        self.mode_indicator_label.setText(f"Translation: {label}")
         self.pdf_status_bar.set_translation_mode(label)
         self.command_bar.set_translation_backend(label)
 
     def _set_appearance_mode(self, mode: str):
         self.appearance_manager.set_mode(mode)
 
-    def _reset_translation_cache(self):
-        self.translation_service.clear_cache()
-
-    def _request_translation(self, text):
-        self.mining_controller.request_translation(text)
-
-    def _prefetch_translations(self, texts):
-        self.mining_controller.prefetch_translations(list(texts))
-
-    def _iter_unique_clean_words(self, values):
-        seen = set()
-        for value in values:
-            cleaned = self._clean_word(value)
-            if not cleaned:
-                continue
-            if cleaned in seen:
-                continue
-            seen.add(cleaned)
-            yield cleaned
-
-    def _translate_word_field_input(self):
-        self.mining_controller.submit_manual_word(self.word_value.text())
-
+    # ---- called by controllers -------------------------------------------
     def _update_selection_panel(self):
-        """Update legacy selection panel and show translation popover."""
-        # Update legacy widgets (for backward compatibility)
-        if self.word_value.text() != self.selection.word:
-            self.word_value.setText(self.selection.word)
-        self.sentence_value.setText(self.selection.sentence)
-        self.translation_value.setText(self.selection.translation)
-        if self.current_source_name:
-            self.source_header_label.setText(
-                f"{self.current_source_name} | {self.current_source_location or 'location unavailable'}"
-            )
-        else:
-            self.source_header_label.setText("Nothing selected")
+        self.popover_controller.update()
 
-        if self.selection.word and self.selection.translation:
-            self._show_translation_popover()
-        else:
-            self._close_popover()
+    def _show_translation_popover(self):
+        self.popover_controller.show()
 
-    def _update_action_buttons(self):
-        has_selection = bool(self.selection.word)
-        has_translation = bool(
-            self.selection.translation
-            and not self.selection.translation_pending
-            and self.selection.translation_error is None
-        )
-        self.add_now_button.setEnabled(has_selection and has_translation)
-        self.add_queue_button.setEnabled(has_selection and has_translation)
+    def _close_popover(self):
+        self.popover_controller.close()
+
+    def _reset_pdf_scroll_position(self):
+        self.pdf_page.scroll_to_top()
+
+    def _ensure_media_player(self):
+        self.player_controller.ensure_player()
+
+    def _record_successful_card_add(self, word_text: str):
+        self.word_highlights.record_card_added(word_text)
+
+    def _open_content_dialog(self):
+        self.workspace_controller.open_content_dialog()
+
+    def _close_current_file(self):
+        self.workspace_controller.close_current_file()
+
+    def _on_pdf_click(self, point, modifiers):
+        self.scroll_area.setFocus()  # take the keyboard back from the find box
+        self.pdf_controller.click_at(point, modifiers)
+
+    def _on_pdf_tap(self, point):
+        self.scroll_area.setFocus()
+        self.pdf_controller.tap_at(point)
 
     def _clear_selection_state(self):
         had_pdf_selection = not self.selection.pdf.is_empty()
 
         self.selection.clear_all()
 
-        if hasattr(self, "subtitle_label"):
-            self.subtitle_label.highlight_word_range(None, None)
+        self.subtitle_label.highlight_word_range(None, None)
 
         if had_pdf_selection and self.pdf_service.doc and self.mode_manager.current_mode == WorkspaceMode.PDF:
             self.pdf_controller.refresh_highlights()
         self._close_popover()
-
-    def eventFilter(self, obj, event):
-        if hasattr(self, "video_widget") and obj is self.video_widget and event.type() == QEvent.Type.MouseButtonPress:
-            self._clear_selection_state()
-        elif event.type() == QEvent.Type.MouseButtonPress and self._is_blank_pdf_area(obj, event):
-            self.pdf_controller.click_outside_page()
-        return super().eventFilter(obj, event)
-
-    def _is_blank_pdf_area(self, obj, event) -> bool:
-        """True for a press on the margins around the page (presses on the page propagate here too)."""
-        if not hasattr(self, "scroll_area"):
-            return False
-        if obj is self.scroll_area.viewport():
-            return not self.pdf_label.geometry().contains(event.position().toPoint())
-        if obj is self.reading_column:
-            position = event.position().toPoint()
-            # A hidden widget keeps a stale geometry, so only a shown find bar counts.
-            on_find_bar = not self.find_bar.isHidden() and self.find_bar.geometry().contains(position)
-            return not (on_find_bar or self.scroll_area.geometry().contains(position))
-        return False
-
-    def _show_translation_popover(self):
-        """Show the translation overlay for the selected span."""
-        if not self.selection.translation:
-            return
-        error = self.selection.translation_error
-        if self._current_selection_anchor_rect().isNull():
-            self._close_popover()
-            if error is not None:  # no word on screen to put the message beside
-                self._set_status(explain_translation_error(error), "error")
-            return
-        if error is not None:
-            self.translation_popover.set_error(explain_translation_error(error), error)
-        else:
-            self.translation_popover.set_content(
-                word=self.selection.word,
-                meaning="Translating…" if self.selection.translation_pending else self.selection.translation,
-                sentence=self.selection.sentence,
-                alternatives=[
-                    text for text in self.selection.alternatives
-                    if text.casefold() != self.selection.translation.strip().rstrip(".,;:").casefold()
-                ],
-                pending=self.selection.translation_pending,
-            )
-        self._popover_active = True
-        self._place_popover()
-
-    def _place_popover(self):
-        """Position the popover for the current layout; hide it while its word is scrolled out of view."""
-        if not self._popover_active:
-            return
-        anchor = self._current_selection_anchor_rect()
-        if anchor.isNull():
-            self._close_popover()
-            return
-        word_rect = QRect(self.mapToGlobal(anchor.topLeft()), anchor.size())
-        if self.mode_manager.current_mode == WorkspaceMode.PDF:
-            viewport = self.scroll_area.viewport()
-            bounds = QRect(viewport.mapToGlobal(QPoint(0, 0)), viewport.size())
-            if not bounds.intersects(word_rect):
-                self.translation_popover.hide()
-                return
-            page = QRect(self.pdf_label.mapToGlobal(QPoint(0, 0)), self.pdf_label.size())
-            self.translation_popover.position_beside_page(word_rect, page, bounds)
-        else:
-            self.translation_popover.position_near_word(word_rect)
-        self.translation_popover.show_animated()
-
-    def _on_alternative_chosen(self, translation: str):
-        self.mining_controller.choose_translation(translation)
 
     def _edit_card(self):
         if self.mode_manager.current_mode in (WorkspaceMode.PDF, WorkspaceMode.VIDEO):
@@ -981,115 +577,14 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         elif self.mode_manager.current_mode == WorkspaceMode.LOOKUP:
             self.lookup_controller.cancel()
 
-    def _close_popover(self):
-        """Close the translation popover if visible."""
-        self._popover_active = False
-        if self.translation_popover.isVisible():
-            self.translation_popover.close()
-
-    def _current_selection_anchor_rect(self):
-        if self.mode_manager.current_mode == WorkspaceMode.VIDEO:
-            return self._subtitle_selection_anchor_rect()
-        if self.mode_manager.current_mode == WorkspaceMode.PDF:
-            return self._pdf_selection_anchor_rect()
-        return QRect()
-
-    def _subtitle_selection_anchor_rect(self):
-        if not self.selection.video.selected_indices:
-            return QRect()
-
-        local_rect = self.subtitle_label.selection_anchor_rect(
-            self.selection.video.selected_indices[0],
-            self.selection.video.selected_indices[-1],
-        )
-        if local_rect.isNull():
-            return QRect()
-
-        top_left = self.subtitle_label.mapTo(self, local_rect.topLeft())
-        return QRect(top_left, local_rect.size())
-
-    def _pdf_selection_anchor_rect(self):
-        return self.pdf_controller.selection_anchor_rect()
-
     def _update_command_bar_stats(self):
         """Update the stats chip in the command bar."""
         today_count = self.anki_analytics.today_count()
         total_count = self.anki_analytics.total_vocabulary_count()
         self.command_bar.set_stats(today_count, total_count)
 
-    def _on_anki_analytics_changed(self, today_count: int, total_count: int):
-        """Refresh UI when Anki analytics change."""
-        self.analytics_vocabulary = set(self.anki_analytics.vocabulary_seen)
-        self.command_bar.set_stats(today_count, total_count)
-        self._refresh_word_highlights()
-
-    def _on_usage_tracking_status_changed(self, is_active: bool):
-        """Update status bars when usage tracking active status changes."""
-        if hasattr(self, 'pdf_status_bar'):
-            self.pdf_status_bar.set_usage_tracking_active(is_active)
-        if hasattr(self, 'transport_bar'):
-            self.transport_bar.set_usage_tracking_active(is_active)
-
-    def _jump_to_page(self, page_number: int):
-        self.pdf_controller.jump_to_page(page_number)
-
-    def _reset_pdf_scroll_position(self):
-        if not hasattr(self, "scroll_area") or self.scroll_area is None:
-            return
-        self.scroll_area.verticalScrollBar().setValue(0)
-
-    def _replay_subtitle(self):
-        self.video_controller.replay_subtitle()
-
-    def _on_speed_changed(self, speed: float):
-        """Handle playback speed change."""
-        self.video_controller.set_speed(speed)
-
-    def _on_volume_changed(self, value: int):
-        """Handle volume change (0-100)."""
-        self.video_controller.set_volume(value)
-
-    def _clean_word(self, value):
-        start = 0
-        end = len(value)
-        while start < end and not (value[start].isalpha() or value[start].isdigit() or value[start] == "_"):
-            start += 1
-        while end > start and not (value[end - 1].isalpha() or value[end - 1].isdigit() or value[end - 1] == "_"):
-            end -= 1
-        return value[start:end].strip()
-
-    def _refresh_anki_status(self):
-        self.anki_service.refresh_connection()
-
-    def _on_anki_connection_changed(self, connected):
-        self.is_anki_connected = connected
-
     def _on_anki_guide_changed(self, guide):
         self.pdf_status_bar.set_anki_status(guide.label, guide.detail, clickable=guide.action is not None)
-
-    def _on_anki_vocabulary_loaded(self, words):
-        save_snapshot(words)
-        self.anki_analytics.set_snapshot_words(words)
-        self.analytics_vocabulary = set(self.anki_analytics.vocabulary_seen)
-        logger.debug(f"Updated analytics vocabulary: {len(self.analytics_vocabulary)} words total")
-        self._refresh_word_highlights()
-
-    def _refresh_word_highlights(self):
-        if self.doc and self.current_pdf_path:
-            self.pdf_controller.refresh_word_highlights()
-        if hasattr(self, "subtitle_label"):
-            self.subtitle_label.set_vocabulary_seen(self.analytics_vocabulary)
-
-    def _start_anki(self):
-        self.anki_setup_controller.start_anki()
-
-    def _record_successful_card_add(self, word_text):
-        self.anki_analytics.record_successful_card_add(word_text)
-        self.analytics_vocabulary = set(self.anki_analytics.vocabulary_seen)
-        logger.info(
-            f"Recorded card add for '{word_text}' "
-            f"(total cards: {self.anki_analytics.total_cards_added()}, vocabulary: {len(self.analytics_vocabulary)} words)"
-        )
 
     def _add_now(self):
         if self.mode_manager.current_mode == WorkspaceMode.LOOKUP:
@@ -1097,287 +592,14 @@ class UnifiedSentenceMinerWindow(QMainWindow):
             return
         self.mining_controller.add_now()
 
-    def _add_to_queue(self):
-        self.mining_controller.add_to_queue()
-
-    def _process_queue(self):
-        self.queue_controller.send()
-
-    def _open_content_dialog(self):
-        self.workspace_controller.open_content_dialog()
-
-    def _close_current_file(self):
-        self.workspace_controller.close_current_file()
-
-    def _load_pdf(self, path, initial_page_index=0):
-        self.pdf_controller.load_pdf(path, initial_page_index=initial_page_index)
-        self.current_pdf_path = self.pdf_controller.current_pdf_path
-        self.current_page_index = self.pdf_controller.current_page_index
-
-    def _render_current_page(self):
-        self.pdf_controller.render_current_page()
-        self.page_words = self.pdf_controller.page_words
-        self.page_word_order = self.pdf_controller.page_word_order
-        self.page_word_index = self.pdf_controller.page_word_index
-        self.page_line_words = self.pdf_controller.page_line_words
-        self.current_page_index = self.pdf_controller.current_page_index
-        self.zoom_factor = self.pdf_controller.zoom_factor
-
-    def _build_line_index(self, words):
-        line_map = {}
-        for word in words:
-            key = (int(word[5]), int(word[6]))
-            line_map.setdefault(key, []).append(word)
-        for key in line_map:
-            line_map[key].sort(key=lambda item: item[0])
-        return line_map
-
-    def _word_key(self, word):
-        return (
-            float(word[0]),
-            float(word[1]),
-            float(word[2]),
-            float(word[3]),
-            str(word[4]),
-            int(word[5]),
-            int(word[6]),
-            int(word[7]),
-        )
-
-    def _on_pdf_click(self, point, modifiers):
-        self.scroll_area.setFocus()  # take the keyboard back from the find box
-        self.pdf_controller.click_at(point, modifiers)
-
-    def _on_pdf_hover(self, point, modifiers):
-        self.pdf_controller.hover_at(point, modifiers)
-
-    def _resolve_selected_words(self, hit_word, shift_pressed):
-        hit_key = self._word_key(hit_word)
-        if not shift_pressed or self.selection.pdf.anchor_key is None:
-            self.selection.pdf.anchor_key = hit_key
-            return [hit_word]
-        anchor_index = self.page_word_index.get(self.selection.pdf.anchor_key)
-        hit_index = self.page_word_index.get(hit_key)
-        if anchor_index is None or hit_index is None:
-            self.selection.pdf.anchor_key = hit_key
-            return [hit_word]
-        start_idx = min(anchor_index, hit_index)
-        end_idx = max(anchor_index, hit_index)
-        return self.page_word_order[start_idx : end_idx + 1]
-
-    def _extract_context_for_selection(self, selected_words):
-        if not selected_words:
-            return ""
-        line_key = (int(selected_words[0][5]), int(selected_words[0][6]))
-        line_words = self.page_line_words.get(line_key, [selected_words[0]])
-        return " ".join(item[4] for item in line_words)
-
-    def _prev_page(self):
-        self.pdf_controller.prev_page()
-
-    def _next_page(self):
-        self.pdf_controller.next_page()
-
-    def _zoom_in(self):
-        if self.mode_manager.current_mode == WorkspaceMode.VIDEO:
-            self.video_ui_scale = min(2.0, self.video_ui_scale + 0.1)
-            self._apply_video_ui_scale()
-            return
-        self.pdf_controller.zoom_in()
-
-    def _zoom_out(self):
-        if self.mode_manager.current_mode == WorkspaceMode.VIDEO:
-            self.video_ui_scale = max(0.7, self.video_ui_scale - 0.1)
-            self._apply_video_ui_scale()
-            return
-        self.pdf_controller.zoom_out()
-
-    @staticmethod
-    def _fmt_offset(ms: int) -> str:
-        secs = abs(ms / 1000.0)
-        if ms > 0:
-            return f"Subtitle Offset: {secs:.2f}s ahead"
-        if ms < 0:
-            return f"Subtitle Offset: {secs:.2f}s behind"
-        return "Subtitle Offset: 0.00s"
-
-    def _apply_video_ui_scale(self):
-        s = self.video_ui_scale
-        self.transport_bar.set_scale(s)
-        self.subtitle_label.set_preferred_point_size(20.0 * s)
-        self.subtitle_label.setFixedHeight(int(80 * s))
-        self.video_offset_label.setStyleSheet(
-            f"QLabel {{ color: rgba(255,255,255,160); font-size: {int(17 * s)}px; background: transparent; padding: 2px 0; }}"
-        )
-
-    def _reset_zoom(self):
-        self.pdf_controller.reset_zoom()
-
-    def _fit_width(self):
-        self.pdf_controller.fit_width()
-
     def _open_subtitle_dialog(self):
         path, _ = QFileDialog.getOpenFileName(self, "Load subtitles", "", SUBTITLE_FILE_FILTER)
         if not path:
             return
-        self._load_subtitles(path)
-
-    def _load_video(self, path, restore_position_ms=0):
-        self.video_controller.load_video(path, restore_position_ms=restore_position_ms)
-        self.current_video_path = self.video_controller.current_video_path
-
-    def _load_subtitles(self, srt_path):
-        self.video_controller.load_subtitles(srt_path)
-        self.subtitle_parser = self.video_service.subtitle_parser
-        self.current_srt_path = self.video_service.current_srt_path
-
-    def _generate_subtitles_interactive(self):
-        self.subtitle_generation_controller.open()
-
-    def _on_subtitle_click(self, word, token_index, modifiers):
-        self.video_controller.on_subtitle_click(token_index, modifiers)
-
-    def _resolve_selected_subtitle_indices(self, token_index, shift_pressed, token_count):
-        subtitle_index = self.current_subtitle.index if self.current_subtitle else -1
-        if (
-            not shift_pressed
-            or self.selection.video.anchor is None
-            or self.selection.video.anchor[0] != subtitle_index
-        ):
-            self.selection.video.anchor = (subtitle_index, token_index)
-            return [token_index]
-        anchor_index = max(0, min(self.selection.video.anchor[1], token_count - 1))
-        start = min(anchor_index, token_index)
-        end = max(anchor_index, token_index)
-        return list(range(start, end + 1))
-
-    def _on_position_changed(self, position):
-        self.video_controller.on_position_changed(position)
-
-    def _refresh_subtitle_for_position(self, position):
-        self.video_controller.refresh_subtitle_for_position(position)
-        self.current_subtitle = self.video_controller.current_subtitle
-
-    def _on_duration_changed(self, duration):
-        self.transport_bar.set_duration(max(0, duration))
-        self.transport_bar.set_time(0, duration)
-
-    def _on_playback_state_changed(self, state):
-        is_playing = self.media_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
-        self.transport_bar.set_play_state(is_playing)
-
-    def _toggle_play_pause(self):
-        if self.workspace_stack.currentWidget() != self.video_page:
-            return
-        self.video_controller.toggle_play_pause()
-
-    def _seek_relative(self, delta_ms):
-        current = self.media_player.position()
-        target = max(0, min(self.media_player.duration(), current + delta_ms))
-        self.media_player.setPosition(target)
-
-    def _adjust_subtitle_offset(self, delta_ms):
-        self.video_service.set_offset(self.video_service.subtitle_offset_ms + delta_ms)
-        self.subtitle_offset_ms = self.video_service.subtitle_offset_ms
-        offset_text = self._fmt_offset(self.subtitle_offset_ms)
-        self.subtitle_offset_label.setText(offset_text)
-        self.video_offset_label.setText(offset_text)
-        self.video_offset_label.show()
-        self._offset_hide_timer.start(5000)
-        self._refresh_subtitle_for_position(self.media_player.position())
-        self._persist_session()
-
-    def _on_slider_pressed(self):
-        self._is_slider_dragging = True
-
-    def _on_slider_released(self):
-        self._is_slider_dragging = False
-        self.media_player.setPosition(self.position_slider.value())
-
-    def _on_slider_moved(self, value):
-        self.time_label.setText(f"{self._fmt_ms(value)} / {self._fmt_ms(self.media_player.duration())}")
-
-    def _on_media_error(self, error, error_string):
-        """Handle QMediaPlayer errors with user-friendly messages."""
-        if error == QMediaPlayer.Error.NoError:
-            return
-
-        # Guard: the errorOccurred signal can fire many times for the same failure.
-        # Only show one dialog per (file, error-type) pair.
-        error_key = (self.current_video_path, error)
-        if error_key == getattr(self, '_last_error_shown', None):
-            return
-        self._last_error_shown = error_key
-
-        logger.error(f"Media player error: {error}, error_string='{error_string}', file='{self.current_video_path}'")
-
-        error_messages = {
-            QMediaPlayer.Error.ResourceError: "Could not access the video file. Check the file path and permissions.",
-            QMediaPlayer.Error.FormatError: "Video format or codec not supported.",
-            QMediaPlayer.Error.NetworkError: "Network error occurred while loading the video.",
-            QMediaPlayer.Error.AccessDeniedError: "Permission denied. Cannot access this video file.",
-        }
-
-        user_message = error_messages.get(error, "Unknown video playback error")
-        file_name = Path(self.current_video_path).name if self.current_video_path else "Unknown"
-        detailed_message = f"{user_message}\n\nFile: {file_name}"
-
-        if error == QMediaPlayer.Error.FormatError:
-            detailed_message += "\n\nThe video codec may not be supported by this system."
-
-        QMessageBox.critical(self, "Video Playback Error", detailed_message)
-        self._set_status(f"Failed to load video: {user_message}", "error")
-
-    def _on_media_status_changed(self, status):
-        """Monitor media loading status and detect issues early."""
-        logger.debug(f"Media status changed: {status}")
-
-        if status == QMediaPlayer.MediaStatus.InvalidMedia:
-            file_name = Path(self.current_video_path).name if self.current_video_path else "Unknown"
-            logger.error(f"Invalid media detected: {self.current_video_path}")
-
-            # Guard: only show one dialog per file load attempt
-            if self.current_video_path == getattr(self, '_last_invalid_shown', None):
-                return
-            self._last_invalid_shown = self.current_video_path
-
-            QMessageBox.warning(
-                self,
-                "Invalid Video",
-                f"The video file could not be loaded: {file_name}\n\n"
-                "This may be due to:\n"
-                "• Corrupted or incomplete file\n"
-                "• Unsupported codec on this system"
-            )
-            self._set_status("Invalid video file", "error")
-        elif status == QMediaPlayer.MediaStatus.LoadedMedia:
-            self._set_status(f"Video ready: {Path(self.current_video_path).name}")
-
-    def _fmt_ms(self, ms):
-        total_sec = max(0, int(ms // 1000))
-        m, s = divmod(total_sec, 60)
-        h, m = divmod(m, 60)
-        if h:
-            return f"{h:02}:{m:02}:{s:02}"
-        return f"{m:02}:{s:02}"
-
-    def _update_source_summary(self):
-        if not self.current_source_name:
-            self.source_summary_label.setText("No source loaded")
-            return
-        subtitle_state = Path(self.current_srt_path).name if self.current_srt_path else "No subtitles"
-        self.source_summary_label.setText(
-            f"Source: {self.current_source_name}\n"
-            f"Type: {self.mode_manager.mode_string() or 'none'}\n"
-            f"Location: {self.current_source_location or 'n/a'}\n"
-            f"Subtitles: {subtitle_state}"
-        )
+        self.video_controller.load_subtitles(path)
 
     def _persist_session(self):
         self.workspace_controller.persist_session()
-
-    def _restore_last_session(self):
-        self.workspace_controller.restore_last_session()
 
     def _on_anki_idle(self):
         if self._close_when_anki_idle:

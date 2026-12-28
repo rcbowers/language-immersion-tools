@@ -121,13 +121,11 @@ Before implementing similar functionality, study these exemplar files:
 | Theme/styling | `src/immersion_app/gui/theme.py` | Centralized design tokens, no magic numbers |
 | Tests | `tests/test_mode_manager.py` | Unit testing, signal capture, state transitions |
 
-### ⚠ Problem File (Do NOT Add Features Here)
+### ⚠ Main window: keep it small
 
-**`src/immersion_app/gui/main_window.py`** (~1900 lines)
-- Currently contains business logic that should be in services
-- Extract services BEFORE adding features
-- Move orchestration to controllers
-- Keep only window-level UI logic
+**`src/immersion_app/gui/main_window.py`** (~640 lines) only builds things, in a fixed order: `_build_ui()` creates the widgets, `__init__` creates the controllers, and `_connect_widgets()` connects them. So nothing needs `hasattr`.
+- New logic goes to a service or controller, new widgets to `gui/widgets/`. Connect them in `_connect_widgets()`
+- `PdfPage` and `VideoPage` are the pages; `PlayerController` owns the media player, `PopoverController` the translation popover, `WordHighlightController` the highlighted words
 
 **Reference:** `docs/architecture_design_readme.md`, *Refactoring Mandate*
 
@@ -142,7 +140,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - ✅ `PDFService` - PDF **and EPUB** documents (`doc_kind`, reflow layout for EPUB, TOC, chapter locations, rendering, word extraction, context)
 - ✅ `VideoService` - Subtitle management, timing, context
 
-**If your feature needs one of these**, extend the service and its tests. If it needs logic that is still in `main_window.py`, move that to a service or controller FIRST, with tests, and THEN add your feature.
+**If your feature needs one of these**, extend the service and its tests.
 
 **Reference:** `docs/architecture_design_readme.md`, *Service Layer Pattern*
 
@@ -208,7 +206,7 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 ### Reading mode: page colour, popover and touch
 
 - Pages are tinted with `Theme.paper_rgb(mode)` (the palette's `SURFACE`). Core gets it as a plain `paper` int, and it is part of the render cache key.
-- `TranslationPopover.position_beside_page()` places the popover in reading mode; video uses `position_near_word()`. `main_window._place_popover()` recomputes it on scroll and resize.
+- `TranslationPopover.position_beside_page()` places the popover in reading mode; video uses `position_near_word()`. `PopoverController.place()` recomputes it on scroll and resize.
 - `gui/widgets/touch_gestures.py` handles all finger input: `TouchGestures` (tap, scroll, double-tap-drag, pinch) for widgets with words, `enable_touch_scrolling()` for ordinary scroll areas. Clickable items inside a scroll area must act on release (`is_click()`).
 - Tests send real touch events with `tests/gui/touch_helpers.py`.
 - Form dropdowns use `NoScrollComboBox`; style `SettingsDialog` widgets through `_style()` so *Apply* can restyle them.
@@ -346,7 +344,7 @@ src/immersion_app/
 │
 ├── gui/
 │   ├── theme.py             # Design system (ONLY ONE)
-│   ├── main_window.py       # Main window (decompose this)
+│   ├── main_window.py       # Main window (keep it small)
 │   ├── controllers/
 │   │   └── *_controller.py  # Orchestration (pdf_controller.py)
 │   └── widgets/
@@ -386,8 +384,6 @@ Look in the folders for the full list; these are the main pieces.
 | `media/` | SRT parser, subtitle matching, source context |
 | `tests/` | `core/`, `gui/`, `integrations/`, `media/`, and older tests directly in `tests/`. New tests go in the folder of their layer |
 | `android/` | The Android app, with its own tests |
-
-Still to do: `gui/main_window.py` (~1900 lines) needs further decomposition.
 
 ---
 

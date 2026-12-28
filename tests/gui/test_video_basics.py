@@ -59,7 +59,7 @@ def video(qtbot, monkeypatch):
     window = SimpleNamespace(
         media_player=_Player(), audio_output=SimpleNamespace(setVolume=lambda v: volumes.append(v)),
         user_data={"preferences": {}}, mode_manager=SimpleNamespace(current_mode=WorkspaceMode.VIDEO),
-        selection=selection, transport_bar=bar, _clean_word=lambda w: w, _fmt_ms=str,
+        selection=selection, transport_bar=bar,
         subtitle_label=SimpleNamespace(highlight_word_range=lambda *a: None),
         translation_popover=SimpleNamespace(isVisible=lambda: False),
     )

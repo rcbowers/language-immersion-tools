@@ -112,7 +112,7 @@ class SettingsController(QObject):
         dialog.refresh_anki_requested.connect(lambda url: self._load_options(dialog, url))
         dialog.create_deck_requested.connect(lambda url, name: self._load_options(dialog, url, create_deck_name=name))
         dialog.open_data_folder_requested.connect(self.window._open_data_folder)
-        dialog.start_anki_requested.connect(self.window._start_anki)
+        dialog.start_anki_requested.connect(lambda: self.window.anki_setup_controller.start_anki())
         dialog.export_backup_requested.connect(lambda: self.window.backup_controller.export(dialog))
         dialog.restore_backup_requested.connect(lambda: self.window.backup_controller.restore(dialog))
         dialog.accepted.connect(lambda: self.apply(dialog.values()))

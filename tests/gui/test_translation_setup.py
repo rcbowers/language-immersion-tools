@@ -61,7 +61,7 @@ def test_no_note_for_deepl_or_for_only_choosing_a_mode(setup):
     setup.set_deepl_key("k:fx")
     _translated_by_google(setup)
     assert setup._notice is None
-    assert setup.window.translation_status_label.text() == "Translation: Online (DeepL)"
+    assert setup.window.pdf_status_bar.translation_mode_label.text() == "Translation: Online (DeepL)"
 
 
 def test_pack_is_downloaded_from_settings(setup, monkeypatch):

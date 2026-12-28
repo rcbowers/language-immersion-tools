@@ -65,7 +65,7 @@ def test_click_beside_page_clears_selection(window, qtbot):
 
     viewport = window.scroll_area.viewport()
     assert window.pdf_label.geometry().left() > 5, "page should be centred with margins"
-    for target, point in ((viewport, QPoint(3, 50)), (window.reading_column, QPoint(2, 50))):
+    for target, point in ((viewport, QPoint(3, 50)), (window.pdf_page.reading_column, QPoint(2, 50))):
         select()
         qtbot.mouseClick(target, Qt.MouseButton.LeftButton, pos=point)
         assert window.selection.word == ""

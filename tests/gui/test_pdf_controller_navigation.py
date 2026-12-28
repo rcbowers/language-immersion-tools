@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor
 
 from epub_fixtures import make_epub
 
+from immersion_app.core.word_text import clean_word
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.appearance_manager import AppearanceMode
 from immersion_app.core.pdf_service import PDFService
@@ -81,9 +82,6 @@ def _make_window(dark=False):
         _labels=labels,
     )
     window.mode_manager.current_mode = WorkspaceMode.PDF
-    window._clean_word = lambda text: text.strip(".,¿?¡!:").lower()
-    window._iter_unique_clean_words = lambda values: list(dict.fromkeys(v for v in (window._clean_word(x) for x in values) if v))
-    window._update_source_summary = lambda: None
     window._set_status = lambda *a, **k: None
     window._update_command_bar_stats = lambda: None
     window._close_popover = lambda: None
@@ -298,7 +296,7 @@ def test_word_highlights_cover_words_with_seen_and_new_colours(controller_factor
     _settle(qapp, controller)
 
     items = window._labels["words"]
-    assert len(items) == len([w for w in controller.page_words if window._clean_word(w[4])])
+    assert len(items) == len([w for w in controller.page_words if clean_word(w[4])])
 
     window.analytics_vocabulary = set()
     controller.refresh_word_highlights()  # vocabulary changed: no re-raster needed

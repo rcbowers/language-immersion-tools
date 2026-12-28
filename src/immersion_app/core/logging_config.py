@@ -185,3 +185,35 @@ def get_logger(name: str) -> logging.Logger:
         >>> logger.info("Message")
     """
     return logging.getLogger(name)
+
+
+def log_startup(user_data: dict) -> None:
+    """Log the settings a session starts with, and what was open last."""
+    logger = get_logger(__name__)
+    preferences, session = user_data["preferences"], user_data["last_session"]
+    logger.info("=" * 60)
+    logger.info("Language Immersion Tools - Application Startup")
+    logger.info("=" * 60)
+    logger.info("Learning Language: %s", preferences["learning_language"])
+    logger.info("Native Language: %s", preferences["native_language"])
+    logger.info("Translation Mode: %s", preferences["translation_mode"])
+    logger.info("Theme Mode: %s", preferences.get("theme_mode", "light"))
+    logger.info("Video Playback Speed: %sx", preferences["video_playback_speed"])
+    logger.info("Recent Files: %d file(s)", len(user_data["recent_files"]))
+    logger.info("Total Cards Added: %s", user_data["analytics"]["cards_added_total"])
+    logger.info("Vocabulary Seen: %d words", len(user_data["analytics"].get("vocabulary_seen", [])))
+    logger.info("-" * 60)
+    if not session.get("content_type"):
+        logger.info("Last Session: None (starting fresh)")
+    else:
+        logger.info("Last Session Type: %s", session["content_type"])
+        if session.get("pdf_path"):
+            logger.info("  PDF: %s", session["pdf_path"])
+            logger.info("  Page: %d", session.get("page_index", 0) + 1)
+        if session.get("video_path"):
+            logger.info("  Video: %s", session["video_path"])
+            logger.info("  Position: %.1fs", session.get("video_position_ms", 0) / 1000)
+            if session.get("srt_path"):
+                logger.info("  Subtitles: %s", session["srt_path"])
+                logger.info("  Subtitle Offset: %sms", session.get("subtitle_offset_ms", 0))
+    logger.info("=" * 60)

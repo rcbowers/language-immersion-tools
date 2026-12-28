@@ -19,6 +19,7 @@ from immersion_app.core.anki_service import AnkiService
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.translation_service import TranslationService
 from immersion_app.gui import main_window as mw
+from immersion_app.gui.controllers import word_highlight_controller as whc
 
 
 class _OfflineAnkiService(AnkiService):
@@ -51,8 +52,8 @@ def window(qtbot, tmp_path, monkeypatch):
     monkeypatch.setattr(user_data, "LEGACY_USER_STATE_PATH", tmp_path / "legacy.json")
     monkeypatch.setattr(mw, "AnkiService", _OfflineAnkiService)
     monkeypatch.setattr(mw, "TranslationService", _FakeAvailabilityTranslationService)
-    monkeypatch.setattr(mw, "load_snapshot", lambda: set())
-    monkeypatch.setattr(mw, "save_snapshot", lambda words: None)
+    monkeypatch.setattr(whc, "load_snapshot", lambda: set())
+    monkeypatch.setattr(whc, "save_snapshot", lambda words: None)
     _FakeAvailabilityTranslationService.probe_result = {"online": True, "offline": False}
     win = mw.UnifiedSentenceMinerWindow()
     qtbot.addWidget(win)
@@ -126,7 +127,7 @@ def test_saved_translation_mode_is_used_at_startup(qtbot, tmp_path, monkeypatch)
     monkeypatch.setattr(user_data, "LEGACY_USER_STATE_PATH", tmp_path / "legacy.json")
     monkeypatch.setattr(mw, "AnkiService", _OfflineAnkiService)
     monkeypatch.setattr(mw, "TranslationService", _FakeAvailabilityTranslationService)
-    monkeypatch.setattr(mw, "load_snapshot", lambda: set())
+    monkeypatch.setattr(whc, "load_snapshot", lambda: set())
     _FakeAvailabilityTranslationService.probe_result = {"online": True, "offline": False}
     win = mw.UnifiedSentenceMinerWindow()
     qtbot.addWidget(win)
@@ -217,7 +218,7 @@ def test_saved_document_is_offered_on_launcher_without_opening(qtbot, tmp_path, 
     monkeypatch.setattr(user_data, "LEGACY_USER_STATE_PATH", tmp_path / "legacy.json")
     monkeypatch.setattr(mw, "AnkiService", _OfflineAnkiService)
     monkeypatch.setattr(mw, "TranslationService", _FakeAvailabilityTranslationService)
-    monkeypatch.setattr(mw, "load_snapshot", lambda: set())
+    monkeypatch.setattr(whc, "load_snapshot", lambda: set())
     window = mw.UnifiedSentenceMinerWindow()
     qtbot.addWidget(window)
     try:

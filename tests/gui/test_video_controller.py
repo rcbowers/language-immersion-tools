@@ -40,7 +40,6 @@ def _make_window(media_player):
         current_video_path="",
         current_source_name="",
         current_source_location="",
-        _update_source_summary=lambda: None,
         _persist_session=lambda: None,
         _update_command_bar_stats=lambda: None,
         command_bar=SimpleNamespace(set_title=lambda *a: None, set_file_loaded=lambda *a: None),
@@ -145,8 +144,6 @@ class VideoControllerSubtitleClickTests(unittest.TestCase):
         requested, highlighted = [], []
         window = _make_window(MockMediaPlayer())
         window.selection = SelectionState()
-        window._clean_word = lambda value: value.strip(".,¿?¡!").strip()
-        window._fmt_ms = lambda ms: "00:00"
         window.subtitle_label = SimpleNamespace(highlight_word_range=lambda a, b: highlighted.append((a, b)))
         mining = SimpleNamespace(request_translation=requested.append, prefetch_translations=lambda *a: None)
         ctrl = VideoController(window, VideoService(), mining)

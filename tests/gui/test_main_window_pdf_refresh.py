@@ -5,50 +5,75 @@ both refreshes were silently skipped.
 """
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
+import pytest
+from PySide6.QtCore import QObject, Signal
+
+from immersion_app.core.anki_analytics import AnkiAnalyticsManager
+from immersion_app.core.user_data import default_user_data
+from immersion_app.gui.controllers import word_highlight_controller as whc
 from immersion_app.gui.main_window import UnifiedSentenceMinerWindow
 
 
-def _window(doc):
-    window = UnifiedSentenceMinerWindow.__new__(UnifiedSentenceMinerWindow)
-    calls = []
-    window.pdf_service = SimpleNamespace(doc=doc)
-    window.pdf_controller = SimpleNamespace(
-        refresh_word_highlights=lambda: calls.append("words"),
-        render_current_page=lambda: calls.append("render"),
-        page_words=[], page_word_order=[], page_word_index={}, page_line_words={},
-        current_page_index=0, zoom_factor=2.0,
-    )
-    window.current_pdf_path = "book.pdf"
-    window.analytics_vocabulary = set()
-    window.subtitle_label = SimpleNamespace(set_vocabulary_seen=lambda *_: None)
-    return window, calls
-
-
 def test_doc_property_reflects_pdf_service():
-    doc = object()
-    window, _ = _window(doc)
-    assert window.doc is doc
+    window = UnifiedSentenceMinerWindow.__new__(UnifiedSentenceMinerWindow)
+    window.pdf_service = MagicMock(doc="book")
+    assert window.doc == "book"
     window.pdf_service.doc = None
     assert window.doc is None
 
 
-def test_vocabulary_refresh_updates_highlights_when_pdf_open():
-    window, calls = _window(doc=object())
-    window._refresh_word_highlights()
-    assert calls == ["words"]  # overlay only, no re-raster
-
-
-def test_vocabulary_refresh_skips_when_no_pdf_open():
-    window, calls = _window(doc=None)
-    window._refresh_word_highlights()
-    assert calls == []
-
-
-def test_theme_refresh_rerenders_open_pdf():
-    window, calls = _window(doc=object())
-    window.setStyleSheet = lambda *_: None
-    window.queue_dialog = None
-    window._render_current_page = lambda: calls.append("render")
+@pytest.mark.parametrize("doc", [None, "book"])
+def test_theme_refresh_rerenders_only_an_open_pdf(doc):
+    window = MagicMock(doc=doc)
     UnifiedSentenceMinerWindow._apply_theme(window, refresh_pdf=True)
-    assert "render" in calls
+    assert window.pdf_controller.render_current_page.called is bool(doc)
+    window.pdf_page.refresh_theme.assert_called_once()
+
+
+class _Window(QObject):
+    def __init__(self, doc):
+        super().__init__()
+        self.doc, self.current_pdf_path = doc, "book.pdf"
+        self.pdf_controller, self.subtitle_label, self.command_bar = MagicMock(), MagicMock(), MagicMock()
+
+
+@pytest.fixture
+def highlights(qapp, monkeypatch):
+    class Anki(QObject):
+        vocabulary_loaded = Signal(object)
+
+    saved = []
+    monkeypatch.setattr(whc, "load_snapshot", lambda: {"Casa"})
+    monkeypatch.setattr(whc, "save_snapshot", saved.append)
+    monkeypatch.setattr("immersion_app.core.anki_analytics.save_user_data", lambda _data: None)
+    window = _Window("book")
+    controller = whc.WordHighlightController(window, AnkiAnalyticsManager(default_user_data()))
+    anki = Anki(window)
+    controller.start(anki)
+    return SimpleNamespace(window=window, controller=controller, anki=anki, saved=saved)
+
+
+def test_highlights_start_with_the_saved_words(highlights):
+    assert highlights.controller.words == {"casa"}
+
+
+def test_a_new_card_updates_page_subtitles_and_counts(highlights):
+    window = highlights.window
+    highlights.controller.record_card_added("Hola")
+    assert highlights.controller.words == {"casa", "hola"}
+    window.command_bar.set_stats.assert_called_once_with(1, 2)
+    window.pdf_controller.refresh_word_highlights.assert_called_once()  # overlay only, no re-raster
+    window.subtitle_label.set_vocabulary_seen.assert_called_once_with({"casa", "hola"})
+
+
+def test_words_from_anki_replace_the_saved_ones(highlights):
+    highlights.anki.vocabulary_loaded.emit({"perro"})
+    assert highlights.saved == [{"perro"}] and highlights.controller.words == {"perro"}
+
+
+def test_no_page_refresh_without_an_open_pdf(highlights):
+    highlights.window.doc = None
+    highlights.controller.refresh()
+    highlights.window.pdf_controller.refresh_word_highlights.assert_not_called()

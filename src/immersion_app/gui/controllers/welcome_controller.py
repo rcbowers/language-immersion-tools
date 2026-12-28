@@ -25,7 +25,7 @@ class WelcomeController(QObject):
         launcher.document_requested.connect(lambda: window.workspace_controller.open_content_dialog("document"))
         launcher.screen_requested.connect(window.screen_workspace_controller.enter)
         launcher.lookup_requested.connect(window.lookup_controller.enter)
-        launcher.queue_requested.connect(window._show_queue_dialog)
+        launcher.queue_requested.connect(window.queue_controller.show)
         page.recent_files.file_selected.connect(window.workspace_controller.on_recent_file_selected)
         page.library_grid.content_selected.connect(window.workspace_controller.open_library_item)
         checklist.anki_fix_requested.connect(window.anki_setup_controller.fix)

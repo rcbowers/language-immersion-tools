@@ -30,7 +30,6 @@ class MiningController(QObject):
         self.edit_dialog: CardEditDialog | None = None
 
         self.selection.selection_changed.connect(self.window._update_selection_panel)
-        self.selection.selection_changed.connect(self.window._update_action_buttons)
         self.translation_service.translation_ready.connect(self._on_translation_ready)
         self.translation_service.translation_failed.connect(self._on_translation_failed)
         self.translation_service.alternatives_ready.connect(self._on_alternatives_ready)

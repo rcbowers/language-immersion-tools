@@ -52,8 +52,6 @@ class PDFControllerTests(unittest.TestCase):
     def test_click_updates_selection_and_requests_translation(self):
         selection_rect_updates = []
         window = SimpleNamespace(
-            _clean_word=lambda text: text,
-            _update_source_summary=lambda: None,
             _update_command_bar_stats=lambda: None,
             _show_translation_popover=lambda: None,
             analytics_vocabulary=set(),
@@ -70,7 +68,6 @@ class PDFControllerTests(unittest.TestCase):
             appearance_manager=SimpleNamespace(current_mode=None),
             shortcut_panel=SimpleNamespace(set_current_context=lambda *_args: None, update_completion_state=lambda *_args: None),
             completion_tracker=SimpleNamespace(is_page_complete=lambda *_args: False),
-            _iter_unique_clean_words=lambda values: list(values),
         )
         selection = SelectionState()
         mining_controller = _MiningController()

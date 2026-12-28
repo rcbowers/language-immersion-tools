@@ -21,7 +21,7 @@ def japanese(qtbot, window, tmp_path, monkeypatch):  # noqa: F811
     # The window fixture moves only one of the two paths this compares.
     monkeypatch.setattr(window.settings_controller, "reload_from_disk", lambda: False)
     window.language_controller.set_learning("ja")
-    window._load_pdf(write_epub(tmp_path / "book.epub", "<p>母は花が好きだ。今日は雨です、寒いです。</p>"))
+    window.pdf_controller.load_pdf(write_epub(tmp_path / "book.epub", "<p>母は花が好きだ。今日は雨です、寒いです。</p>"))
     qtbot.waitUntil(lambda: bool(window.pdf_controller.page_words) and not window.pdf_controller.render_pending)
     return window
 

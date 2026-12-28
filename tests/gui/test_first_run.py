@@ -14,6 +14,7 @@ from immersion_app.core.anki import AnkiSetupStatus
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.recent_files import add_recent_file
 from immersion_app.gui import main_window as mw
+from immersion_app.gui.controllers import word_highlight_controller as whc
 from immersion_app.gui.widgets import setup_panel as sp
 from tests.gui.test_main_window_smoke import _FakeAvailabilityTranslationService, _OfflineAnkiService
 
@@ -28,7 +29,7 @@ def _window(qtbot, tmp_path, monkeypatch, state=None):
     monkeypatch.setattr(samples, "SAMPLE_DIR", tmp_path / "samples")
     monkeypatch.setattr(mw, "AnkiService", _OfflineAnkiService)
     monkeypatch.setattr(mw, "TranslationService", _FakeAvailabilityTranslationService)
-    monkeypatch.setattr(mw, "load_snapshot", lambda: set())
+    monkeypatch.setattr(whc, "load_snapshot", lambda: set())
     win = mw.UnifiedSentenceMinerWindow()
     qtbot.addWidget(win)
     win.show()

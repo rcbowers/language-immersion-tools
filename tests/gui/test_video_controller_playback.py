@@ -71,18 +71,12 @@ def _make(qtbot, tmp_path, player=None, with_subs=True, content_browser=None):
     window = SimpleNamespace(
         media_player=player or _Player(),
         mode_manager=SimpleNamespace(current_mode=WorkspaceMode.VIDEO),
-        _is_slider_dragging=False,
         transport_bar=SimpleNamespace(set_position=_Calls(), set_time=_Calls()),
-        subtitle_offset_label=SimpleNamespace(setText=_Calls()),
         subtitle_label=SimpleNamespace(set_subtitle=lambda sub: shown.append(sub)),
         selection=SimpleNamespace(video=video_selection),
         current_source_location="",
-        _fmt_ms=lambda ms: f"{ms // 1000}s",
-        _fmt_offset=lambda ms: f"{ms:+d}ms",
-        _update_source_summary=_Calls(),
         _close_popover=_Calls(),
         _persist_session=_Calls(),
-        _iter_unique_clean_words=lambda words: iter(dict.fromkeys(w.lower() for w in words)),
         _set_status=_Calls(),
         current_srt_path="",
     )
@@ -107,7 +101,7 @@ def test_subtitle_shown_inside_cue_and_prefetched(qtbot, tmp_path):
     controller.on_position_changed(1500)
     assert controller.current_subtitle.text == "Hola mundo"
     assert shown[-1].text == "Hola mundo"
-    assert mining.prefetch_translations == [((["hola", "mundo"],), {})]
+    assert mining.prefetch_translations == [((["Hola", "mundo"],), {})]
     assert window._close_popover  # popover closes when the line changes
 
 
@@ -172,13 +166,12 @@ def test_position_changed_updates_transport_and_offset_label(qtbot, tmp_path):
     controller.on_position_changed(3000)
     assert window.transport_bar.set_position == [((3000,), {})]
     assert window.transport_bar.set_time == [((3000, 60_000), {})]
-    assert window.current_source_location == "3s"
-    assert window.subtitle_offset_label.setText == [(("+500ms",), {})]
+    assert window.current_source_location == "00:03"
 
 
 def test_slider_drag_does_not_fight_the_user(qtbot, tmp_path):
     controller, window, service, mining, shown = _make(qtbot, tmp_path)
-    window._is_slider_dragging = True
+    controller.slider_dragging = True
     controller.on_position_changed(3000)
     assert window.transport_bar.set_position == []
     assert window.transport_bar.set_time  # the time label still updates
@@ -322,7 +315,6 @@ def test_click_single_word_selects_and_requests_translation(qtbot, tmp_path):
 
     controller, window, service, mining, shown = _make(qtbot, tmp_path)
     mining.request_translation = _Calls()
-    window._clean_word = lambda w: w.lower().strip(".,")
     window.selection.set_video_selection = _Calls()
     window.subtitle_label.highlight_word_range = _Calls()
     controller.on_position_changed(1500)
@@ -338,7 +330,6 @@ def test_shift_click_selects_phrase_using_raw_text(qtbot, tmp_path):
 
     controller, window, service, mining, shown = _make(qtbot, tmp_path)
     mining.request_translation = _Calls()
-    window._clean_word = lambda w: w.lower()
     window.selection.set_video_selection = _Calls()
     window.subtitle_label.highlight_word_range = _Calls()
     controller.on_position_changed(2500)  # "Adios amigo", cue index 2

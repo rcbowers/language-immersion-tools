@@ -15,6 +15,7 @@ from immersion_app.core import word_steps
 from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.recent_files import add_recent_file
 from immersion_app.core.user_data import save_user_data
+from immersion_app.core.word_text import clean_word, format_ms, unique_clean_words
 from immersion_app.media.subtitle_matching import find_best_srt_for_video
 
 
@@ -33,6 +34,7 @@ class VideoController:
         self._position_save_timer.timeout.connect(self._save_position_periodically)
         self._pending_restore_ms = 0
         self._restore_connected = False
+        self.slider_dragging = False
         self._resume_after_edit = False
         self._resume_after_lookup = False
         self._preferences_save_timer = QTimer()  # the volume slider reports every step
@@ -76,7 +78,6 @@ class VideoController:
             self.video_service.clear_subtitles()
             self.current_subtitle = None
             self.window.subtitle_label.set_subtitle(None)
-        self.window._update_source_summary()
         self.window._persist_session()
         self.window.command_bar.set_title(video_path.name, "Video")
         self.window.command_bar.set_file_loaded(True)
@@ -132,7 +133,7 @@ class VideoController:
             self.current_subtitle.index,
             len(words),
         )
-        cleaned_words = [self.window._clean_word(words[idx].word) for idx in selected_indices if self.window._clean_word(words[idx].word)]
+        cleaned_words = [clean_word(words[idx].word) for idx in selected_indices if clean_word(words[idx].word)]
         if not cleaned_words:
             return
         raw = self.current_subtitle.text[words[selected_indices[0]].start:words[selected_indices[-1]].end].strip()
@@ -155,7 +156,7 @@ class VideoController:
             anchor=anchor,
             word_span=(words[selected_indices[0]].start, words[selected_indices[-1]].end),
         )
-        self.window.current_source_location = self.window._fmt_ms(self.window.media_player.position())
+        self.window.current_source_location = format_ms(self.window.media_player.position())
         self.window.subtitle_label.highlight_word_range(selected_indices[0], selected_indices[-1])
         self.mining_controller.request_translation(translation_text)
         self._resume_after_lookup = paused_here
@@ -169,7 +170,7 @@ class VideoController:
         current = word_steps.caret(video.selected_indices, video.anchor[1]) if same_subtitle else None
         if current is None:
             current = -1 if delta > 0 else len(words)
-        target = word_steps.step(current, delta, len(words), lambda index: bool(self.window._clean_word(words[index].word)))
+        target = word_steps.step(current, delta, len(words), lambda index: bool(clean_word(words[index].word)))
         if target is not None:
             shift, none = Qt.KeyboardModifier.ShiftModifier, Qt.KeyboardModifier.NoModifier
             self.on_subtitle_click(target, shift if extend else none)
@@ -198,12 +199,12 @@ class VideoController:
         else:
             self._last_position_changed_time = None
 
-        if not self.window._is_slider_dragging:
+        if not self.slider_dragging:
             self.window.transport_bar.set_position(position)
         duration = self.window.media_player.duration()
         self.window.transport_bar.set_time(position, duration)
         if in_foreground:
-            self.window.current_source_location = self.window._fmt_ms(position)
+            self.window.current_source_location = format_ms(position)
         if in_foreground and hasattr(self.window, "usage_tracker"):
             self.window.usage_tracker.set_video_position_ms(position)
             if self.window.media_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
@@ -212,10 +213,7 @@ class VideoController:
                         (now - self._last_playback_activity_time).total_seconds() >= 60):
                     self.window.usage_tracker.record_activity()
                     self._last_playback_activity_time = now
-        offset_text = self.window._fmt_offset(self.video_service.subtitle_offset_ms)
-        self.window.subtitle_offset_label.setText(offset_text)
         self.refresh_subtitle_for_position(position)
-        self.window._update_source_summary()
 
     def refresh_subtitle_for_position(self, position: int):
         subtitle = self.video_service.subtitle_at_position(position)
@@ -231,7 +229,7 @@ class VideoController:
             self.window.selection.video.anchor = None
             self.window.selection.video.selected_indices = []
             self.window.subtitle_label.set_subtitle(subtitle)
-            words = list(self.window._iter_unique_clean_words(word.word for word in subtitle.words))
+            words = list(unique_clean_words(word.word for word in subtitle.words))
             self.mining_controller.prefetch_translations(words)
             self.window._close_popover()
 

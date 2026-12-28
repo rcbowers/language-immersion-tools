@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject
 
+from immersion_app.core.word_text import format_ms
 from immersion_app.core.mode import WorkspaceMode
 
 
@@ -58,7 +59,7 @@ class ModeSwitchController(QObject):
         self.mode_manager.set_mode(WorkspaceMode.VIDEO)
         window.usage_tracker.on_video_loaded(path)
         window.usage_tracker.set_video_position_ms(position)
-        self._show_source(path, window._fmt_ms(position), "Video")
+        self._show_source(path, format_ms(position), "Video")
 
     def _show_source(self, path: str, location: str, subtitle: str):
         window = self.window
@@ -66,7 +67,6 @@ class ModeSwitchController(QObject):
         window.current_source_location = location
         window.command_bar.set_title(Path(path).name, subtitle)
         window.command_bar.set_file_loaded(True)
-        window._update_source_summary()
 
     def _on_mode_changed(self, mode: WorkspaceMode):
         """Runs for every mode change, including opening a file from another mode."""

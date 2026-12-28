@@ -8,7 +8,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QAbstractButton
 
 from immersion_app.core.mode import WorkspaceMode
-from immersion_app.gui.main_window import UnifiedSentenceMinerWindow
 from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.command_bar import CommandBar
 from immersion_app.gui.widgets.pdf_status_bar import PDFStatusBar
@@ -92,27 +91,6 @@ class PdfWidgetTests(unittest.TestCase):
         self.assertEqual(right_layout.itemAt(3).widget().layout().itemAt(0).widget().text(), "200%")
 
 
-class WindowAnkiBindingTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-
-    def test_refresh_anki_status_delegates_to_service(self):
-        class _Service:
-            def __init__(self):
-                self.calls = 0
-
-            def refresh_connection(self):
-                self.calls += 1
-
-        window = UnifiedSentenceMinerWindow.__new__(UnifiedSentenceMinerWindow)
-        window.anki_service = _Service()
-
-        UnifiedSentenceMinerWindow._refresh_anki_status(window)
-
-        self.assertEqual(window.anki_service.calls, 1)
-
-
 class PDFControllerActivityTests(unittest.TestCase):
     """Verify that PDF navigation actions record activity on the usage tracker."""
 
@@ -150,12 +128,9 @@ class PDFControllerActivityTests(unittest.TestCase):
                 parent=lambda: SimpleNamespace(width=lambda: 400),
                 verticalScrollBar=lambda: SimpleNamespace(setValue=lambda v: None),
             ),
-            _update_source_summary=lambda: None,
             _persist_session=lambda: None,
             _reset_pdf_scroll_position=lambda: None,
             _close_popover=lambda: None,
-            _iter_unique_clean_words=lambda words: list(words),
-            _clean_word=lambda t: t,
         )
 
         fake_page = SimpleNamespace(rect=SimpleNamespace(width=200))
