@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import app.immersiontools.core.words.WordState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -72,6 +73,8 @@ class PanelActions(
     /** Read the book aloud from here. */
     val listen: () -> Unit,
     val close: () -> Unit,
+    val markOf: (String) -> WordState?,
+    val mark: (String, WordState) -> Unit,
 )
 
 private val CLOSING_SPEED = 600.dp // a second
@@ -166,6 +169,13 @@ fun TranslationPanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (!whole) WordUseText(state)
+                    }
+                    val base = state.use?.base.orEmpty()
+                    if (!editing && !whole && base.isNotEmpty()) {
+                        val mark = actions.markOf(base)
+                        TextButton({ actions.mark(base, if (mark == null) WordState.KNOWN else WordState.NEW) }) {
+                            Text(if (mark == null) "I know it" else mark.name.lowercase().replaceFirstChar(Char::uppercase) + " ✓")
+                        }
                     }
                     if (!editing) {
                         TextButton({ draft = TextFieldValue(translation, TextRange(translation.length)); editing = true }, enabled = !waiting) { Text("Edit") }

@@ -68,8 +68,10 @@ class MinerViewModel @JvmOverloads constructor(
         onTranslated = ::translated,
     )
 
+    private val library = Library(File(application.filesDir, "books"))
+    val words = WordsModel(viewModelScope, services, settings, library, File(application.filesDir, "words"), clock)
     val reader = ReaderModel(
-        viewModelScope, services, settings, Library(File(application.filesDir, "books")), language = { _language.value }, immersion, cards, clock,
+        viewModelScope, services, settings, library, language = { _language.value }, immersion, cards, clock,
     )
 
     private val _photo = MutableStateFlow(PhotoState())

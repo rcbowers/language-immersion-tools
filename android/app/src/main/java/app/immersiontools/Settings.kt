@@ -1,5 +1,7 @@
 package app.immersiontools
 
+import app.immersiontools.core.words.CardLevel
+import app.immersiontools.core.words.KnownChoices
 import java.util.Locale
 import app.immersiontools.core.ENGLISH
 import app.immersiontools.core.LANGUAGES
@@ -178,6 +180,28 @@ class Settings(private val context: Context) {
             it[key(language, "note_type")] = target.noteType
             it[key(language, "sentence_field")] = target.sentenceField
             it[key(language, "translation_field")] = target.translationField
+        }
+    }
+
+    /** What counts as known in each language. */
+    fun known(language: String): Flow<KnownChoices> = context.store.data.map { saved ->
+        val defaults = KnownChoices()
+        KnownChoices(
+            saved[key(language, "known_cards")]?.toBoolean() ?: defaults.cardWords,
+            saved[key(language, "known_sentences")]?.toBoolean() ?: defaults.sentenceWords,
+            saved[key(language, "known_common")]?.toIntOrNull() ?: defaults.commonLimit,
+            CardLevel.entries.firstOrNull { it.name == saved[key(language, "known_level")] } ?: defaults.cards,
+            saved[key(language, "known_deck")] ?: defaults.deck,
+        )
+    }
+
+    suspend fun setKnown(language: String, choices: KnownChoices) {
+        context.store.edit {
+            it[key(language, "known_cards")] = choices.cardWords.toString()
+            it[key(language, "known_sentences")] = choices.sentenceWords.toString()
+            it[key(language, "known_common")] = choices.commonLimit.toString()
+            it[key(language, "known_level")] = choices.cards.name
+            it[key(language, "known_deck")] = choices.deck
         }
     }
 

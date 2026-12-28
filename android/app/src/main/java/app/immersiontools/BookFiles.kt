@@ -226,3 +226,24 @@ private class PageWalker(private val load: (Box) -> () -> ByteArray?) : Structur
     override fun endStruct() = Unit
     override fun onVector(bbox: Rect, info: StructuredTextWalker.VectorInfo, argb: Int) = Unit
 }
+
+private const val LARGEST_LIST = 20_000_000
+
+/** A small text file, in UTF-8 or the old Windows encoding. */
+fun readText(context: Context, uri: Uri): String = reporting {
+    val bytes = context.contentResolver.openInputStream(uri)?.use { input -> input.readBytes() } ?: throw IOException("the file can't be opened")
+    if (bytes.size > LARGEST_LIST) throw IOException("it is too large to be a list of words")
+    String(bytes, Charsets.UTF_8).takeIf { '\uFFFD' !in it } ?: String(bytes, Charsets.ISO_8859_1)
+}
+
+fun writeText(context: Context, uri: Uri, text: String) = reporting {
+    // "wt": a file that is written over doesn't keep the end of a longer one.
+    context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: throw IOException("the file can't be written")
+}
+
+/** Other apps' files can also be refused with a SecurityException. */
+private fun <T> reporting(work: () -> T): T = try {
+    work()
+} catch (e: SecurityException) {
+    throw IOException("the app may not use this file", e)
+}

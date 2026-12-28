@@ -1,5 +1,11 @@
 package app.immersiontools
 
+import app.immersiontools.core.words.BookCount
+import app.immersiontools.core.words.CardLevel
+import app.immersiontools.core.words.CountFile
+import app.immersiontools.core.words.KnownChoices
+import app.immersiontools.core.words.WordState
+import app.immersiontools.core.words.CardWords
 import app.immersiontools.core.LANGUAGES
 import android.app.Application
 import android.graphics.Bitmap
@@ -119,6 +125,11 @@ class ReaderScreensTest {
             override fun close() = Unit
         }
         override suspend fun add(card: MiningCard, target: CardTarget) = result.also { cards += card to target }
+        var cardsFound: CardsAnswer = CardsAnswer.Found(CardWords())
+        override suspend fun readCards(search: String, field: String, language: String, onProgress: (Int, Int) -> Unit) = cardsFound
+        var text = ""
+        override suspend fun readText(uri: Uri) = text
+        override suspend fun writeText(uri: Uri, text: String) { this.text = text }
         override suspend fun lookupAnki() = AnkiLookup.Found(AnkiChoices(listOf("2025 Spanish Immersion", "Libros"), mapOf("Basic" to listOf("Front", "Back"))))
         override fun close() = Unit
     }
@@ -155,6 +166,8 @@ class ReaderScreensTest {
         }
         File(app.filesDir, "immersion").deleteRecursively()
         File(app.filesDir, "books").deleteRecursively()
+        File(app.filesDir, "words").deleteRecursively()
+        runBlocking { for (code in LANGUAGES) Settings(app).setKnown(code, KnownChoices()) }
         model = MinerViewModel(app, phone) { now }
         ui.setContent { AppTheme(dark) { App(model) } }
         until { model.needsSetup.value != null }
@@ -289,6 +302,65 @@ class ReaderScreensTest {
         assertEquals("El mar subía y bajaba bajo la balsa, sin ruido, como si respirase.", card.sentence)
         assertEquals("Relato de un náufrago.epub", card.source)
         assertEquals("2025 Spanish Immersion", target.deck)
+    }
+
+    private fun showsWords() { until { model.words.summary != null && model.words.working == null }; ui.waitForIdle() }
+
+    @Test
+    fun `the words of a book are counted, with cards, common words and marks`() {
+        phone.cardsFound = CardsAnswer.Found(CardWords(mapOf("balsa" to CardLevel.MATURE), mapOf("balsa" to CardLevel.MATURE, "noche" to CardLevel.ANY, "calma" to CardLevel.ANY), 2))
+        start(); openBook(); back()
+        icon("Words of Relato de un náufrago"); showsWords(); picture("words")
+        val words = model.words
+        fun state(base: String) = words.words.single { it.word.base == base }.state
+        assertEquals(WordState.KNOWN, state("balsa")); assertEquals(WordState.NEW, state("respirar"))
+        ui.onNodeWithText("You know ${words.summary!!.percent}%").assertIsDisplayed()
+        val before = words.summary!!.known
+        ui.runOnIdle { words.setChoices("es", words.choicesFor("es").copy(commonLimit = 1000)) }
+        until { words.summary!!.known > before }; ui.waitForIdle(); picture("words_common")
+        ui.runOnIdle { words.mark("es", "respirar", WordState.LEARNING) }
+        until { state("respirar") == WordState.LEARNING }; ui.waitForIdle()
+        ui.onNodeWithText("“respirar” is marked as learning.").assertIsDisplayed()
+        click("Undo"); until { state("respirar") == WordState.NEW }
+        back(); ui.onNodeWithText("${words.percents.values.single()}% of its words known", substring = true).assertIsDisplayed(); picture("library_words")
+    }
+
+    @Test
+    fun `marks are saved as a file and come back`() {
+        start(); openBook(); back(); icon("Words of Relato de un náufrago"); showsWords()
+        ui.runOnIdle { model.words.mark("es", mapOf("balsa" to WordState.IGNORED, "mar" to WordState.KNOWN), "x"); model.words.export("es", Uri.EMPTY) }
+        until { phone.text.isNotEmpty() }
+        assertEquals("\uFEFFWord,Status\r\nbalsa,ignored\r\nmar,known\r\n", phone.text)
+        ui.runOnIdle { model.words.undo(); model.words.import("es", Uri.EMPTY) }
+        until { model.words.marks["es"] == mapOf("balsa" to WordState.IGNORED, "mar" to WordState.KNOWN) }
+    }
+
+    @Test
+    fun `missing cards are explained, and the count is still shown`() {
+        phone.cardsFound = CardsAnswer.Problem(AnkiLookup.Problem("AnkiDroid isn't installed.", Fix.INSTALL_ANKI))
+        start(); openBook(); back(); icon("Words of Relato de un náufrago"); showsWords()
+        until { model.words.cardsProblem != null }; ui.waitForIdle(); picture("words_problem")
+        ui.onNodeWithText("different words", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `counting goes on after Android closed the app`() {
+        start(); openBook()
+        val library = app.immersiontools.core.book.Library(File(RuntimeEnvironment.getApplication().filesDir, "books"))
+        val info = reader.open!!.info
+        val total = reader.open!!.book.blocks.size
+        CountFile(library.counted(info.id)).write(BookCount("es", 0, total, emptyList()))
+        ui.runOnIdle { MinerViewModel(RuntimeEnvironment.getApplication() as Application, phone) { now } }
+        until { CountFile(library.counted(info.id)).read()?.finished == true }
+    }
+
+    @Test
+    fun `a word is marked as known on the page`() {
+        start(); openBook(); tap("balsa")
+        until { reader.session.mining.state.value.use != null }; ui.waitForIdle()
+        click("I know it"); ui.onNodeWithText("Known ✓").assertIsDisplayed(); picture("word_known")
+        assertEquals(WordState.KNOWN, model.words.marks["es"]!!["balsa"])
+        click("Known ✓"); ui.onNodeWithText("I know it").assertIsDisplayed()
     }
 
     @Test

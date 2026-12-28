@@ -121,6 +121,19 @@ Choose **Lookup** on the start page and type an unfamiliar word from a paper boo
 
 Click a word and press *Known* beside its translation, or use K, L and I, to mark it. Press again to remove the mark, or Ctrl+Z to undo.
 
+### On your phone
+
+The Android app counts the words of a book the same way: tap the bars beside a book, or in the menu while reading. It reads your cards from AnkiDroid. Tap a word on a page and press *I know it* to mark it.
+
+To move the words you marked, use *Save my marks…* and *Add words from a file…* here, and *Save as a file* and *Add from a file* on the phone. Nothing is synced by itself. With the same cards, marks and choices both apps show the same percentage, except in Japanese, where it can differ by a point or two because the phone uses a smaller dictionary to split words.
+
+## Android app
+
+- Take a photo of a page, or open an EPUB or PDF, and tap a word to translate it and make a card. *Listen* reads a book aloud.
+- It knows Spanish, French, Italian, English, Japanese and Chinese. *Settings* has the language to translate into.
+- Cards made while AnkiDroid isn't available are kept and can be sent later.
+- You can share text, a picture or a book with it from other apps.
+
 ## Space out sentences
 
 **Tools → Space out sentences** turns a dense PDF or EPUB into an easier-to-read EPUB copy: one sentence at a time with space around it, and long sentences broken at natural pauses. Scanned PDFs without selectable text and copy-protected books can't be converted, and tables or complicated page layouts may come out rough.

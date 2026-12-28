@@ -1,5 +1,12 @@
 package app.immersiontools
 
+import app.immersiontools.core.WordForms
+import app.immersiontools.core.words.CardWords
+import app.immersiontools.core.words.NoteSource
+import app.immersiontools.core.words.readCardWords
+import com.ichi2.anki.FlashCardsContract.Note
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
@@ -45,6 +52,21 @@ class AnkiDroid(private val context: Context) {
         }
     }
 
+    suspend fun readCards(search: String, field: String, language: String, onProgress: (Int, Int) -> Unit): CardsAnswer = withContext(Dispatchers.IO) {
+        problem()?.let { return@withContext CardsAnswer.Problem(AnkiLookup.Problem(it.message, it.fix)) }
+        try {
+            val forms = WordForms.of(language) ?: return@withContext CardsAnswer.Found(CardWords())
+            CardsAnswer.Found(readCardWords(Notes(context), search, field, language, forms) { done, total ->
+                ensureActive()
+                if (done % 20 == 0) onProgress(done, total)
+            })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: RuntimeException) { // whatever its content provider throws
+            CardsAnswer.Problem(AnkiLookup.Problem("AnkiDroid isn't responding. Open it once, then come back.", Fix.OPEN_ANKI))
+        }
+    }
+
     private fun installed() = try {
         context.packageManager.getPackageInfo(ANKI_PACKAGE, 0) != null
     } catch (_: PackageManager.NameNotFoundException) {
@@ -77,4 +99,26 @@ private class ApiStore(private val api: AddContentApi) : AnkiStore {
     override fun hasDuplicate(noteType: Long, firstField: String) = !api.findDuplicateNotes(noteType, firstField).isNullOrEmpty()
     override fun add(noteType: Long, deck: Long, fields: List<String>, tags: Set<String>) =
         api.addNote(noteType, deck, fields.toTypedArray(), tags) != null
+}
+
+private class Notes(context: Context) : NoteSource {
+    private val resolver = context.contentResolver
+    private val api = AddContentApi(context)
+
+    // AnkiDroid answers null when nothing was found.
+    override fun ids(search: String): Set<Long> = buildSet {
+        resolver.query(Note.CONTENT_URI, arrayOf(Note._ID), search, null, null)?.use { while (it.moveToNext()) add(it.getLong(0)) }
+    }
+
+    override fun notes(search: String, each: (id: Long, noteType: Long, fields: List<String>) -> Unit) {
+        resolver.query(Note.CONTENT_URI, arrayOf(Note._ID, Note.MID, Note.FLDS), search, null, null)?.use {
+            while (it.moveToNext()) each(it.getLong(0), it.getLong(1), it.getString(2).orEmpty().split(FIELD_END))
+        }
+    }
+
+    override fun fieldNames(noteType: Long): List<String> = api.getFieldList(noteType)?.toList().orEmpty()
+
+    private companion object {
+        const val FIELD_END = '\u001F'
+    }
 }

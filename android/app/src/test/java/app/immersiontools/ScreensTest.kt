@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import app.immersiontools.core.words.CardWords
 import app.immersiontools.core.LANGUAGES
 import android.app.Application
 import android.graphics.Bitmap
@@ -93,6 +94,9 @@ class ScreensTest {
         override fun openPdf(file: File) = error("not used")
         override suspend fun add(card: MiningCard, target: CardTarget) = result.also { cards += card to target }
         override suspend fun lookupAnki() = anki
+        override suspend fun readCards(search: String, field: String, language: String, onProgress: (Int, Int) -> Unit) = CardsAnswer.Found(CardWords())
+        override suspend fun readText(uri: Uri) = ""
+        override suspend fun writeText(uri: Uri, text: String) = Unit
         override fun close() = Unit
 
         /** A page with [text] on it, and where its words are. */

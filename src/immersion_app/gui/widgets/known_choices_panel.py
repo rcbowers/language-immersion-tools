@@ -57,6 +57,7 @@ class KnownChoicesPanel(QFrame):
     choices_changed = Signal(object)  # KnownChoices
     sources_requested = Signal()  # choose decks and field
     import_requested = Signal()
+    export_requested = Signal()
     retry_requested = Signal()
 
     def __init__(self, parent=None):
@@ -78,7 +79,9 @@ class KnownChoicesPanel(QFrame):
         self.common_label.setBuddy(self.limit_combo)
         self.limit_combo.setAccessibleName("The most common words of the language")
         self.import_button = QPushButton("Add words from a file…")
-        self.import_button.setToolTip("Mark the words of a text or CSV file as known: one word per line")
+        self.import_button.setToolTip("Mark the words of a text or CSV file as known: one word per line.\nMarks saved here or in the Android app come back as they were")
+        self.export_button = QPushButton("Save my marks…")
+        self.export_button.setToolTip("Save the words you marked as a file, for the Android app or another computer")
         self.note = WrappedLabel("")
         self.retry_button = QPushButton("Try again")
         layout = QVBoxLayout(self)
@@ -87,7 +90,7 @@ class KnownChoicesPanel(QFrame):
         for part in (self.title, self.card_box, self.sentence_box, self.level_combo, self.sources_button):
             layout.addWidget(part)
         layout.addSpacing(8)
-        for part in (self.common_label, self.limit_combo, self.import_button):
+        for part in (self.common_label, self.limit_combo, self.import_button, self.export_button):
             layout.addWidget(part)
         layout.addStretch(1)
         layout.addWidget(self.note)
@@ -98,6 +101,7 @@ class KnownChoicesPanel(QFrame):
         self.limit_combo.limit_chosen.connect(self._on_changed)
         self.sources_button.clicked.connect(lambda: self.sources_requested.emit())
         self.import_button.clicked.connect(lambda: self.import_requested.emit())
+        self.export_button.clicked.connect(lambda: self.export_requested.emit())
         self.retry_button.clicked.connect(lambda: self.retry_requested.emit())
         self.set_note("")
         self.refresh_theme()
@@ -135,7 +139,7 @@ class KnownChoicesPanel(QFrame):
             box.setStyleSheet(Theme.get_checkbox_style())
         for combo in (self.level_combo, self.limit_combo):
             combo.setStyleSheet(Theme.get_combo_style())
-        for button in (self.sources_button, self.import_button, self.retry_button):
+        for button in (self.sources_button, self.import_button, self.export_button, self.retry_button):
             button.setStyleSheet(Theme.get_button_style("secondary"))
 
 

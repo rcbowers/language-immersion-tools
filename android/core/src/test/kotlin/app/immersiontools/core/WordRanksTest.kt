@@ -40,7 +40,7 @@ class WordRanksTest {
     fun `what is not a word has no rank, and unknown words are rare`() {
         assertNull(use("1984"))
         assertNull(use("franco-xyz"))
-        assertEquals(WordUse(null), use("zzxqy"))
+        assertEquals(WordUse(null, "zzxqy"), use("zzxqy"))
         assertTrue(assertNotNull(use("casa")).description.startsWith("Very common"))
         assertEquals(listOf("Very common · top 100 words", "Very common · top 1,000 words", "Common · top 2,000 words", "Less common · top 11,000 words"),
             listOf(100, 901, 1001, 10_636).map { WordUse(it).description })

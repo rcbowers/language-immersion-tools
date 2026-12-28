@@ -21,6 +21,8 @@ class Library(private val folder: File) {
     /** The book as it was opened: a PDF or EPUB. */
     fun source(id: String) = File(folderOf(id), "source")
     fun parsed(id: String) = File(folderOf(id), "book")
+    /** How often its words were counted; see `CountFile`. */
+    fun counted(id: String) = File(folderOf(id), "words")
     fun picture(id: String, name: String) = File(folderOf(id), "pictures/$name")
 
     /** The book read last comes first. */

@@ -10,6 +10,7 @@ from immersion_app.core.card_words import target_bases
 from immersion_app.core.tokenizer import tokenize
 from immersion_app.core.word_count import count_words
 from immersion_app.core.word_forms import word_forms
+from immersion_app.core.word_import import read_word_file, write_marks
 
 FIXTURE = json.loads((Path(__file__).parents[1] / "fixtures" / "counting_parity.json").read_text(encoding="utf-8"))
 
@@ -27,3 +28,12 @@ def test_cards_are_read_alike():
         assert (mined_word(case["field"]), plain_text(case["field"])) == (case["word"], case["text"])
     for case in FIXTURE["card_targets"]:
         assert sorted(target_bases(case["text"], case["language"], word_forms(case["language"]))) == case["expected"]
+
+
+def test_marks_move_between_devices(tmp_path):
+    """The text is what ``marksText`` in ``android/core`` writes."""
+    marks = {"casa": "known", "mar": "learning", "marta": "ignored"}
+    path = tmp_path / "marks.csv"
+    write_marks(path, marks)
+    assert path.read_bytes().decode("utf-8") == "\ufeffWord,Status\r\ncasa,known\r\nmar,learning\r\nmarta,ignored\r\n"
+    assert read_word_file(path, "es") == marks

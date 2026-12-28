@@ -185,11 +185,11 @@ def test_lists_can_be_narrowed_and_exported(known, tmp_path):
 def test_words_from_a_file(tmp_path):
     path = tmp_path / "words.csv"
     path.write_text("casas;houses\nhablaron\tthey spoke\n\n123\ncasa", encoding="utf-8")
-    assert read_word_file(path, "es") == ["casa", "hablar"]
+    assert list(read_word_file(path, "es")) == ["casa", "hablar"]
     path.write_bytes("corazón".encode("cp1252"))
-    assert read_word_file(path, "es") == ["corazón"]
+    assert list(read_word_file(path, "es")) == ["corazón"]
     path.write_bytes("corazón".encode("utf-16"))
-    assert read_word_file(path, "es") == ["corazón"]
+    assert list(read_word_file(path, "es")) == ["corazón"]
     for content in (b"PK\0\0", b"12\n34"):
         path.write_bytes(content)
         with pytest.raises(ValueError):

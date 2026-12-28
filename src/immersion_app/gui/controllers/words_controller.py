@@ -20,7 +20,7 @@ from immersion_app.core.mode import WorkspaceMode
 from immersion_app.core.recent_files import get_recent_files
 from immersion_app.core.word_count_job import load_result
 from immersion_app.core.word_count_service import CountStatus, WordCountService
-from immersion_app.core.word_import import read_word_file
+from immersion_app.core.word_import import read_word_file, write_marks
 from immersion_app.gui.controllers.workspace_controller import DOCUMENT_SUFFIXES, VIDEO_SUFFIXES
 from immersion_app.gui.widgets.known_choices_panel import CardSourcesDialog
 from immersion_app.gui.widgets.words_dialog import WordsDialog
@@ -166,6 +166,7 @@ class WordsController(QObject):
         panel.choices_changed.connect(self._set_choices)
         panel.sources_requested.connect(self._choose_cards)
         panel.import_requested.connect(self._import)
+        panel.export_requested.connect(self._export_marks)
         panel.retry_requested.connect(lambda: self.read_cards())
 
     def _choose_file(self) -> None:
@@ -335,12 +336,28 @@ class WordsController(QObject):
             self._run(lambda: read_word_file(path, language), lambda words: self._confirm_import(language, words),
                       lambda message: self._tell(message, "Add words from a file"))
 
-    def _confirm_import(self, language: str, words: list[str]) -> None:
+    def _export_marks(self) -> None:
+        marks = self.known.marks.of(self.book.language)
+        if not marks:
+            self._tell("You haven't marked any words yet.", "Save my marks")
+            return
+        name = f"My {get_language_label(self.book.language)} words.csv"
+        path, _ = QFileDialog.getSaveFileName(self.dialog, "Save my marks", str(Path(self._folder()) / name), "CSV (*.csv)")
+        if path:
+            try:
+                write_marks(path, marks)
+            except OSError as exc:
+                self._tell(f"The marks couldn't be saved: {exc.strerror or exc}", "Save my marks")
+
+    def _confirm_import(self, language: str, found: dict[str, WordState]) -> None:
+        words = list(found)
+        known = all(state == WordState.KNOWN for state in found.values())
+        question = f"Mark {len(words):,} words as known?" if known else f"Add the marks of {len(words):,} words?"
         sample = ", ".join(words[:8]) + ("…" if len(words) > 8 else "")
         answer = QMessageBox.question(self.dialog, "Add words from a file",
-                                      f"Mark {len(words):,} words as known?\n\n{sample}\n\nUndo takes this back.")
+                                      f"{question}\n\n{sample}\n\nUndo takes this back.")
         if answer == QMessageBox.StandardButton.Yes:
-            self.known.mark(language, words, WordState.KNOWN)
+            self.known.marks.mark_all(language, found)
 
     # ---- helpers ---------------------------------------------------------
     def _tell(self, text: str, title: str) -> None:

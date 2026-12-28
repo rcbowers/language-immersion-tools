@@ -1,5 +1,8 @@
 package app.immersiontools
 
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.material3.SnackbarResult
+import app.immersiontools.core.languageName
 import app.immersiontools.core.ENGLISH
 import android.content.Intent
 import android.graphics.Color
@@ -66,11 +69,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { SETUP, HOME, CAMERA, PHOTO, TEXT, LIBRARY, BOOK, LOG, SETTINGS }
+private enum class Screen { SETUP, HOME, CAMERA, PHOTO, TEXT, LIBRARY, BOOK, LOG, WORDS, SETTINGS }
 
 private enum class Mode { HOME, PHOTO, READ, TEXT }
 
 private enum class DeckChoice { CHANGE, THEN_ADD }
+
+private val MARK_TYPES = arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")
 
 /** Some file managers don't know what an EPUB is. */
 private val BOOK_TYPES = arrayOf("application/pdf", "application/epub+zip", "application/octet-stream")
@@ -91,6 +96,7 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
     val anki by model.anki.collectAsState()
     val reader = model.reader
     val immersion = model.immersion
+    val words = model.words
     val look by reader.look.collectAsState(ReadingLook())
     var mode by rememberSaveable { mutableStateOf(Mode.HOME) }
     val reading = mode == Mode.READ && reader.open != null
@@ -133,6 +139,11 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
         Fix.INSTALL_ANKI, Fix.OPEN_ANKI -> openAnkiDroid(context)
         Fix.NONE -> Unit
     }
+    fun fixCards(what: Fix) {
+        if (what != Fix.OPEN_SETTINGS && what != Fix.CHOOSE_DECK) return fix(what)
+        settingsLanguage = words.shown?.language ?: cardLanguage
+        inSettings = true
+    }
     fun openLog() {
         immersion.openLog(cardLanguage)
     }
@@ -144,6 +155,7 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
         model.shared = null
         inSettings = false
         immersion.closeLog()
+        words.close()
         if (shared !is Shared.Photo) model.closePhoto()
         reader.close()
         mode = when (shared) {
@@ -159,6 +171,7 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
         needsSetup -> Screen.SETUP
         inSettings -> Screen.SETTINGS
         immersion.log != null -> Screen.LOG
+        words.shown != null -> Screen.WORDS
         mode == Mode.HOME -> Screen.HOME
         mode == Mode.TEXT -> Screen.TEXT
         reading -> Screen.BOOK
@@ -189,6 +202,8 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
             }
         }
     }
+    // The deck or the permission may have changed.
+    LaunchedEffect(anki, inSettings) { if (!inSettings) words.shown?.let { words.readCards(it.language, onlyIfOld = true) } }
     fun back() = when (screen) {
         Screen.SETUP, Screen.HOME -> Unit
         Screen.SETTINGS -> {
@@ -196,6 +211,7 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
             immersion.refreshLog()
         }
         Screen.LOG -> immersion.closeLog()
+        Screen.WORDS -> words.close()
         Screen.TEXT -> if (mode == Mode.TEXT) {
             model.closePhoto()
             mode = Mode.HOME
@@ -225,6 +241,16 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
         }
     }
 
+    LaunchedEffect(words.message) {
+        words.message?.let {
+            val answer = messages.showSnackbar(it, "Undo".takeIf { words.undoable }, duration = SnackbarDuration.Short)
+            if (answer == SnackbarResult.ActionPerformed) words.undo()
+            words.message = null
+        }
+    }
+    val markFile = rememberLauncherForActivityResult(OpenDocument()) { uri -> uri?.let { words.import(words.shown?.language ?: cardLanguage, it) } }
+    val saveMarks = rememberLauncherForActivityResult(CreateDocument("text/csv")) { uri -> uri?.let { words.export(words.shown?.language ?: cardLanguage, it) } }
+
     CompositionLocalProvider(LocalOnTouch provides immersion.tracker::touch) {
         Surface(Modifier.fillMaxSize().noticeTouches(), color = MaterialTheme.colorScheme.background) {
             Box {
@@ -244,12 +270,14 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
                             modifier = Modifier.safeDrawingPadding(),
                         )
                         Screen.LIBRARY -> LibraryScreen(
-                            reader.books, reader.loading, reader.problem, reader::open,
+                            reader.books, words.percents, reader.loading, reader.problem, reader::open,
                             onAdd = { files.launch(BOOK_TYPES) },
-                            reader::remove, reader::cancel, ::openSettings, ::back, Modifier.safeDrawingPadding(),
+                            reader::remove, words::open, reader::cancel, ::openSettings, ::back, Modifier.safeDrawingPadding(),
                         )
                         Screen.BOOK -> BookScreen(
-                            reader, look, target.deck, downloading, ::add, { choosingDeck = DeckChoice.CHANGE }, ::fix, if (logging) ::openLog else null, ::openSettings, ::back,
+                            reader, look, target.deck, downloading, ::add, { choosingDeck = DeckChoice.CHANGE }, ::fix, if (logging) ::openLog else null,
+                            { words.marks[cardLanguage]?.get(it) }, { base, state -> words.mark(cardLanguage, base, state) },
+                            { reader.narrator.pause(); reader.open?.info?.let(words::open) }, ::openSettings, ::back,
                         )
                         Screen.CAMERA -> CameraScreen(
                             language, photo.error, photo.reading, model::setLanguage, { uri, fast -> model.open(uri, fast) }, ::openGallery, ::openSettings, ::back
@@ -291,6 +319,11 @@ private fun Main(model: MinerViewModel, needsSetup: Boolean) {
                                 settingsLanguage = immersion.log?.shown?.language ?: cardLanguage
                                 inSettings = true
                             },
+                            ::back, Modifier.safeDrawingPadding(),
+                        )
+                        Screen.WORDS -> WordsScreen(
+                            words, anki, ::fixCards, onImport = { markFile.launch(MARK_TYPES) },
+                            onExport = { saveMarks.launch("My ${languageName(words.shown?.language ?: cardLanguage)} words.csv") },
                             ::back, Modifier.safeDrawingPadding(),
                         )
                         Screen.SETTINGS -> {

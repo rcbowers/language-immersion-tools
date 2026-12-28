@@ -55,14 +55,19 @@ class WordMarks(QObject):
 
     def mark(self, language: str, words: Iterable[str], state: WordState | None) -> int:
         """Mark base forms; ``None`` or ``NEW`` removes the mark. Returns how many changed."""
-        value = None if state in (None, WordState.NEW) else WordState(state).value
+        return self.mark_all(language, dict.fromkeys(words, state))
+
+    def mark_all(self, language: str, states: dict[str, WordState | None]) -> int:
+        """Like :meth:`mark`, each word with its own state."""
         marks = self._marks.setdefault(language, {})
-        before = {word: marks.get(word) for word in words if marks.get(word) != value}
-        if not before:
+        values = {word: None if state in (None, WordState.NEW) else WordState(state).value for word, state in states.items()}
+        values = {word: value for word, value in values.items() if marks.get(word) != value}
+        if not values:
             return 0
-        self._undo = (language, before)  # first, so that whoever hears of the change can offer to undo it
-        self._apply(language, {word: value for word in before})
-        return len(before)
+        # First, so that whoever hears of the change can offer to undo it.
+        self._undo = (language, {word: marks.get(word) for word in values})
+        self._apply(language, values)
+        return len(values)
 
     @property
     def can_undo(self) -> bool:

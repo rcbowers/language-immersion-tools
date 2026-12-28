@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import app.immersiontools.core.words.CardWords
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import android.app.Application
@@ -73,6 +74,11 @@ class FirstRunTest {
         override suspend fun add(card: MiningCard, target: CardTarget): AddResult =
             problem?.let { AddResult.Failed(it.message, it.fix, unavailable = true) } ?: AddResult.Added.also { cards += card to target }
         override suspend fun lookupAnki() = problem ?: AnkiLookup.Found(AnkiChoices(listOf("Español", "Libros"), mapOf("Basic" to listOf("Front", "Back"))))
+        var cardsFound: CardsAnswer = CardsAnswer.Found(CardWords())
+        override suspend fun readCards(search: String, field: String, language: String, onProgress: (Int, Int) -> Unit) = cardsFound
+        var text = ""
+        override suspend fun readText(uri: Uri) = text
+        override suspend fun writeText(uri: Uri, text: String) { this.text = text }
         override fun close() = Unit
 
         private fun epub() = ByteArrayOutputStream().also { out ->

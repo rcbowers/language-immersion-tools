@@ -37,6 +37,10 @@ interface Services : AutoCloseable {
     fun openPdf(file: File): PdfSource
     suspend fun add(card: MiningCard, target: CardTarget): AddResult
     suspend fun lookupAnki(): AnkiLookup
+    /** The words on the cards that [search] finds, read from [field]. */
+    suspend fun readCards(search: String, field: String, language: String, onProgress: (Int, Int) -> Unit): CardsAnswer
+    suspend fun readText(uri: Uri): String
+    suspend fun writeText(uri: Uri, text: String)
 }
 
 class PhoneServices(private val context: Context) : Services {
@@ -58,6 +62,9 @@ class PhoneServices(private val context: Context) : Services {
     override fun openPdf(file: File) = MuPdfSource(file)
     override suspend fun add(card: MiningCard, target: CardTarget) = anki.add(card, target)
     override suspend fun lookupAnki() = anki.lookup()
+    override suspend fun readCards(search: String, field: String, language: String, onProgress: (Int, Int) -> Unit) = anki.readCards(search, field, language, onProgress)
+    override suspend fun readText(uri: Uri) = withContext(Dispatchers.IO) { readText(context, uri) }
+    override suspend fun writeText(uri: Uri, text: String) = withContext(Dispatchers.IO) { writeText(context, uri, text) }
     override fun close() {
         showListening(null)
         speaker.close()

@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import app.immersiontools.core.words.WordState
 import app.immersiontools.core.LANGUAGES
 import app.immersiontools.core.languageName
 import android.graphics.Bitmap
@@ -206,6 +207,10 @@ fun BookScreen(
     onFix: (app.immersiontools.core.Fix) -> Unit,
     /** Null when immersion isn't logged. */
     onLog: (() -> Unit)?,
+    /** How a word (its base form) is marked. */
+    markOf: (String) -> WordState?,
+    onMark: (String, WordState) -> Unit,
+    onWords: () -> Unit,
     onSettings: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -269,6 +274,7 @@ fun BookScreen(
                                 onAdd, onChooseDeck, onFix,
                                 { model.listenFrom(Position(now.block, now.highlighted.start)) },
                                 model.session::clear,
+                                markOf, onMark,
                             ),
                             whole,
                             open = picked != null,
@@ -295,7 +301,7 @@ fun BookScreen(
                         else -> listenToPage()
                     }
                 }
-                Bars(model, open, look, overlay, { overlay = it }, onLog, onSettings, onBack)
+                Bars(model, open, look, overlay, { overlay = it }, onLog, onWords, onSettings, onBack)
             }
         }
     }
@@ -614,7 +620,7 @@ private fun DrawScope.drawCaret(edge: Rect, start: Boolean, color: Color) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Bars(
-    model: ReaderModel, open: OpenBook, look: ReadingLook, overlay: Overlay, onOverlay: (Overlay) -> Unit, onLog: (() -> Unit)?, onSettings: () -> Unit, onBack: () -> Unit,
+    model: ReaderModel, open: OpenBook, look: ReadingLook, overlay: Overlay, onOverlay: (Overlay) -> Unit, onLog: (() -> Unit)?, onWords: () -> Unit, onSettings: () -> Unit, onBack: () -> Unit,
 ) {
     val book = open.book
     val search = rememberSaveable(open.info.id, saver = SearchState.Saver) { SearchState() }
@@ -637,6 +643,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Bars(
                         ) {
                             Text("Aa", style = MaterialTheme.typography.titleLarge)
                         }
+                        ActionIcon(R.drawable.ic_words, "Words of this book", onWords)
                         ActionIcon(R.drawable.ic_search, "Search", { onOverlay(Overlay.SEARCH) })
                         ActionIcon(R.drawable.ic_settings, "Settings", onSettings)
                     }

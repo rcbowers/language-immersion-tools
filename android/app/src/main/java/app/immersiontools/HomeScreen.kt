@@ -128,11 +128,14 @@ private fun Progress(book: BookInfo) {
 @Composable
 fun LibraryScreen(
     books: List<BookInfo>,
+    /** The known share of the words of each book that was counted. */
+    percents: Map<String, Int>,
     loading: Float?,
     problem: String?,
     onOpen: (BookInfo) -> Unit,
     onAdd: () -> Unit,
     onRemove: (BookInfo) -> Unit,
+    onWords: (BookInfo) -> Unit,
     onCancel: () -> Unit,
     onSettings: () -> Unit,
     onBack: () -> Unit,
@@ -164,9 +167,10 @@ fun LibraryScreen(
                     ) {
                         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                             Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(languageName(book.language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(languageName(book.language) + percents[book.id]?.let { " · $it% of its words known" }.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Progress(book)
                         }
+                        ActionIcon(R.drawable.ic_words, "Words of ${book.title}", { onWords(book) }, enabled = loading == null)
                         ActionIcon(R.drawable.ic_delete, "Remove ${book.title}", { removing = book })
                     }
                 }

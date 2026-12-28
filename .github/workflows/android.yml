@@ -7,11 +7,15 @@ on:
     paths:
       - "android/**"
       - "tests/fixtures/mining_parity.json"
+      - "tests/fixtures/counting_parity.json"
+      - "src/immersion_app/words/**"
       - ".github/workflows/android.yml"
   pull_request:
     paths:
       - "android/**"
       - "tests/fixtures/mining_parity.json"
+      - "tests/fixtures/counting_parity.json"
+      - "src/immersion_app/words/**"
       - ".github/workflows/android.yml"
 
 jobs:

@@ -10,6 +10,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Reading and Video: choose which words are highlighted in *Settings → Reading*: words you made a card for, all words on your cards with their sentences, words you marked, new words, or nothing. Leave out the most common words of the language if you like (`highlight` and `highlight-skip-common` in `immersion_settings.py`).
 - Reading and Video: mark a word with *Known* beside its translation, or with K (known), L (learning) and I (ignore). Ctrl+Z takes it back.
 - Start page: books and videos whose words were counted show how many of them you know.
+- Android: see how many of a book's different words you know, and how common they are in the language. Counts words on your AnkiDroid cards, the most common words, and words you mark yourself; *I know it* beside a translation marks one while reading.
+- Move the words you marked between the desktop app and the phone: *Save my marks…* and *Add words from a file…* on the desktop, *Save as a file* and *Add from a file* on the phone.
 - Android: learn French, Italian, English and Chinese as well as Spanish and Japanese, in photos, books and *Listen*. Choose the language to translate into in *Settings*.
 - Android: a short setup on the first start, for the language, AnkiDroid and the deck.
 - Android: cards are kept while AnkiDroid can't be used, and are sent once it can. The start page shows how many are waiting.

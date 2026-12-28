@@ -23,6 +23,16 @@ Reading text from the screen and generating subtitles both happen on your comput
 
 Settings, reading places, statistics, words you have met or marked, waiting cards, backups, and log files. *Words in a book or show* also keeps the different words of what you counted, each with an example sentence, and the words on your cards. Those stay on your computer too, and are left out of backups. Logs can contain words and sentences you translated and the names of files you opened. *Settings → Data* shows the folder. You can delete it whenever the app is closed; that also erases your settings and history.
 
+## The Android app
+
+It has no account, ads or tracking either.
+
+- **Translations:** the word or sentence goes to Google Translate. Without internet, Google's ML Kit translates on the phone; its language models are downloaded from Google the first time. ML Kit also sends Google technical figures about its own use, such as speed and errors, but not your text or photos.
+- **Photos** are read on the phone. They are not sent anywhere.
+- **Cards** are read from and added to AnkiDroid on the phone.
+- **Listening** uses the phone's own text-to-speech. Which one that is, and whether it uses the internet, is up to your phone's settings.
+- **Kept on the phone:** books you opened and your place in them, the different words of the books you counted, the words on your cards, words you marked, waiting cards, settings, and the immersion log until you save it to your notes folder. Files with your marks are written only where you choose.
+
 ## Problem reports
 
 *Tools → Report a problem* shows you the whole report before anything happens. It has the app version, your system, the mode and languages, and where in the code recent errors happened. Log messages are left out, because they can contain what you were reading. The app only copies the report and opens GitHub: you decide whether to post it. Reports on GitHub are public.
