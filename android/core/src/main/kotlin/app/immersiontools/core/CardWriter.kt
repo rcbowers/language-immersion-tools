@@ -1,12 +1,15 @@
 package app.immersiontools.core
 
 /** What the user can do about a card that was not added. */
-enum class Fix { NONE, GRANT_PERMISSION, CHOOSE_DECK, OPEN_SETTINGS }
+enum class Fix { NONE, GRANT_PERMISSION, CHOOSE_DECK, OPEN_SETTINGS, INSTALL_ANKI, OPEN_ANKI }
 
 sealed interface AddResult {
     data object Added : AddResult
     data object Duplicate : AddResult
-    data class Failed(val message: String, val fix: Fix = Fix.NONE) : AddResult
+    /** Not in Anki yet, but in the [CardQueue]. */
+    data class Kept(val why: String, val fix: Fix) : AddResult
+    /** [unavailable]: AnkiDroid could not be asked, so the same card may work later. */
+    data class Failed(val message: String, val fix: Fix = Fix.NONE, val unavailable: Boolean = false) : AddResult
 }
 
 /** Where cards go. A blank deck means none has been chosen for the language yet. */
@@ -33,7 +36,7 @@ fun cardTags(source: String) =
 fun writeCard(store: AnkiStore, card: MiningCard, target: CardTarget): AddResult {
     fun settings(message: String) = AddResult.Failed(message, Fix.OPEN_SETTINGS)
     fun chooseDeck(message: String) = AddResult.Failed(message, Fix.CHOOSE_DECK)
-    val silent = AddResult.Failed("AnkiDroid isn't responding. Open AnkiDroid once, then try again.")
+    val silent = AddResult.Failed("AnkiDroid isn't responding. Open it once.", Fix.OPEN_ANKI, unavailable = true)
 
     if (target.deck.isBlank()) return chooseDeck("Choose an Anki deck first.")
     val decks = store.decks() ?: return silent

@@ -37,8 +37,10 @@ data class MiningState(
     val use: WordUse? = null,
     val adding: Boolean = false,
     val status: Status? = null,
-    /** What is in Anki from this line; null stands for the whole sentence. */
+    /** What is in Anki, or on its way there, from this line; null stands for the whole sentence. */
     val added: Set<Selection?> = emptySet(),
+    /** What of that still waits for AnkiDroid. */
+    val waiting: Set<Selection?> = emptySet(),
 )
 
 /**
@@ -186,16 +188,21 @@ class MiningSession(
             val status = when (result) {
                 AddResult.Added -> Status("Added to Anki: ${card.word.ifEmpty { "whole sentence" }}", StatusKind.OK)
                 AddResult.Duplicate -> Status("Already in Anki.", StatusKind.WARNING)
+                is AddResult.Kept -> Status("Kept until AnkiDroid is ready. ${result.why}", StatusKind.WARNING, result.fix)
                 is AddResult.Failed -> Status(result.message, StatusKind.ERROR, result.fix)
             }
-            val inAnki = result == AddResult.Added || result == AddResult.Duplicate
+            val done = result !is AddResult.Failed
             _state.update {
                 // A different line may be open by now; it keeps its own state.
                 if (it.line != now.line) it.copy(status = status)
-                else it.copy(adding = false, status = status, added = if (inAnki) it.added + setOf(now.selection) else it.added)
+                else it.copy(adding = false, status = status, added = if (done) it.added + setOf(now.selection) else it.added,
+                    waiting = if (result is AddResult.Kept) it.waiting + setOf(now.selection) else it.waiting)
             }
         }
     }
+
+    /** The cards that waited for AnkiDroid have been sent. */
+    fun sent() = _state.update { it.copy(status = null, waiting = emptySet()) }
 
     private fun select(selection: Selection?) {
         if (selection == _state.value.selection) return

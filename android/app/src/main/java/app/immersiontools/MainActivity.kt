@@ -1,5 +1,6 @@
 package app.immersiontools
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -39,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -53,13 +55,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT))
+        if (savedInstanceState == null) sharedIn(intent)?.let { model.shared = it } // not again after rotating
         setContent { AppTheme { App(model) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        sharedIn(intent)?.let { model.shared = it }
     }
 }
 
-private enum class Screen { HOME, CAMERA, PHOTO, TEXT, LIBRARY, BOOK, LOG, SETTINGS }
+private enum class Screen { SETUP, HOME, CAMERA, PHOTO, TEXT, LIBRARY, BOOK, LOG, SETTINGS }
 
-private enum class Mode { HOME, PHOTO, READ }
+private enum class Mode { HOME, PHOTO, READ, TEXT }
 
 private enum class DeckChoice { CHANGE, THEN_ADD }
 
@@ -69,6 +77,12 @@ private val BOOK_TYPES = arrayOf("application/pdf", "application/epub+zip", "app
 /** Decides which screen is shown. Back goes settings > log > where it was opened; text > photo > camera > home, or book > library > home. */
 @Composable
 fun App(model: MinerViewModel) {
+    val needsSetup by model.needsSetup.collectAsState()
+    needsSetup?.let { Main(model, it) } ?: Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
+}
+
+@Composable
+private fun Main(model: MinerViewModel, needsSetup: Boolean) {
     val language by model.language.collectAsState()
     val photo by model.photo.collectAsState()
     val mining by model.session.state.collectAsState()
@@ -87,10 +101,18 @@ fun App(model: MinerViewModel) {
     var settingsLanguage by rememberSaveable { mutableStateOf(language) }
     var choosingDeck by rememberSaveable { mutableStateOf<DeckChoice?>(null) }
 
-    val ankiPermission = rememberPermission(ANKI_PERMISSION) { granted ->
-        model.refreshAnki()
-        if (granted && !inSettings && choosingDeck == null) session.addCard()
-    }
+    val options by immersion.options.collectAsState(null)
+    val logging = options?.enabled == true
+    val waitingCards by model.waitingCards.collectAsState()
+    var showingWaiting by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    /** The book on the screen, to go on with it after Android has closed the app. */
+    var openBook by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { openBook?.let { if (reader.open == null && reader.loading == null) reader.reopen(it) } }
+    LaunchedEffect(reader.open?.info?.id, reader.loading == null) { if (reader.loading == null) openBook = reader.open?.info?.id }
+
+    val ankiPermission = rememberPermission(ANKI_PERMISSION) { model.refreshAnki() } // which also sends the waiting cards
     val gallery = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(model::openFromGallery) }
     fun openGallery() = gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
     val files = rememberLauncherForActivityResult(OpenDocument()) { it?.let(reader::add) }
@@ -99,12 +121,14 @@ fun App(model: MinerViewModel) {
         inSettings = true
     }
     fun add() {
-        if (target.deck.isEmpty()) choosingDeck = DeckChoice.THEN_ADD else session.addCard()
+        // Without AnkiDroid there are no decks to choose from; the card waits for both.
+        if (target.deck.isEmpty() && anki !is AnkiLookup.Problem) choosingDeck = DeckChoice.THEN_ADD else session.addCard()
     }
     fun fix(what: Fix) = when (what) {
         Fix.GRANT_PERMISSION -> ankiPermission.ask()
         Fix.CHOOSE_DECK -> choosingDeck = DeckChoice.THEN_ADD
         Fix.OPEN_SETTINGS -> openSettings()
+        Fix.INSTALL_ANKI, Fix.OPEN_ANKI -> openAnkiDroid(context)
         Fix.NONE -> Unit
     }
     fun openLog() {
@@ -113,10 +137,28 @@ fun App(model: MinerViewModel) {
     val vaultFolder = rememberLauncherForActivityResult(OpenDocumentTree()) { it?.let(immersion::chooseFolder) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refreshAnki(); immersion.checkVault() } // they may have changed meanwhile
 
+    LaunchedEffect(model.shared, needsSetup) {
+        val shared = model.shared?.takeIf { !needsSetup } ?: return@LaunchedEffect
+        model.shared = null
+        inSettings = false
+        immersion.closeLog()
+        if (shared !is Shared.Photo) model.closePhoto()
+        reader.close()
+        mode = when (shared) {
+            is Shared.Text -> if (model.openText(shared.text)) Mode.TEXT else Mode.HOME
+            is Shared.Photo -> Mode.PHOTO.also { model.openFromGallery(shared.uri) }
+            is Shared.Book -> Mode.READ.also { reader.add(shared.uri) }
+        }
+    }
+    // The text isn't kept when Android closes the app.
+    LaunchedEffect(Unit) { if (mode == Mode.TEXT && mining.line.isEmpty()) mode = Mode.HOME }
+
     val screen = when {
+        needsSetup -> Screen.SETUP
         inSettings -> Screen.SETTINGS
         immersion.log != null -> Screen.LOG
         mode == Mode.HOME -> Screen.HOME
+        mode == Mode.TEXT -> Screen.TEXT
         reading -> Screen.BOOK
         mode == Mode.READ -> Screen.LIBRARY
         photo.photo == null -> Screen.CAMERA
@@ -128,7 +170,7 @@ fun App(model: MinerViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { immersion.appHidden(rotating = activity?.isChangingConfigurations == true) }
     val place = when (screen) {
         Screen.BOOK -> reader.place
-        Screen.CAMERA, Screen.PHOTO, Screen.TEXT -> Place(language, Material.PHOTOS)
+        Screen.CAMERA, Screen.PHOTO, Screen.TEXT -> Place(language, Material.PHOTOS).takeIf { mode != Mode.TEXT }
         else -> null
     } ?: Place(language)
     LaunchedEffect(place) { immersion.tracker.goTo(place) }
@@ -146,13 +188,16 @@ fun App(model: MinerViewModel) {
         }
     }
     fun back() = when (screen) {
-        Screen.HOME -> Unit
+        Screen.SETUP, Screen.HOME -> Unit
         Screen.SETTINGS -> {
             inSettings = false
             immersion.refreshLog()
         }
         Screen.LOG -> immersion.closeLog()
-        Screen.TEXT -> model.showText(false)
+        Screen.TEXT -> if (mode == Mode.TEXT) {
+            model.closePhoto()
+            mode = Mode.HOME
+        } else model.showText(false)
         Screen.PHOTO -> model.closePhoto()
         Screen.BOOK -> reader.close()
         Screen.CAMERA, Screen.LIBRARY -> {
@@ -162,7 +207,7 @@ fun App(model: MinerViewModel) {
             mode = Mode.HOME
         }
     }
-    BackHandler(screen != Screen.HOME) { back() }
+    BackHandler(screen != Screen.HOME && screen != Screen.SETUP) { back() }
 
     val messages = remember { SnackbarHostState() }
     LaunchedEffect(immersion.message) {
@@ -171,17 +216,27 @@ fun App(model: MinerViewModel) {
             immersion.message = null
         }
     }
+    LaunchedEffect(model.message) {
+        model.message?.let {
+            messages.showSnackbar(it, duration = SnackbarDuration.Long)
+            model.message = null
+        }
+    }
 
     CompositionLocalProvider(LocalOnTouch provides immersion.tracker::touch) {
         Surface(Modifier.fillMaxSize().noticeTouches(), color = MaterialTheme.colorScheme.background) {
             Box {
                 AnimatedContent(screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { shown ->
                     when (shown) {
+                        Screen.SETUP -> SetupScreen(
+                            language, target, anki, model::setLanguage, { model.saveTarget(language, it) }, ::fix, model::finishSetup, Modifier.safeDrawingPadding(),
+                        )
                         Screen.HOME -> HomeScreen(
-                            language, reader.books.firstOrNull(), immersion.waiting.collectAsState(null).value, model::setLanguage,
+                            language, reader.books.firstOrNull(), waitingCards.size, logging, immersion.waiting.collectAsState(null).value, model::setLanguage,
                             onContinue = { reader.open(it); mode = Mode.READ },
                             onPhoto = { mode = Mode.PHOTO },
                             onRead = { mode = Mode.READ },
+                            onWaiting = { showingWaiting = true },
                             onLog = ::openLog,
                             onSettings = ::openSettings,
                             modifier = Modifier.safeDrawingPadding(),
@@ -192,7 +247,7 @@ fun App(model: MinerViewModel) {
                             reader::remove, reader::cancel, ::openSettings, ::back, Modifier.safeDrawingPadding(),
                         )
                         Screen.BOOK -> BookScreen(
-                            reader, look, target.deck, downloading, ::add, { choosingDeck = DeckChoice.CHANGE }, ::fix, ::openLog, ::openSettings, ::back,
+                            reader, look, target.deck, downloading, ::add, { choosingDeck = DeckChoice.CHANGE }, ::fix, if (logging) ::openLog else null, ::openSettings, ::back,
                         )
                         Screen.CAMERA -> CameraScreen(
                             language, photo.error, photo.reading, model::setLanguage, { uri, fast -> model.open(uri, fast) }, ::openGallery, ::openSettings, ::back
@@ -220,6 +275,7 @@ fun App(model: MinerViewModel) {
                             ),
                             Modifier.safeDrawingPadding(),
                         ) {
+                            if (mode == Mode.TEXT) MainBar(language, model::setLanguage, ::openSettings, ::back)
                             val bitmap = photo.photo
                             val page = photo.page
                             val picked = photo.picked
@@ -240,7 +296,7 @@ fun App(model: MinerViewModel) {
                             val fastGallery by model.fastGallery.collectAsState(false)
                             SettingsScreen(
                                 settingsLanguage, shownTarget, anki, fastGallery, { settingsLanguage = it }, model::setFastGallery,
-                                { model.saveTarget(settingsLanguage, it) }, ankiPermission::ask, ::back,
+                                { model.saveTarget(settingsLanguage, it) }, ::fix, ::back,
                                 Modifier.safeDrawingPadding(),
                             ) { LogSettings(immersion, settingsLanguage, onChooseFolder = { vaultFolder.launch(null) }) }
                         }
@@ -251,6 +307,9 @@ fun App(model: MinerViewModel) {
                 }
             }
         }
+        if (showingWaiting && waitingCards.isNotEmpty()) WaitingDialog(
+            waitingCards, anki, ::fix, { model.sendWaiting(tell = true) }, model::removeWaiting, { showingWaiting = false },
+        )
         choosingDeck?.let { choice ->
             DeckDialog(
                 cardLanguage, target.deck, anki,
@@ -258,7 +317,7 @@ fun App(model: MinerViewModel) {
                     choosingDeck = null
                     model.chooseDeck(cardLanguage, it, session.takeIf { choice == DeckChoice.THEN_ADD })
                 },
-                onAllow = ankiPermission::ask,
+                onFix = ::fix,
                 onDismiss = { choosingDeck = null },
             )
         }

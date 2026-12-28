@@ -148,13 +148,14 @@ class ReaderScreensTest {
             Settings(app).setLanguage("es")
             Settings(app).setLook(look)
             Settings(app).setSpeed(100)
-            Settings(app).setImmersion { ImmersionOptions(vault = if (vault) "content://vault" else "") }
+            Settings(app).setImmersion { ImmersionOptions(enabled = true, vault = if (vault) "content://vault" else "") }
             for (code in LANGUAGES) Settings(app).setLogTarget(code, LogTarget())
         }
         File(app.filesDir, "immersion").deleteRecursively()
         File(app.filesDir, "books").deleteRecursively()
         model = MinerViewModel(app, phone) { now }
         ui.setContent { AppTheme(dark) { App(model) } }
+        until { model.needsSetup.value != null }
         ui.waitForIdle()
     }
 

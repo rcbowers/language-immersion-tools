@@ -118,7 +118,8 @@ class ScreensTest {
         runBlocking { for (code in LANGUAGES) Settings(app).setTarget(code, CardTarget(deck)); Settings(app).setLanguage(language ?: "es") }
         model = MinerViewModel(app, phone)
         ui.setContent { AppTheme(dark) { App(model) } }
-        until { model.language.value == (language ?: "es") }
+        until { model.language.value == (language ?: "es") && model.needsSetup.value != null }
+        ui.waitForIdle()
         ui.onNodeWithText("Photo").performClick()
         ui.waitForIdle()
     }

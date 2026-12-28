@@ -137,14 +137,16 @@ fun fixLabel(fix: Fix): String? = when (fix) {
     Fix.GRANT_PERMISSION -> "Allow"
     Fix.CHOOSE_DECK -> "Choose deck"
     Fix.OPEN_SETTINGS -> "Settings"
+    Fix.INSTALL_ANKI -> "Get AnkiDroid"
+    Fix.OPEN_ANKI -> "Open AnkiDroid"
 }
 
 @Composable
-fun DeckDialog(language: String, current: String, anki: AnkiLookup, onDeck: (String) -> Unit, onAllow: () -> Unit, onDismiss: () -> Unit) {
+fun DeckDialog(language: String, current: String, anki: AnkiLookup, onDeck: (String) -> Unit, onFix: (Fix) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismiss, modifier = Modifier.noticeTouches(),
         confirmButton = {
-            if (anki is AnkiLookup.Problem && anki.fix == Fix.GRANT_PERMISSION) TextButton(onAllow) { Text("Allow") }
+            (anki as? AnkiLookup.Problem)?.let { problem -> fixLabel(problem.fix)?.let { TextButton({ onFix(problem.fix) }) { Text(it) } } }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
         title = { Text("Deck for ${languageName(language)} cards") },

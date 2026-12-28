@@ -49,6 +49,6 @@ class CardWriterTest {
         assertEquals(Fix.CHOOSE_DECK, fix(Store(), target.copy(deck = "gone")))
         assertEquals(Fix.OPEN_SETTINGS, fix(Store(), target.copy(noteType = "gone")))
         assertEquals(Fix.OPEN_SETTINGS, fix(Store(fieldNames = listOf("Front")), target))
-        assertEquals(Fix.NONE, fix(Store(decks = null), target))
+        assertEquals(Fix.OPEN_ANKI, fix(Store(decks = null), target))
     }
 }

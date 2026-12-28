@@ -225,6 +225,6 @@ private fun AddToAnki(state: MiningState, onAdd: () -> Unit, modifier: Modifier)
         else ButtonDefaults.buttonColors(disabledContainerColor = extras.successContainer, disabledContentColor = extras.success),
     ) {
         if (added && !state.adding) Icon(painterResource(R.drawable.ic_check), null, Modifier.padding(end = 8.dp))
-        Text(if (state.adding) "Adding…" else if (added) "Added" else "Add to Anki", maxLines = 2)
+        Text(if (state.adding) "Adding…" else if (added) (if (state.selection in state.waiting) "Kept" else "Added") else "Add to Anki", maxLines = 2)
     }
 }

@@ -37,6 +37,8 @@ data class ReadingLook(
 
 /** What counts as immersion, and the vault it is logged in. */
 data class ImmersionOptions(
+    /** Whether the app offers to log it. */
+    val enabled: Boolean = false,
     /** Time stops counting after this long without activity; null for never. */
     val idleMinutes: Int? = 2,
     val screenOff: ScreenOff = ScreenOff.SEPARATE,
@@ -50,6 +52,8 @@ data class ImmersionOptions(
 
 private val IDLE_MINUTES = intPreferencesKey("immersion.idle_minutes") // 0 for never
 private val SCREEN_OFF = stringPreferencesKey("immersion.screen_off")
+private val LOGGING = booleanPreferencesKey("immersion.enabled")
+private val SETUP_DONE = booleanPreferencesKey("setup_done")
 private val VAULT = stringPreferencesKey("immersion.vault")
 
 private val TEXT_SIZE = intPreferencesKey("reading.text_size")
@@ -64,6 +68,14 @@ class Settings(private val context: Context) {
 
     suspend fun setLanguage(language: String) {
         context.store.edit { it[LANGUAGE] = language }
+    }
+
+    /** Whether someone new still has to be asked for the basics. Who has any settings already isn't new. */
+    suspend fun needsSetup(): Boolean =
+        context.store.edit { if (it[SETUP_DONE] == null) it[SETUP_DONE] = it.asMap().isNotEmpty() }[SETUP_DONE] == false
+
+    suspend fun setSetupDone(done: Boolean) {
+        context.store.edit { it[SETUP_DONE] = done }
     }
 
     val fastGallery: Flow<Boolean> = context.store.data.map { it[FAST_GALLERY] ?: false }
@@ -109,6 +121,7 @@ class Settings(private val context: Context) {
     suspend fun setImmersion(change: (ImmersionOptions) -> ImmersionOptions) {
         context.store.edit {
             val options = change(immersion(it))
+            it[LOGGING] = options.enabled
             it[IDLE_MINUTES] = options.idleMinutes ?: 0
             it[SCREEN_OFF] = options.screenOff.name
             it[VAULT] = options.vault
@@ -118,6 +131,7 @@ class Settings(private val context: Context) {
     private fun immersion(saved: Preferences): ImmersionOptions {
         val defaults = ImmersionOptions()
         return ImmersionOptions(
+            saved[LOGGING] ?: !saved[VAULT].isNullOrEmpty(), // who chose a vault before there was a switch uses it
             if (saved[IDLE_MINUTES] == null) defaults.idleMinutes else saved[IDLE_MINUTES]?.takeIf { it > 0 },
             ScreenOff.entries.firstOrNull { it.name == saved[SCREEN_OFF] } ?: defaults.screenOff,
             saved[VAULT] ?: defaults.vault,

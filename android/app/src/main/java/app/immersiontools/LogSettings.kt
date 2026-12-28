@@ -52,6 +52,13 @@ private fun idleName(minutes: Int?) = when (minutes) { null -> "Never"; 1 -> "1 
 fun LogSettings(model: ImmersionModel, language: String, onChooseFolder: () -> Unit) {
     val options by model.options.collectAsState(null)
     options?.let { now ->
+        Group("Immersion log") {
+            Toggle("Log immersion to Obsidian", now.enabled) { on -> model.setOptions { it.copy(enabled = on) } }
+            Hint("Writes what you read and heard, how long, and your new words into your notes.")
+        }
+    }
+    if (options?.enabled != true) return
+    options?.let { now ->
         Group("Immersion time") {
             Choice("Stop counting after no activity for", idleName(now.idleMinutes), ImmersionOptions.IDLE.map(::idleName)) { name ->
                 model.setOptions { it.copy(idleMinutes = ImmersionOptions.IDLE.first { minutes -> idleName(minutes) == name }) }

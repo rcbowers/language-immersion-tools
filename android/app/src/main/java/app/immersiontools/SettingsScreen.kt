@@ -39,7 +39,7 @@ fun SettingsScreen(
     onLanguage: (String) -> Unit,
     onFastGallery: (Boolean) -> Unit,
     onTarget: (CardTarget) -> Unit,
-    onAllow: () -> Unit,
+    onFix: (Fix) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     log: @Composable () -> Unit,
@@ -61,7 +61,7 @@ fun SettingsScreen(
                     AnkiLookup.Loading -> Text("Asking AnkiDroid…")
                     is AnkiLookup.Problem -> MessageBox(
                         anki.message, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer,
-                        action = "Allow".takeIf { anki.fix == Fix.GRANT_PERMISSION }, onAction = onAllow,
+                        action = fixLabel(anki.fix), onAction = { onFix(anki.fix) },
                     )
                     is AnkiLookup.Found -> AnkiFields(target, anki.choices, onTarget)
                 }

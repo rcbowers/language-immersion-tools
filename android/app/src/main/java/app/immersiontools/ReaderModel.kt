@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.immersiontools.core.CardQueue
 import app.immersiontools.core.JAPANESE
 import app.immersiontools.core.book.Book
 import app.immersiontools.core.book.BookException
@@ -50,6 +51,7 @@ class ReaderModel(
     private val library: Library,
     private val language: () -> String,
     private val immersion: ImmersionModel,
+    private val cards: CardQueue,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     var books by mutableStateOf<List<BookInfo>>(emptyList())
@@ -72,7 +74,7 @@ class ReaderModel(
         scope, services.translator,
         { card, language ->
             val place = place
-            val result = services.add(card.copy(source = open?.info?.fileName.orEmpty()), settings.target(language).first())
+            val result = cards.add(card.copy(source = open?.info?.fileName.orEmpty()), language)
             if (place != null) immersion.tracker.addCard(place, card, result)
             result
         },
@@ -92,8 +94,10 @@ class ReaderModel(
     private var work: Job? = null
     private val disk = Mutex() // keeps saves in order
 
+    private val loadingLibrary: Job
+
     init {
-        scope.launch {
+        loadingLibrary = scope.launch {
             books = withContext(Dispatchers.IO) {
                 library.removeUnfinished()
                 library.books()
@@ -220,11 +224,19 @@ class ReaderModel(
         }
     }
 
-    fun open(info: BookInfo) = work {
+    fun open(info: BookInfo) = work { load(info) }
+
+    private suspend fun load(info: BookInfo) {
         val book = withContext(Dispatchers.IO) { BookFile.read(library.parsed(info.id)) } ?: parse(info.id, info.fileName)
         val opened = info.copy(opened = clock())
         save(opened)
         show(opened, book)
+    }
+
+    /** Go on with the book that was open when Android closed the app. */
+    fun reopen(id: String) = work {
+        loadingLibrary.join()
+        books.firstOrNull { it.id == id }?.let { load(it) }
     }
 
     fun cancel() {

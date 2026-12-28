@@ -42,12 +42,17 @@ import app.immersiontools.core.book.BookInfo
 fun HomeScreen(
     language: String,
     lastBook: BookInfo?,
+    /** How many cards aren't in Anki yet. */
+    waitingCards: Int,
+    /** Whether immersion is logged at all. */
+    logging: Boolean,
     /** Minutes that aren't logged yet; null if there is nothing to log. */
     notLogged: Int?,
     onLanguage: (String) -> Unit,
     onContinue: (BookInfo) -> Unit,
     onPhoto: () -> Unit,
     onRead: () -> Unit,
+    onWaiting: () -> Unit,
     onLog: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -59,6 +64,10 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Immersion Tools", Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
+            if (waitingCards > 0) MessageBox(
+                "${cardCount(waitingCards)} waiting for AnkiDroid", LocalExtraColors.current.warningContainer, LocalExtraColors.current.onWarningContainer,
+                action = "Show", onAction = onWaiting,
+            )
             if (lastBook != null) {
                 Surface(
                     { onContinue(lastBook) },
@@ -76,7 +85,7 @@ fun HomeScreen(
             }
             Mode(R.drawable.ic_photo_camera, "Photo", "Photograph a page or sign and tap its sentences.", onPhoto)
             Mode(R.drawable.ic_book, "Read", "Open a PDF or EPUB and tap words as you read.", onRead)
-            Mode(
+            if (logging) Mode(
                 R.drawable.ic_log, "Log immersion",
                 when (notLogged) {
                     null -> "Nothing new to log yet."

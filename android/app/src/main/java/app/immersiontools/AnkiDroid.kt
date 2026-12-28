@@ -28,21 +28,32 @@ sealed interface AnkiLookup {
 class AnkiDroid(private val context: Context) {
     /** Why AnkiDroid can't be used right now, or null if it can. */
     fun problem(): AddResult.Failed? = when {
-        AddContentApi.getAnkiDroidPackageName(context) == null -> AddResult.Failed(
-            "AnkiDroid isn't available. Install it, or turn on \"Enable AnkiDroid API\" in its Advanced settings."
-        )
+        AddContentApi.getAnkiDroidPackageName(context) != null -> null
+        installed() -> AddResult.Failed("Turn on \"Enable AnkiDroid API\" in AnkiDroid's Advanced settings.", Fix.OPEN_ANKI, unavailable = true)
+        else -> AddResult.Failed("AnkiDroid isn't installed. It is a free app that shows you your cards.", Fix.INSTALL_ANKI, unavailable = true)
+    } ?: when {
         ContextCompat.checkSelfPermission(context, ANKI_PERMISSION) != PackageManager.PERMISSION_GRANTED ->
-            AddResult.Failed("Immersion Tools needs permission to add cards to AnkiDroid.", Fix.GRANT_PERMISSION)
+            AddResult.Failed("Immersion Tools needs permission to add cards to AnkiDroid.", Fix.GRANT_PERMISSION, unavailable = true)
         else -> null
     }
 
     suspend fun add(card: MiningCard, target: CardTarget): AddResult = withContext(Dispatchers.IO) {
-        problem() ?: writeCard(ApiStore(AddContentApi(context)), card, target)
+        problem() ?: try {
+            writeCard(ApiStore(AddContentApi(context)), card, target)
+        } catch (_: RuntimeException) { // whatever its content provider throws
+            AddResult.Failed("AnkiDroid isn't responding. Open it once.", Fix.OPEN_ANKI, unavailable = true)
+        }
+    }
+
+    private fun installed() = try {
+        context.packageManager.getPackageInfo(ANKI_PACKAGE, 0) != null
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     suspend fun lookup(): AnkiLookup = withContext(Dispatchers.IO) {
         problem()?.let { return@withContext AnkiLookup.Problem(it.message, it.fix) }
-        val silent = AnkiLookup.Problem("AnkiDroid isn't responding. Open it once, then come back.")
+        val silent = AnkiLookup.Problem("AnkiDroid isn't responding. Open it once, then come back.", Fix.OPEN_ANKI)
         try {
             val store = ApiStore(AddContentApi(context))
             val decks = store.decks() ?: return@withContext silent

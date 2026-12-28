@@ -250,7 +250,7 @@ private fun AddButton(state: MiningState, onAdd: () -> Unit) {
     val extras = LocalExtraColors.current
     val label = when {
         state.adding -> "Adding…"
-        added -> "Added"
+        added -> if (selection in state.waiting) "Kept for later" else "Added"
         selection == null -> "Add sentence"
         else -> "Add “${selectedText(state.line, state.tokens, selection)}”"
     }

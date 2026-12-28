@@ -86,9 +86,9 @@ class ActivityTracker(private val clock: () -> Long, private val zone: () -> Zon
         heard.show(book?.material?.id, page?.let { it..it })
     }
 
-    /** A card was made; it only counts if it is new in Anki. Without a word it is about the sentence. */
+    /** A card was made; it only counts if it is new in Anki, or will be. Without a word it is about the sentence. */
     fun addCard(place: Place, card: MiningCard, result: AddResult) {
-        if (result == AddResult.Added) note(place) { it.copy(added = it.added + card.word.ifEmpty { card.sentence }) }
+        if (result == AddResult.Added || result is AddResult.Kept) note(place) { it.copy(added = it.added + card.word.ifEmpty { card.sentence }) }
     }
 
     fun translateWord(place: Place, word: String) = note(place) { it.copy(translated = withoutRepeats(it.translated + word)) }

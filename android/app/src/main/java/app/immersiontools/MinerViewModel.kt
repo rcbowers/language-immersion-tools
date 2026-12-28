@@ -5,6 +5,14 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.immersiontools.core.CardQueue
+import app.immersiontools.core.LONGEST_SHARED
+import app.immersiontools.core.WaitingCard
+import app.immersiontools.core.sharedText
+import java.io.IOException
 import app.immersiontools.core.CardTarget
 import app.immersiontools.core.MiningSession
 import app.immersiontools.core.PageText
@@ -46,17 +54,22 @@ class MinerViewModel @JvmOverloads constructor(
     private val settings = Settings(application)
     val downloading = services.downloading
     val immersion = ImmersionModel(viewModelScope, services.vault, settings, File(application.filesDir, "immersion"), clock)
+    private val cards = CardQueue(File(application.filesDir, "cards/waiting.json"), { settings.target(it).first() }) { card, target -> services.add(card, target) }
+    /** Cards that aren't in Anki yet. */
+    val waitingCards = cards.waiting
+    /** The text that another app shared is open, not one from a photo. */
+    private var textShared = false
     val session: MiningSession = MiningSession(
         viewModelScope,
         services.translator,
         { card, language ->
-            services.add(card, settings.target(language).first()).also { immersion.tracker.addCard(Place(language, Material.PHOTOS), card, it) }
+            cards.add(if (textShared) card.copy(source = "shared text") else card, language).also { immersion.tracker.addCard(place(language), card, it) }
         },
         onTranslated = ::translated,
     )
 
     val reader = ReaderModel(
-        viewModelScope, services, settings, Library(File(application.filesDir, "books")), language = { _language.value }, immersion, clock,
+        viewModelScope, services, settings, Library(File(application.filesDir, "books")), language = { _language.value }, immersion, cards, clock,
     )
 
     private val _photo = MutableStateFlow(PhotoState())
@@ -69,9 +82,43 @@ class MinerViewModel @JvmOverloads constructor(
     /** How the open photo is read, also when the language changes. */
     private var readFast = false
 
+    private val _needsSetup = MutableStateFlow<Boolean?>(null)
+    /** Null until it is known. */
+    val needsSetup: StateFlow<Boolean?> = _needsSetup
+    /** What another app sent and isn't open yet. */
+    var shared by mutableStateOf<Shared?>(null)
+    /** Said once. */
+    var message by mutableStateOf<String?>(null)
+
     init {
-        viewModelScope.launch { _language.value = settings.language.first() }
+        viewModelScope.launch {
+            _language.value = settings.language.first()
+            _needsSetup.value = settings.needsSetup()
+        }
+        viewModelScope.launch { cards.load() }
     }
+
+    fun finishSetup() {
+        _needsSetup.value = false
+        viewModelScope.launch { settings.setSetupDone(true) }
+    }
+
+    /** Open shared text; false if there is none in it. */
+    fun openText(text: String): Boolean {
+        val clean = sharedText(text)
+        closePhoto()
+        if (clean.isEmpty()) {
+            message = "That is a link, not text. Select some text and share that."
+            return false
+        }
+        textShared = true
+        session.setLine(clean, _language.value)
+        if (clean.length < text.trim().length && clean.length > LONGEST_SHARED / 2) message = "The text is long, so only its beginning was taken."
+        return true
+    }
+
+    /** Time and cards of shared text don't belong to the photos. */
+    private fun place(language: String) = Place(language, Material.PHOTOS.takeUnless { textShared })
 
     // ---- photo ----------------------------------------------------------------
     fun open(uri: Uri, fast: Boolean) = read {
@@ -87,6 +134,7 @@ class MinerViewModel @JvmOverloads constructor(
     fun closePhoto() {
         reading?.cancel()
         session.clear()
+        textShared = false
         _photo.value = PhotoState()
     }
 
@@ -95,6 +143,7 @@ class MinerViewModel @JvmOverloads constructor(
         _language.value = language
         viewModelScope.launch { settings.setLanguage(language) }
         _photo.value.photo?.let { photo -> read { photo } }
+        if (textShared) session.setLine(session.state.value.line, language)
     }
 
     /** Whether photos from the gallery are read fast. For new photos the shutter decides. */
@@ -107,6 +156,7 @@ class MinerViewModel @JvmOverloads constructor(
     private fun read(load: suspend () -> Bitmap) {
         reading?.cancel()
         session.clear()
+        textShared = false
         _photo.update { PhotoState(it.photo, it.placement, everPicked = it.everPicked, reading = true) }
         reading = viewModelScope.launch {
             try {
@@ -125,7 +175,7 @@ class MinerViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun translated(words: String) = immersion.tracker.translateWord(Place(session.state.value.language, Material.PHOTOS), words)
+    private fun translated(words: String) = immersion.tracker.translateWord(place(session.state.value.language), words)
 
     // ---- picking text ---------------------------------------------------------
     fun pickSentence(word: Int) = _photo.value.page?.let { pick(it.sentenceAt(word)) }
@@ -150,7 +200,30 @@ class MinerViewModel @JvmOverloads constructor(
     fun target(language: String): Flow<CardTarget> = settings.target(language)
 
     fun refreshAnki() {
-        viewModelScope.launch { _anki.value = services.lookupAnki() }
+        viewModelScope.launch {
+            _anki.value = services.lookupAnki()
+            if (_anki.value is AnkiLookup.Found) sendWaiting(tell = false)
+        }
+    }
+
+    /** Send the cards that are waiting. [tell] also when none could be sent. */
+    fun sendWaiting(tell: Boolean) {
+        viewModelScope.launch {
+            val sent = try {
+                cards.send()
+            } catch (_: IOException) {
+                0 // storage is full; they are tried again
+            }
+            if (sent > 0) {
+                message = "Added ${cardCount(sent)} to Anki."
+                session.sent()
+                reader.session.mining.sent()
+            } else if (tell) message = "AnkiDroid didn't take them. See the reason beside each card."
+        }
+    }
+
+    fun removeWaiting(card: WaitingCard) {
+        viewModelScope.launch { cards.remove(card.id) }
     }
 
     fun saveTarget(language: String, target: CardTarget) {

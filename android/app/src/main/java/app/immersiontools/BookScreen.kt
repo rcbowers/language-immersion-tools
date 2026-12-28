@@ -202,7 +202,8 @@ fun BookScreen(
     onAdd: () -> Unit,
     onChooseDeck: () -> Unit,
     onFix: (app.immersiontools.core.Fix) -> Unit,
-    onLog: () -> Unit,
+    /** Null when immersion isn't logged. */
+    onLog: (() -> Unit)?,
     onSettings: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -611,7 +612,7 @@ private fun DrawScope.drawCaret(edge: Rect, start: Boolean, color: Color) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Bars(
-    model: ReaderModel, open: OpenBook, look: ReadingLook, overlay: Overlay, onOverlay: (Overlay) -> Unit, onLog: () -> Unit, onSettings: () -> Unit, onBack: () -> Unit,
+    model: ReaderModel, open: OpenBook, look: ReadingLook, overlay: Overlay, onOverlay: (Overlay) -> Unit, onLog: (() -> Unit)?, onSettings: () -> Unit, onBack: () -> Unit,
 ) {
     val book = open.book
     val search = rememberSaveable(open.info.id, saver = SearchState.Saver) { SearchState() }
@@ -621,8 +622,8 @@ private fun androidx.compose.foundation.layout.BoxScope.Bars(
                 TopBar(onBack) {
                     Text(open.info.title, Modifier.weight(1f).padding(start = 4.dp, end = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 4.dp), Arrangement.SpaceBetween, Arrangement.Center) {
-                    FilledTonalButton(onLog, Modifier.padding(start = 8.dp), contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
+                FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 4.dp), if (onLog == null) Arrangement.End else Arrangement.SpaceBetween, Arrangement.Center) {
+                    if (onLog != null) FilledTonalButton(onLog, Modifier.padding(start = 8.dp), contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
                         Icon(painterResource(R.drawable.ic_log), null, Modifier.padding(end = 6.dp).size(20.dp))
                         Text("Log immersion", maxLines = 1)
                     }
