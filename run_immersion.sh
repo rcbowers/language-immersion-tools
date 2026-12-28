@@ -18,4 +18,10 @@ if [ -z "$wants_help" ] && [ "$(uname -s)" = "Linux" ] && command -v anki >/dev/
     fi
 fi
 
+# Let go of the terminal (see core/detach.py) unless asked to stay attached to it.
+case " $* " in
+    *" --terminal "*) unset IMMERSION_DETACH ;;
+    *) export IMMERSION_DETACH=1 ;;
+esac
+
 exec "$dir/.venv/bin/python" -m immersion_app.app "$@"

@@ -47,6 +47,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Android, *Photo*: photograph Spanish or Japanese text, tap a sentence (or drag across words) to translate it, tap a word to focus the card on it and add it to AnkiDroid. The sentence opens in place of the photo, with a way back to it, and its text and translations can be corrected. Text is read with the PaddleOCR models, which cope with curved, tilted, sideways and blurred pages and vertical Japanese; words and sentences broken across lines are joined. Follows the phone's dark mode. Cards look like Screen Miner's, so AnkiWeb sync brings them together. See [`android/README.md`](android/README.md).
 - **Generate content** section on the launcher, with **(Text) Space out sentences**: makes an EPUB copy of a PDF or EPUB with a wide gap after every sentence, and long sentences broken onto indented lines at natural pauses. Pictures and the contents list are kept, the original is untouched, and the copy opens in the reader. A card made from any line of a sentence gets the whole sentence.
 - `immerse` in a terminal, with an optional mode: `immerse screen`, `immerse read [file]`, `immerse video [file]`, `immerse lookup`; `immerse help` lists them. Read and video resume your latest file unless you name one.
+- Linux: `scripts/install_menu_entry.sh` adds the app to the applications menu, so it starts without a terminal. Right-click the entry for Reading, Video, Screen Miner or Lookup.
 - Screen Miner: hide the window to a slim tab on the screen edge (⇥ button or H). Click the tab to bring it back; drag it to move it. A lasso or global paste also brings it back.
 - Screen Miner: neural OCR (RapidOCR) that reads pixel game fonts such as Pokémon's. Install with `requirements-screen.txt`; Tesseract remains the fallback.
 - Screen Miner: *Type* button (or T) to type any text and translate it.
@@ -80,6 +81,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - A card is kept in the queue when its deck or note type is missing in Anki, instead of being refused.
 - The message after adding a card is short: word, translation and deck.
 - Desktop and Android: the app icon now shows a red bookmark on a page.
+- `immerse` (the linked script) and `run_immersion.bat` no longer keep a terminal open while the app runs, and closing the terminal leaves the app open. `immerse --terminal` keeps the old behaviour, with the log in the terminal. Otherwise start-up errors go to `launcher.log` in the logs folder.
 - Android, *Read*: the title in a book's top bar has its own line.
 - Android, *Listen*: a plain play/pause button, in the colour of the page's text, is always in the bottom right corner of the page. It replaces the ▶ in the top bar, and starts with the first sentence that begins on the page or goes on after a pause.
 - Android, *Listen*: tapping a word offers *Start audio here*, next to its translation.

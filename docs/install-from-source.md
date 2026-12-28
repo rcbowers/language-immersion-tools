@@ -30,9 +30,19 @@ pip install -r requirements-offline.txt   # only for language pairs without a do
 ```bash
 # Windows
 run_immersion.bat
-# any platform
+# Linux / macOS
+./run_immersion.sh
+# any platform, attached to the terminal
 python -m immersion_app.app
 ```
+
+On Linux, add the app to your applications menu to start it without a terminal. Right-click the entry to go straight to a mode. Run it again if you move the folder; `--remove` takes the entry away.
+
+```bash
+scripts/install_menu_entry.sh
+```
+
+`run_immersion.bat` and `run_immersion.sh` start the app without keeping a terminal open. If it doesn't appear, look at `launcher.log` in the `logs` folder of the [data folder](guide.md#data-storage).
 
 ## The `immerse` command
 
@@ -50,6 +60,8 @@ ln -s "$PWD/run_immersion.sh" ~/.local/bin/immerse
 | `immerse video [file]` (or `watch`) | Video; your latest video if no file is given |
 | `immerse lookup` | Lookup |
 | `immerse help` | The list of commands, in the terminal |
+
+With the linked script, the app opens and your prompt comes back; closing the terminal leaves the app open. Add `--terminal` to keep it attached and see its log there. The `pip` version always stays attached.
 
 See also the [command-line tools](command-line.md).
 
