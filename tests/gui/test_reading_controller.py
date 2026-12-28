@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QInputDialog, QMessageBox
 from epub_fixtures import make_epub  # noqa: F401 (fixture)
 
 from immersion_app.core.reading_layout import ReadingLayout, set_current_layout
+from immersion_app.gui.widgets.pdf_status_bar import PDFStatusBar
 from tests.gui.test_main_window_smoke import window  # noqa: F401 (fixture)
 
 
@@ -119,10 +120,11 @@ def test_copy_protected_and_damaged_files_are_explained(window, tmp_path, monkey
 
 
 @pytest.mark.parametrize("width", [900, 1100, 1366, 1900])
-def test_nothing_in_the_bar_is_cut_off(reader, qtbot, width):
-    reader.show()
-    bar = reader.pdf_status_bar
+def test_nothing_in_the_bar_is_cut_off(qtbot, width):
+    bar = PDFStatusBar()  # by itself: in the window, the layout decides its width
+    qtbot.addWidget(bar)
     bar.resize(width, bar.height())
+    bar.show()
     qtbot.waitUntil(lambda: bar.width() == width)
     controls = (bar.contents_button, bar.bookmark_button, bar.text_button, bar.complete_checkbox, bar.legend,
                 bar.instruction_label, bar.translation_mode_label, bar.anki_status_label)
@@ -132,4 +134,5 @@ def test_nothing_in_the_bar_is_cut_off(reader, qtbot, width):
         return len(shown) >= 6 and all(widget.width() >= widget.sizeHint().width() for widget in shown)
 
     qtbot.waitUntil(all_fit)
-    assert bar.instruction_label.isVisible() or width < 1366
+    needed = {type(widget).__name__ + " " + widget.text(): widget.sizeHint().width() for widget in controls if hasattr(widget, "text")}
+    assert bar.instruction_label.isVisible() or width < 1366, f"legend {bar.legend.sizeHint().width()}, {needed}"

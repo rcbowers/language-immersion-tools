@@ -130,7 +130,8 @@ def test_dropped_files_open_where_they_belong(known_user, monkeypatch, tmp_path)
     monkeypatch.setattr(known_user.workspace_controller, "open_path", lambda path: calls.append(("open", path)))
     monkeypatch.setattr(known_user.lookup_controller, "load_source", lambda path: calls.append(("lookup", path)))
     monkeypatch.setattr(known_user.video_controller, "load_subtitles", lambda path: calls.append(("subtitles", path)))
-    book, video, subtitles, other = (str(tmp_path / n) for n in ("a.EPUB", "b.mkv", "b.srt", "c.docx"))
+    # As Qt writes paths: with / on Windows too.
+    book, video, subtitles, other = ((tmp_path / n).as_posix() for n in ("a.EPUB", "b.mkv", "b.srt", "c.docx"))
     for path in (book, video, other):
         _drop(known_user, path)
     assert calls == [("open", book), ("open", video)]
