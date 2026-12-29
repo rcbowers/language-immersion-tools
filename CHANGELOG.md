@@ -120,6 +120,7 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 - Offline translation (MarianMT) runs through CTranslate2 when it is installed: about 4x faster per translation on CPU (a word ~0.03 s, a sentence ~0.25 s) and the model loads in about a second instead of 25-30 s, because torch and transformers are no longer imported. Each language pair is converted to int8 once on first use (about a minute, cached in the data folder under `models/ctranslate2`). int8 can word a short phrase slightly differently from the original model. Without `ctranslate2`, or if the conversion fails, the transformers/torch path is used as before.
 
 ### Fixed
+- The invisible Screen Miner can be resized: drag any edge or corner.
 - The window no longer grows past the edge of a small or strongly scaled screen when a book is open or words are being counted. In a narrow window the title is shortened, and the card counts and the translator's name give way.
 - *Words in a book or show*, *Activity* and *Help* open no taller than the screen, so their buttons stay in reach.
 - Video: messages no longer cover the subtitle.

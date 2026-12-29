@@ -1,8 +1,9 @@
 """Screen Miner controller flows and widgets, with fake OCR, translator and Anki."""
 
 import pytest
-from PySide6.QtCore import QObject, QPoint, QRect, Qt, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QPixmap
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent, QPixmap
+from PySide6.QtWidgets import QApplication
 
 from immersion_app.core.anki_service import AnkiService
 from immersion_app.core.screen_miner_settings import ScreenMinerSettings
@@ -377,3 +378,47 @@ def test_concealing_resizes_the_native_window_to_what_qt_paints(qtbot, monkeypat
 
     assert len(resizes) >= 2  # away and back, so Qt reconfigures the native window
     assert window.size() == size
+
+
+def test_invisible_window_is_resized_by_dragging_its_edges(app_parts, qtbot):
+    window = app_parts[0]
+    window.show()
+    assert not any(handle.isVisible() for handle in window.resize_edges.handles)  # the title bar's border does it
+    window.set_invisible(True)
+    window.setGeometry(100, 100, window.minimumWidth() + 100, 400)
+    window._set_hovered(True)
+    handles = {handle.edges: handle for handle in window.resize_edges.handles}
+    assert all(handle.isVisible() for handle in handles.values())
+
+    def drag(handle, x, y, leave=False):
+        def send(kind, point, button, buttons):
+            QApplication.sendEvent(handle, QMouseEvent(
+                kind, QPointF(handle.mapFromGlobal(point)), QPointF(point), button, buttons,
+                Qt.KeyboardModifier.NoModifier))
+        left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+        start = handle.mapToGlobal(handle.rect().center())
+        send(QEvent.Type.MouseButtonPress, start, left, left)
+        if leave:
+            QApplication.sendEvent(window, QEvent(QEvent.Type.Leave))
+            assert not window.concealed
+        send(QEvent.Type.MouseMove, start + QPoint(x, y), none, left)
+        send(QEvent.Type.MouseButtonRelease, start + QPoint(x, y), left, none)
+
+    before = window.geometry()
+    drag(handles[Qt.Edge.RightEdge | Qt.Edge.BottomEdge], 60, 40, leave=True)
+    assert window.geometry() == before.adjusted(0, 0, 60, 40)
+
+    before = window.geometry()
+    drag(handles[Qt.Edge.LeftEdge], 5000, 0)
+    assert window.width() == window.minimumWidth()
+    assert window.geometry().right() == before.right()  # the other side stays put
+
+    window.set_invisible(False)
+    assert not any(handle.isVisible() for handle in handles.values())
+
+
+def test_pasted_lines_are_joined(app_parts):
+    window, state = app_parts[0], app_parts[1]
+    QApplication.clipboard().setText("No creo que a nadie\nle importe eso.")
+    window.paste_requested.emit()
+    assert state.line == "No creo que a nadie le importe eso."

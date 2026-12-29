@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QKeySequence, QPainter, QShortcut
+from PySide6.QtGui import QCursor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QPlainTextEdit,
     QPushButton,
-    QSizeGrip,
     QStyle,
     QStyleOption,
     QVBoxLayout,
@@ -26,6 +25,7 @@ from immersion_app.core.mode import WorkspaceMode
 from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.line_icons import button_icon
 from immersion_app.gui.widgets.mode_switch_button import MODE_CHOICES, ModeSwitchButton
+from immersion_app.gui.widgets.resize_edges import ResizeEdges
 from immersion_app.gui.widgets.ruby_line import RubyLine
 
 
@@ -163,9 +163,9 @@ class ScreenMinerWindow(QWidget):
             shadow.setOffset(Theme.SCREEN_MINER_OVERLAY_SHADOW_OFFSET)
             shadow.setEnabled(False)
             widget.setGraphicsEffect(shadow)
-        # Stands in for the title bar's resize border; positioned outside the layout.
-        self.size_grip = QSizeGrip(self)
-        self.size_grip.hide()
+        # Stand in for the resize border of a window with a title bar.
+        self.resize_edges = ResizeEdges(self)
+        self.resize_edges.finished.connect(self._on_resized_by_hand)
 
     def _bind_shortcuts(self) -> None:
         def bind(keys: str, slot) -> QShortcut:
@@ -233,6 +233,7 @@ class ScreenMinerWindow(QWidget):
         if invisible == self._invisible:
             return
         self._invisible = invisible
+        self.resize_edges.set_enabled(invisible)
         was_visible, geometry = self.isVisible(), self.geometry()
         # Start over with a new native window: Cinnamon drops "always on top" for good if the
         # old one is hidden and shown again right away.
@@ -296,7 +297,12 @@ class ScreenMinerWindow(QWidget):
 
     def leaveEvent(self, event):
         super().leaveEvent(event)
-        self._set_hovered(False)
+        if not self.resize_edges.dragging:  # concealing would resize the window under the drag
+            self._set_hovered(False)
+
+    def _on_resized_by_hand(self) -> None:
+        self._grow_to_fit()  # a narrower window wraps its lines
+        self._set_hovered(self.isVisible() and self.geometry().contains(QCursor.pos()))
 
     def hideEvent(self, event):
         super().hideEvent(event)
@@ -317,8 +323,7 @@ class ScreenMinerWindow(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        size = self.size_grip.sizeHint()
-        self.size_grip.setGeometry(self.width() - size.width(), self.height() - size.height(), size.width(), size.height())
+        self.resize_edges.place()
 
     def apply_theme(self) -> None:
         self.lasso_button.setStyleSheet(Theme.get_button_style("primary"))
@@ -386,7 +391,6 @@ class ScreenMinerWindow(QWidget):
         self.status_label.setText(state.status)
         self.status_label.setStyleSheet(Theme.get_status_text_style(state.status_kind))
         self._set_shown(self.status_label, bool(state.status))
-        self.size_grip.setVisible(self._invisible and not self.concealed)
         self._apply_frame()
         self._apply_line_colors()
         self._grow_to_fit()

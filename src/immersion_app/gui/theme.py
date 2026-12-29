@@ -328,6 +328,8 @@ class Theme:
     SCREEN_MINER_TAB_HEIGHT = 96
     SCREEN_MINER_TAB_IDLE_OPACITY = 0.6
     SCREEN_MINER_BORDER_WIDTH = 3
+    RESIZE_EDGE_WIDTH = 8  # where a frameless window can be dragged to resize it
+    RESIZE_CORNER_SIZE = 16
     # Invisible scheme: the lines sit directly on whatever is behind the window.
     SCREEN_MINER_OVERLAY_TEXT = "#ffffff"
     SCREEN_MINER_OVERLAY_SELECTED = "#ffd54a"
