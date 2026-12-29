@@ -21,9 +21,9 @@ class ScreenMinerSettingsController(SettingsController):
         self.state = window.state
 
     def _screen_miner_values(self) -> dict:
-        return {"hotkey": self.settings.hotkey, "invisible": self.settings.invisible}
+        return {"hotkey": self.settings.hotkey, "invisible": self.settings.invisible, "screen_title": self.settings.title}
 
-    def show_dialog(self, _page: str = "") -> None:
+    def show_dialog(self, _page: str = "", _parent=None) -> None:
         if self._dialog is not None:
             return
         languages = [(code, get_language_label(code)) for code in list_language_codes()]
@@ -49,24 +49,26 @@ class ScreenMinerSettingsController(SettingsController):
         self.state.set_status(message, "error")
 
     def apply(self, values: dict) -> None:
-        own = {name: values[name] for name in ("hotkey", "invisible") if name in values}
+        own = {name: values[name] for name in ("hotkey", "invisible", "screen_title") if name in values}
         self.shared_controller.apply({name: value for name, value in values.items() if name not in own})
         self.window.apply_theme()
         if problem := self.apply_own(own):
             self.state.set_status(problem, "error")
 
     def apply_own(self, values: dict) -> str:
-        """Save the shortcut and the window style; returns what is wrong with the shortcut, or ""."""
+        """Save the shortcut, the window style and the title; returns what is wrong with the shortcut, or ""."""
         hotkey = values.get("hotkey") or self.settings.hotkey
         invisible = bool(values.get("invisible", self.settings.invisible))
+        title = str(values.get("screen_title", self.settings.title)).strip()
         problem = ""
         if hotkey != self.settings.hotkey:
             try:
                 parse_hotkey(hotkey)
             except ValueError as exc:
                 hotkey, problem = self.settings.hotkey, str(exc)
-        if (hotkey, invisible) != (self.settings.hotkey, self.settings.invisible):
-            self.settings.hotkey, self.settings.invisible = hotkey, invisible
+        own = self.settings
+        if (hotkey, invisible, title) != (own.hotkey, own.invisible, own.title):
+            own.hotkey, own.invisible, own.title = hotkey, invisible, title
             self.settings.save()
         if not problem:
             self.settings_applied.emit()

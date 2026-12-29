@@ -70,4 +70,7 @@ tasks.test {
     val counting = rootProject.file("../tests/fixtures/counting_parity.json")
     inputs.file(counting)
     systemProperty("counting.fixture", counting.path)
+    val log = rootProject.file("../tests/fixtures/log_parity.json")
+    inputs.file(log)
+    systemProperty("log.fixture", log.path)
 }

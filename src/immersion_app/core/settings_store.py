@@ -20,6 +20,8 @@ from .language_profiles import get_profile, load_profiles, switch_language
 from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
 from .reading_layout import FONTS, SPACINGS, TEXT_SIZES, WIDTHS, ReadingLayout
 from .shortcut_specs import clean_overrides, parse_overrides
+from .immersion_log.notes import PLACES
+from .immersion_log.target import LOG_DEFAULTS, SCREEN_IDLE_MINUTES, LogTarget, log_preferences, target_for
 from .known_words import LARGEST_LIMIT
 from .word_highlighter import DEFAULTS, HIGHLIGHTS, highlight_preferences
 from .user_data import TRANSLATION_MODES, default_user_data
@@ -61,6 +63,14 @@ def _limit(value) -> int:
     if not 0 <= limit <= LARGEST_LIMIT:
         raise ValueError(f"must be between 0 and {LARGEST_LIMIT}")
     return limit
+
+
+def _folder(value) -> str:
+    return str(Path(str(value).strip()).expanduser()) if str(value).strip() else ""
+
+
+def _lines(value) -> str:
+    return _text(str(value).replace("\\n", "\n"))
 
 
 def _theme(value: str) -> str:
@@ -109,6 +119,15 @@ SETTING_SPECS: dict[str, tuple[str, str, object, str]] = {
     "line-spacing": ("preferences", "reading_spacing", _choice(*SPACINGS), "Space between the lines of EPUB books"),
     "page-width": ("preferences", "reading_width", _choice(*WIDTHS), "Width of the text column in EPUB books"),
     "theme": ("preferences", "theme_mode", _theme, "Appearance theme id"),
+    "screen-idle": ("preferences", "screen_idle_minutes", lambda value: int(_choice(*map(str, SCREEN_IDLE_MINUTES))(value)),
+                    "Minutes that count as study time after a capture or lookup in Screen Miner"),
+    "log": ("preferences", "log_enabled", _bool, "Keep an immersion log for your notes (on/off)"),
+    "log-vault": ("preferences", "log_vault", _folder, "Obsidian vault, or another folder with Markdown notes"),
+    # Each language has its own; these are for the one being learned. Tables can only be chosen in the app.
+    "log-note": ("log", "note", _text, "Note the log goes to; may contain the date, as in Daily/{date:yyyy-MM-dd}.md"),
+    "log-place": ("log", "place", _choice(*(name for name, _label in PLACES)), "Where in the note: end, start or heading"),
+    "log-heading": ("log", "heading", lambda value: str(value).strip(), "Heading it goes under, with log-place=heading"),
+    "log-format": ("log", "template", _lines, "Text of a log, with placeholders; \\n starts a new line"),
     "shortcuts": ("preferences", "shortcuts", parse_overrides,
                   "Changed keyboard shortcuts, e.g. 'add-card=Ctrl+D find=Ctrl+G' (all others get their usual keys)"),
 }
@@ -145,14 +164,16 @@ def read_settings(path: Path | None = None) -> dict:
     defaults = default_user_data()
     prefs = {**defaults["preferences"], **(raw.get("preferences") if isinstance(raw.get("preferences"), dict) else {})}
     keep = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "check_updates", "pause_on_click", "theme_mode", "shortcuts",
-            *DEFAULTS, *ReadingLayout().to_preferences())
+            *DEFAULTS, *LOG_DEFAULTS, *ReadingLayout().to_preferences())
     prefs.update(ReadingLayout.from_preferences(prefs).to_preferences())
     prefs["shortcuts"] = clean_overrides(prefs["shortcuts"])
     prefs.update(highlight_preferences(prefs))
+    prefs.update(log_preferences(prefs))
     return {
         "anki": AnkiSettings.from_dict(raw.get("anki")).to_dict(),
         "anki_by_language": load_profiles(raw.get("anki_by_language")),
         "preferences": {name: prefs[name] for name in keep},
+        "log": target_for(prefs, prefs["learning_language"]).to_dict(),
     }
 
 
@@ -173,6 +194,11 @@ def update_settings(changes: dict[str, dict], path: Path | None = None) -> dict:
     if isinstance(changes.get("preferences"), dict):
         prefs = payload.get("preferences") if isinstance(payload.get("preferences"), dict) else {}
         payload["preferences"] = {**prefs, **changes["preferences"]}
+    if changes.get("log"):
+        prefs = payload.setdefault("preferences", {})
+        language = prefs.get("learning_language") or default_user_data()["preferences"]["learning_language"]
+        log_target = LogTarget.from_dict({**target_for(prefs, language).to_dict(), **changes["log"]})
+        prefs["log_targets"] = {**log_preferences(prefs)["log_targets"], language: log_target.to_dict()}
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_suffix(".tmp")
     temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -187,7 +213,7 @@ def anki_settings_for(language: str) -> dict:
 
 def apply_pairs(pairs: dict[str, object], path: Path | None = None) -> dict:
     """Validate CLI ``key -> value`` pairs, then save them. Raises ``ValueError`` before writing anything."""
-    changes: dict[str, dict] = {"anki": {}, "preferences": {}}
+    changes: dict[str, dict] = {"anki": {}, "preferences": {}, "log": {}}
     for key, value in pairs.items():
         section, field, parsed = parse_setting(key, value)
         changes[section][field] = parsed

@@ -66,3 +66,13 @@ def test_read_settings_fills_defaults(tmp_path):
     assert settings["anki"]["deck_name"] and settings["preferences"]["learning_language"] == "es"
     flat = store.flatten(settings)
     assert set(flat) == set(store.SETTING_SPECS)
+
+
+def test_the_log_settings_are_those_of_the_language(tmp_path):
+    path = tmp_path / "user.json"
+    store.apply_pairs({"learning-language": "ja", "log": "on", "log-note": "Daily/{date}.md", "log-format": r"a\nb", "screen-idle": "15"}, path)
+    saved = store.apply_pairs({"log-place": "heading"}, path)
+    assert saved["preferences"]["log_enabled"] is True and saved["preferences"]["screen_idle_minutes"] == 15
+    assert list(saved["preferences"]["log_targets"]) == ["ja"]
+    assert (saved["log"]["note"], saved["log"]["place"], saved["log"]["template"]) == ("Daily/{date}.md", "heading", "a\nb")
+    assert store.apply_pairs({"learning-language": "es"}, path)["log"]["note"] == "Immersion log.md"

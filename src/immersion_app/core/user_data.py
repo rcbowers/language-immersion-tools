@@ -16,6 +16,7 @@ from .language_profiles import load_profiles
 from .language_config import DEFAULT_LEARNING_LANGUAGE, DEFAULT_NATIVE_LANGUAGE, normalize_language_code
 from .paths import LEGACY_USER_STATE_PATH, USER_STATE_PATH
 from .word_highlighter import DEFAULTS, highlight_preferences
+from .immersion_log.target import LOG_DEFAULTS, log_preferences
 from .reading_layout import ReadingLayout
 from .shortcut_specs import clean_overrides
 
@@ -102,6 +103,7 @@ def default_user_data():
             "pause_on_click": True,
             "shortcuts": {},
             **DEFAULTS,
+            **copy.deepcopy(LOG_DEFAULTS),
             **ReadingLayout().to_preferences(),
         },
         "anki": AnkiSettings().to_dict(),
@@ -199,6 +201,7 @@ def load_user_data():
         "pause_on_click": bool(preferences.get("pause_on_click", True)),
         "shortcuts": clean_overrides(preferences.get("shortcuts")),
         **highlight_preferences(preferences),
+        **log_preferences(preferences),
         **ReadingLayout.from_preferences(preferences).to_preferences(),
     }
     payload["anki"] = AnkiSettings.from_dict(payload.get("anki")).to_dict()

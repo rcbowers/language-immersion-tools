@@ -18,6 +18,7 @@ from immersion_app.core.appearance_manager import available_themes
 from immersion_app.core.data_backup import is_damaged
 from immersion_app.core.deepl_key import read_deepl_key
 from immersion_app.core.language_config import get_language_label, list_language_codes
+from immersion_app.core.immersion_log.target import LOG_DEFAULTS, log_preferences
 from immersion_app.core.language_profiles import activate_profiles, get_profile, set_profile
 from immersion_app.core.paths import DATA_ROOT, USER_STATE_PATH
 from immersion_app.core.reading_layout import ReadingLayout
@@ -95,8 +96,8 @@ class SettingsController(QObject):
         disk = read_settings()
         prefs = self.user_data.get("preferences", {})
         names = ("learning_language", "native_language", "translation_mode", "prefetch_enabled", "auto_send_queue", "check_updates", "pause_on_click", "theme_mode", "shortcuts",
-                 *DEFAULTS, *ReadingLayout().to_preferences())
-        defaults = {"translation_mode": "auto", "pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "check_updates": True, "theme_mode": "light", "shortcuts": {}, **DEFAULTS, **ReadingLayout().to_preferences()}
+                 *DEFAULTS, *LOG_DEFAULTS, *ReadingLayout().to_preferences())
+        defaults = {"translation_mode": "auto", "pause_on_click": True, "prefetch_enabled": True, "auto_send_queue": True, "check_updates": True, "theme_mode": "light", "shortcuts": {}, **DEFAULTS, **LOG_DEFAULTS, **ReadingLayout().to_preferences()}
         same_prefs = all(disk["preferences"][name] == prefs.get(name, defaults.get(name)) for name in names)
         same_anki = (disk["anki"] == get_anki_settings().to_dict()
                      and disk["anki_by_language"] == self.user_data.get("anki_by_language", {}))
@@ -106,9 +107,9 @@ class SettingsController(QObject):
         return True
 
     # ---- dialog lifecycle --------------------------------------------
-    def show_dialog(self, page: str = "") -> None:
+    def show_dialog(self, page: str = "", parent=None) -> None:
         languages = [(code, get_language_label(code)) for code in list_language_codes()]
-        dialog = SettingsDialog(self.window, languages=languages, data_folder=str(DATA_ROOT))
+        dialog = SettingsDialog(parent or self.window, languages=languages, data_folder=str(DATA_ROOT))
         dialog.set_values(self.current_values())
         dialog.refresh_anki_requested.connect(lambda url: self._load_options(dialog, url))
         dialog.create_deck_requested.connect(lambda url, name: self._load_options(dialog, url, create_deck_name=name))
@@ -120,6 +121,7 @@ class SettingsController(QObject):
         dialog.apply_requested.connect(lambda: self._apply_open_dialog(dialog))
         dialog.finished.connect(lambda _result: self._forget(dialog))
         self.window.translation_setup_controller.bind(dialog)
+        self.window.immersion_log_controller.bind(dialog.log_panel)
         if page:
             dialog.show_page(page)
         self._dialog = dialog
@@ -152,6 +154,7 @@ class SettingsController(QObject):
             "theme_mode": prefs.get("theme_mode", "light"),
             "shortcuts": prefs.get("shortcuts", {}),
             **highlight_preferences(prefs),
+            **log_preferences(prefs),
             **ReadingLayout.from_preferences(prefs).to_preferences(),
             **self._screen_miner_values(),
         }
@@ -242,6 +245,7 @@ class SettingsController(QObject):
         if (highlights := highlight_preferences({**prefs, **values})) != highlight_preferences(prefs):
             prefs.update(highlights)
             self.window.word_highlights.rebuild()
+        prefs.update(log_preferences({**prefs, **values}))
         if "reading_font" in values:
             self.window.reading_controller.set_layout(ReadingLayout.from_preferences(values))
         if "hotkey" in values:

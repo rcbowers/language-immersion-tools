@@ -39,6 +39,21 @@ Added a card by mistake? *Undo* in the message that appears removes it again.
 
 The dot in the status bar fills in (●) when study time is being counted. It counts while Language Immersion Tools is the active window and you've touched the mouse or keyboard in the last 2 minutes, or while a video is playing. Otherwise it pauses. Looking into a file for 5 seconds or less isn't counted.
 
+Screen Miner can't see whether you are still playing or watching, so it estimates: each capture or lookup counts as 10 minutes, or less if another one follows sooner or you close Screen Miner. Change this in *Settings → Screen Miner*, and enter there what you're playing or watching to see its time under its own name in *Activity*.
+
+## Immersion log
+
+The app can write what you did into your notes: how long you studied, the books, videos and games with their pages and minutes, the words you added to Anki and the words you translated. It works with an Obsidian vault or any other folder with Markdown notes.
+
+1. Switch it on in *Settings → Immersion log*. Vaults that Obsidian knows on this computer are in the list; for another folder use *Browse…*. The log covers what you do from then on.
+2. Choose the note. Its name can contain the date, such as `Daily/{date:yyyy-MM-dd}.md`, and it is made if it doesn't exist. Logs go at the end, at the start or under a heading.
+3. Change the text format if you like. *Placeholders* lists what can be filled in. A line is left out when it has nothing to say.
+4. To fill in a table too, choose the note it is in and what goes in each column. Videos can have a table of their own.
+
+Then use *Tools → Log immersion* whenever you want: it drafts everything since the last log, you correct it, and *Save* adds it. Nothing is written before that. Activity from the last 7 days can be logged. The app only adds text, and keeps the last 50 notes as they were before in the `note-copies` folder of the [data folder](#data-storage).
+
+Each language has its own note, text format and tables. The Android app uses the same text format, but its log is separate: each covers what you did on that device. In Lookup mode words and cards are logged, but no time.
+
 ![Dark mode](screenshots/reader_dark.png)
 
 ## Anki

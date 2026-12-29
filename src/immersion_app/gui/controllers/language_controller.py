@@ -50,6 +50,7 @@ class LanguageController(QObject):
         window.mining_controller.clear_selection()
         window.screen_workspace_controller.controller.clear_line()
         window.mining_controller.set_languages(window.learning_language, window.native_language)
+        window.usage_tracker.set_language(window.learning_language)
         save_user_data(window.user_data)
         self._show()
 

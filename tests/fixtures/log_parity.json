@@ -1,0 +1,464 @@
+{
+ "add_to_note": [
+  {
+   "note": "",
+   "text": "NEW",
+   "place": "END",
+   "heading": "",
+   "result": "NEW\n"
+  },
+  {
+   "note": "a",
+   "text": "NEW",
+   "place": "END",
+   "heading": "",
+   "result": "a\n\nNEW\n"
+  },
+  {
+   "note": "a\n",
+   "text": "NEW",
+   "place": "END",
+   "heading": "",
+   "result": "a\n\nNEW\n"
+  },
+  {
+   "note": "a\n\n",
+   "text": "NEW",
+   "place": "END",
+   "heading": "",
+   "result": "a\n\nNEW\n"
+  },
+  {
+   "note": "a\n\n\n\n",
+   "text": "NEW",
+   "place": "END",
+   "heading": "",
+   "result": "a\n\n\n\nNEW\n"
+  },
+  {
+   "note": "a\r\nb\r\n",
+   "text": "1\n2",
+   "place": "END",
+   "heading": "",
+   "result": "a\r\nb\r\n\r\n1\r\n2\r\n"
+  },
+  {
+   "note": "",
+   "text": "NEW",
+   "place": "START",
+   "heading": "",
+   "result": "NEW\n"
+  },
+  {
+   "note": "a\n",
+   "text": "NEW",
+   "place": "START",
+   "heading": "",
+   "result": "NEW\n\na\n"
+  },
+  {
+   "note": "---\ntags: [x]\n---\na",
+   "text": "NEW",
+   "place": "START",
+   "heading": "",
+   "result": "---\ntags: [x]\n---\n\nNEW\n\na"
+  },
+  {
+   "note": "---\ntags: [x]\n---\n\n# a\n",
+   "text": "NEW",
+   "place": "START",
+   "heading": "",
+   "result": "---\ntags: [x]\n---\n\nNEW\n\n# a\n"
+  },
+  {
+   "note": "---\na\n",
+   "text": "NEW",
+   "place": "START",
+   "heading": "",
+   "result": "NEW\n\n---\na\n"
+  },
+  {
+   "note": "﻿---\nx: 1\n---\na",
+   "text": "NEW",
+   "place": "START",
+   "heading": "",
+   "result": "﻿---\nx: 1\n---\n\nNEW\n\na"
+  },
+  {
+   "note": "---\r\nx: 1\r\n---\r\na\r\n",
+   "text": "NEW",
+   "place": "START",
+   "heading": "",
+   "result": "---\r\nx: 1\r\n---\r\n\r\nNEW\r\n\r\na\r\n"
+  },
+  {
+   "note": "# Log\n\nold\n\n### Deeper\ntext\n\n\n# Next\nmore\n",
+   "text": "NEW",
+   "place": "HEADING",
+   "heading": "Log",
+   "result": "# Log\n\nold\n\n### Deeper\ntext\n\nNEW\n\n\n# Next\nmore\n"
+  },
+  {
+   "note": "# Log\n# Next",
+   "text": "NEW",
+   "place": "HEADING",
+   "heading": "Log",
+   "result": "# Log\n\nNEW\n\n# Next"
+  },
+  {
+   "note": "a\n## log ##",
+   "text": "NEW",
+   "place": "HEADING",
+   "heading": "Log",
+   "result": "a\n## log ##\n\nNEW\n"
+  },
+  {
+   "note": "# Log\n\n## Log\n",
+   "text": "NEW",
+   "place": "HEADING",
+   "heading": "## Log",
+   "result": "# Log\n\n## Log\n\nNEW\n"
+  },
+  {
+   "note": "# Log\n```\n# Next\n```\n",
+   "text": "NEW",
+   "place": "HEADING",
+   "heading": "Log",
+   "result": "# Log\n```\n# Next\n```\n\nNEW\n"
+  },
+  {
+   "note": "```\n# Log\n```\n#Log\n",
+   "text": "NEW",
+   "place": "HEADING",
+   "heading": "Log",
+   "error": "no heading \"Log\""
+  },
+  {
+   "note": "# Log\n## Log\n",
+   "text": "NEW",
+   "place": "HEADING",
+   "heading": "Log",
+   "error": "2 headings"
+  },
+  {
+   "note": "# Log\n",
+   "text": "NEW",
+   "place": "HEADING",
+   "heading": " # ",
+   "error": "Choose a heading"
+  }
+ ],
+ "new_note": [
+  {
+   "place": "HEADING",
+   "heading": "### Log",
+   "text": "NEW",
+   "result": "### Log\n\nNEW\n"
+  },
+  {
+   "place": "HEADING",
+   "heading": "Log",
+   "text": "NEW",
+   "result": "# Log\n\nNEW\n"
+  },
+  {
+   "place": "END",
+   "heading": "",
+   "text": "NEW",
+   "result": "NEW\n"
+  }
+ ],
+ "paths": [
+  {
+   "path": " /Daily//a.md ",
+   "result": [
+    "Daily",
+    "a.md"
+   ]
+  },
+  {
+   "path": "v1.2",
+   "result": [
+    "v1.2.md"
+   ]
+  },
+  {
+   "path": "",
+   "error": true
+  },
+  {
+   "path": "/",
+   "error": true
+  },
+  {
+   "path": "../a.md",
+   "error": true
+  }
+ ],
+ "tables": [
+  {
+   "note": "---\ncreated: 2026-11-19\n---\n\n```dataviewjs\n| Date | Content | Type |\n| ---- | ------- | ---- |\n```\n\n## Progress Log\n- `Type`: `pages` / `watching`\n\n**Reading**:\n\n| Date       | Content | Type  |\n| ---------- | ------- | ----- |\n| 2026-10-25 | HP3     | a \\| b |\n\n**Watching**:\n\n| Date | Content | Type |\n| ---- | ------- | ---- |\n\n## Related\n- [[Goals#A|Goals]]",
+   "tables": [
+    {
+     "label": "Reading",
+     "columns": [
+      "Date",
+      "Content",
+      "Type"
+     ]
+    },
+    {
+     "label": "Watching",
+     "columns": [
+      "Date",
+      "Content",
+      "Type"
+     ]
+    }
+   ]
+  },
+  {
+   "note": "# One\na | b\n:-- | --:\n1 | 2\ntext\n\n> [!note]\n> Mine:\n>\n> | c |\n> |---|",
+   "tables": [
+    {
+     "label": "One",
+     "columns": [
+      "a",
+      "b"
+     ]
+    },
+    {
+     "label": "Mine",
+     "columns": [
+      "c"
+     ]
+    }
+   ]
+  },
+  {
+   "note": "a | b\nc | d\n\n    | a |\n    | - |\n",
+   "tables": []
+  },
+  {
+   "note": "- ```\n  | a |\n  | - |\n  ```\n",
+   "tables": []
+  },
+  {
+   "note": ">     | a |\n>     | - |\n",
+   "tables": []
+  },
+  {
+   "note": ">    | a |\n>    | - |\n",
+   "tables": [
+    {
+     "label": "",
+     "columns": [
+      "a"
+     ]
+    }
+   ]
+  }
+ ],
+ "add_rows": [
+  {
+   "note": "---\ncreated: 2026-11-19\n---\n\n```dataviewjs\n| Date | Content | Type |\n| ---- | ------- | ---- |\n```\n\n## Progress Log\n- `Type`: `pages` / `watching`\n\n**Reading**:\n\n| Date       | Content | Type  |\n| ---------- | ------- | ----- |\n| 2026-10-25 | HP3     | a \\| b |\n\n**Watching**:\n\n| Date | Content | Type |\n| ---- | ------- | ---- |\n\n## Related\n- [[Goals#A|Goals]]",
+   "label": "Reading",
+   "columns": [
+    "Date",
+    "Content",
+    "Type"
+   ],
+   "rows": "| 2026-12-27 | Cien años | x |",
+   "top": false,
+   "result": "---\ncreated: 2026-11-19\n---\n\n```dataviewjs\n| Date | Content | Type |\n| ---- | ------- | ---- |\n```\n\n## Progress Log\n- `Type`: `pages` / `watching`\n\n**Reading**:\n\n| Date       | Content | Type  |\n| ---------- | ------- | ----- |\n| 2026-10-25 | HP3     | a \\| b |\n| 2026-12-27 | Cien años | x |\n\n**Watching**:\n\n| Date | Content | Type |\n| ---- | ------- | ---- |\n\n## Related\n- [[Goals#A|Goals]]"
+  },
+  {
+   "note": "---\ncreated: 2026-11-19\n---\n\n```dataviewjs\n| Date | Content | Type |\n| ---- | ------- | ---- |\n```\n\n## Progress Log\n- `Type`: `pages` / `watching`\n\n**Reading**:\n\n| Date       | Content | Type  |\n| ---------- | ------- | ----- |\n| 2026-10-25 | HP3     | a \\| b |\n\n**Watching**:\n\n| Date | Content | Type |\n| ---- | ------- | ---- |\n\n## Related\n- [[Goals#A|Goals]]",
+   "label": "Reading",
+   "columns": [
+    "Date",
+    "Content",
+    "Type"
+   ],
+   "rows": "| 2026-12-27 | Cien años | x |",
+   "top": true,
+   "result": "---\ncreated: 2026-11-19\n---\n\n```dataviewjs\n| Date | Content | Type |\n| ---- | ------- | ---- |\n```\n\n## Progress Log\n- `Type`: `pages` / `watching`\n\n**Reading**:\n\n| Date       | Content | Type  |\n| ---------- | ------- | ----- |\n| 2026-12-27 | Cien años | x |\n| 2026-10-25 | HP3     | a \\| b |\n\n**Watching**:\n\n| Date | Content | Type |\n| ---- | ------- | ---- |\n\n## Related\n- [[Goals#A|Goals]]"
+  },
+  {
+   "note": "---\ncreated: 2026-11-19\n---\n\n```dataviewjs\n| Date | Content | Type |\n| ---- | ------- | ---- |\n```\n\n## Progress Log\n- `Type`: `pages` / `watching`\n\n**Reading**:\n\n| Date       | Content | Type  |\n| ---------- | ------- | ----- |\n| 2026-10-25 | HP3     | a \\| b |\n\n**Watching**:\n\n| Date | Content | Type |\n| ---- | ------- | ---- |\n\n## Related\n- [[Goals#A|Goals]]",
+   "label": "Watching",
+   "columns": [
+    "Date",
+    "Content",
+    "Type"
+   ],
+   "rows": "| 2026-12-27 | Cien años | x |",
+   "top": false,
+   "result": "---\ncreated: 2026-11-19\n---\n\n```dataviewjs\n| Date | Content | Type |\n| ---- | ------- | ---- |\n```\n\n## Progress Log\n- `Type`: `pages` / `watching`\n\n**Reading**:\n\n| Date       | Content | Type  |\n| ---------- | ------- | ----- |\n| 2026-10-25 | HP3     | a \\| b |\n\n**Watching**:\n\n| Date | Content | Type |\n| ---- | ------- | ---- |\n| 2026-12-27 | Cien años | x |\n\n## Related\n- [[Goals#A|Goals]]"
+  },
+  {
+   "note": "| a |\r\n| - |\r\n| 1 |\r\n\r\nb",
+   "label": "",
+   "columns": [
+    "a"
+   ],
+   "rows": "| 2 |\n| 3 |",
+   "top": false,
+   "result": "| a |\r\n| - |\r\n| 1 |\r\n| 2 |\r\n| 3 |\r\n\r\nb"
+  },
+  {
+   "note": "> Mine:\n>\n> | c |\n> |---|",
+   "label": "Mine",
+   "columns": [
+    "c"
+   ],
+   "rows": "| 1 |\n| 2 |\n",
+   "top": false,
+   "result": "> Mine:\n>\n> | c |\n> |---|\n> | 1 |\n> | 2 |"
+  },
+  {
+   "note": "---\ncreated: 2026-11-19\n---\n\n```dataviewjs\n| Date | Content | Type |\n| ---- | ------- | ---- |\n```\n\n## Progress Log\n- `Type`: `pages` / `watching`\n\n**Books**:\n\n| Date       | Content | Type  |\n| ---------- | ------- | ----- |\n| 2026-10-25 | HP3     | a \\| b |\n\n**Watching**:\n\n| Date | Content | Type |\n| ---- | ------- | ---- |\n\n## Related\n- [[Goals#A|Goals]]",
+   "label": "Reading",
+   "columns": [
+    "Date",
+    "Content",
+    "Type"
+   ],
+   "rows": "| 2026-12-27 | Cien años | x |",
+   "top": false,
+   "error": "is gone"
+  },
+  {
+   "note": "---\ncreated: 2026-11-19\n---\n\n```dataviewjs\n| Date | Content | Type |\n| ---- | ------- | ---- |\n```\n\n## Progress Log\n- `Type`: `pages` / `watching`\n\n**Reading**:\n\n| Date       | Content | Type  |\n| ---------- | ------- | ----- |\n| 2026-10-25 | HP3     | a \\| b |\n\n**Reading**:\n\n| Date | Content | Type |\n| ---- | ------- | ---- |\n\n## Related\n- [[Goals#A|Goals]]",
+   "label": "Reading",
+   "columns": [
+    "Date",
+    "Content",
+    "Type"
+   ],
+   "rows": "| 2026-12-27 | Cien años | x |",
+   "top": false,
+   "error": "2 tables"
+  }
+ ],
+ "dates": {
+  "day": "2026-12-07",
+  "texts": [
+   [
+    "Daily/{date:yyyy-MM-dd}.md",
+    "Daily/2026-12-07.md"
+   ],
+   [
+    "{date:YYYY/MM/YYYY-MM-DD} {date}",
+    "2026/12/2026-12-07 2026-12-07"
+   ],
+   [
+    "{date:d MMMM yyyy}",
+    "7 December 2026"
+   ],
+   [
+    "{date:yyyy'-W 'M}",
+    "2026-W 12"
+   ],
+   [
+    "{date:nope} {other}",
+    "{date:nope} {other}"
+   ],
+   [
+    "{date:HH:mm}",
+    "{date:HH:mm}"
+   ]
+  ]
+ },
+ "page_ranges": [
+  [
+   [
+    1,
+    2,
+    9
+   ],
+   "1-2, 9"
+  ],
+  [
+   [
+    3
+   ],
+   "3"
+  ],
+  [
+   [
+    5,
+    4,
+    3
+   ],
+   "3-5"
+  ],
+  [
+   [],
+   ""
+  ]
+ ],
+ "drafts": [
+  {
+   "day": "2026-12-27",
+   "language": "Spanish",
+   "materials": [
+    {
+     "title": "Cien años  de soledad {added} | fin",
+     "seconds": 2100,
+     "pages": [
+      112,
+      113,
+      114
+     ],
+     "added": [
+      "balsa"
+     ],
+     "translated": [
+      "balsa",
+      "orilla"
+     ]
+    },
+    {
+     "title": "HP3",
+     "seconds": 420,
+     "pages": [
+      9
+     ],
+     "added": [
+      "náufrago"
+     ],
+     "translated": [
+      "náufrago",
+      "Balsa"
+     ]
+    }
+   ],
+   "templates": [
+    [
+     "## {date:yyyy-MM-dd} {language}\nTime: {time} {minutes}\nMaterial: {material}\nPhotos: {photos}\nAdded ({added count}): {added}\nTranslated ({translated count}): {translated}\n{unknown}\n",
+     "## 2026-12-27 Spanish\nTime: 42 min 42\nMaterial: Cien años de soledad {added} | fin, pages 112-114 (3 pages, 35 min)\nMaterial: HP3, page 9 (1 page, 7 min)\nAdded (2): balsa, náufrago\nTranslated (3): balsa, orilla, náufrago\n{unknown}\n"
+    ],
+    [
+     "- {book}: {pages} ({page count}, {book minutes})",
+     "- Cien años de soledad {added} | fin: 112-114 (3, 35)\n- HP3: 9 (1, 7)"
+    ]
+   ],
+   "cells": [
+    "DATE",
+    "LANGUAGE",
+    "TITLE",
+    "UNIT",
+    "PAGE_COUNT",
+    "PAGES",
+    "MINUTES",
+    "ADDED",
+    "ADDED_COUNT",
+    "TRANSLATED",
+    "TRANSLATED_COUNT",
+    "BLANK"
+   ],
+   "rows": "| 2026-12-27 | Spanish | Cien años de soledad {added} \\| fin | pages | 3 | 112-114 | 35 | balsa | 1 | balsa, orilla | 2 |  |\n| 2026-12-27 | Spanish | HP3 | pages | 1 | 9 | 7 | náufrago | 1 | náufrago, Balsa | 2 |  |"
+  }
+ ]
+}

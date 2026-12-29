@@ -58,7 +58,7 @@ def format_settings(settings: dict) -> str:
     for key, value in rows.items():
         if isinstance(value, dict):
             value = [f"{name}={keys}" for name, keys in value.items()]
-        shown = " ".join(value) if isinstance(value, list) else value
+        shown = " ".join(value) if isinstance(value, list) else str(value).replace("\n", "\\n")
         lines.append(f"  {key.ljust(width)}  {shown}")
     return "\n".join(lines)
 

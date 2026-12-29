@@ -65,6 +65,7 @@ from immersion_app.gui.controllers.generate_content_controller import GenerateCo
 from immersion_app.gui.controllers.player_controller import PlayerController
 from immersion_app.gui.controllers.popover_controller import PopoverController
 from immersion_app.gui.controllers.queue_controller import QueueController
+from immersion_app.gui.controllers.immersion_log_controller import ImmersionLogController
 from immersion_app.gui.controllers.language_controller import LanguageController
 from immersion_app.gui.controllers.reading_controller import ReadingController
 from immersion_app.gui.controllers.settings_controller import SettingsController
@@ -214,6 +215,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.appearance_manager.appearance_changed.connect(self._on_appearance_changed)
         self.screen_workspace_controller = ScreenWorkspaceController(self)
         self.mode_switch_controller = ModeSwitchController(self)
+        self.immersion_log_controller = ImmersionLogController(self, self.thread_pool)
         self.anki_setup_controller = AnkiSetupController(self, self.anki_service, self.thread_pool)
         self.anki_setup_controller.settings_requested.connect(lambda: self._open_settings("anki"))
         self.queue_controller = QueueController(self, self.anki_service, self.anki_setup_controller)
@@ -341,6 +343,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         tools.space_sentences_requested.connect(self.generate_content_controller.space_out_sentences)
         tools.words_requested.connect(self.words_controller.open_current)
         tools.queue_requested.connect(self.queue_controller.show)
+        tools.log_requested.connect(self.immersion_log_controller.open)
         tools.theme_toggle_requested.connect(self.appearance_manager.toggle_mode)
 
     def _connect_reading(self):
@@ -639,6 +642,7 @@ class UnifiedSentenceMinerWindow(QMainWindow):
         self.anki_service.stop_watching()
         # Finalize usage time session before closing
         self.usage_tracker.finalize_current_session()
+        self.immersion_log_controller.flush()
         self._persist_session()
         self.generate_content_controller.cancel()
         self.words_controller.shutdown()

@@ -53,6 +53,7 @@ class ActivityAnalyticsManager(QObject):
         open_total = sum(session.open_seconds for session in sessions)
         pdf_active = sum(session.active_seconds for session in sessions if session.file_type in PAGE_FILE_TYPES)
         video_active = sum(session.active_seconds for session in sessions if session.file_type == "video")
+        screen_active = sum(session.active_seconds for session in sessions if session.file_type == "screen")
         pdf_pages = sum(session.pages_advanced for session in sessions)
         video_minutes = sum(session.minutes_advanced for session in sessions)
 
@@ -85,6 +86,12 @@ class ActivityAnalyticsManager(QObject):
                     "label": "Video",
                     "active_seconds": video_active,
                     "percentage": self._percentage(video_active, active_total),
+                },
+                {
+                    "file_type": "screen",
+                    "label": "Screen Miner",
+                    "active_seconds": screen_active,
+                    "percentage": self._percentage(screen_active, active_total),
                 },
             ],
             "efficiency": {

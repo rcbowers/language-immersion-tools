@@ -190,7 +190,7 @@ class ActivityAnalyticsDialog(QDialog):
 
         row = QHBoxLayout()
         row.setSpacing(16)
-        self.mode_split_section = AnalyticsSection("Reading and video")
+        self.mode_split_section = AnalyticsSection("How you studied")
         self.mode_split_body = self.mode_split_section.body_layout
         self.mode_split_body.setSpacing(8)
 
@@ -368,6 +368,8 @@ class ActivityAnalyticsDialog(QDialog):
     def _source_subtitle(source: dict) -> str:
         if source.get("file_type") in ("pdf", "epub"):
             detail = f"{int(source.get('pages_advanced', 0))} pages"
+        elif source.get("file_type") == "screen":
+            return "With Screen Miner"
         else:
             detail = f"{_format_minutes(source.get('minutes_advanced', 0.0))} of video"
         # Files studied before the app counted pages and minutes have only part of them.

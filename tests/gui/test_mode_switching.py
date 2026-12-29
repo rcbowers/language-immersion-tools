@@ -73,7 +73,7 @@ def test_reading_to_screen_miner_and_back_resumes_the_page(qtbot, app, book):
     screen = app.screen_workspace_controller.window
     app.command_bar.mode_requested.emit(WorkspaceMode.SCREEN)
     assert screen.isVisible() and not app.isVisible()
-    assert app.usage_tracker._current_file_path == ""  # not counted as reading time
+    assert app.usage_tracker.current_source[1] == "screen"  # not counted as reading time
 
     screen.mode_requested.emit(WorkspaceMode.PDF)
     assert app.isVisible() and not screen.isVisible()

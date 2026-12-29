@@ -23,6 +23,7 @@ class ScreenWorkspaceController(QObject):
         self.state = ScreenMinerState(self)
         self.window = ScreenMinerWindow(self.state)
         self.tab = ScreenMinerTab()
+        self._title = ""  # what the study time is counted for
         self._collapsed_geometry = None  # where to put the window back; set while collapsed
         self.controller = ScreenMinerController(
             self.window, self.state, ocr=ScreenOcr(),
@@ -34,6 +35,7 @@ class ScreenWorkspaceController(QObject):
             self.window, window.user_data, window.anki_service, self.settings,
             shared_controller=window.settings_controller, thread_pool=window.thread_pool, parent=self,
         )
+        self.controller.line_requested.connect(window.usage_tracker.record_activity)
         self.hotkey = GlobalHotkey(self)
         self.hotkey.triggered.connect(self.controller.start_lasso)
         self.paste_hotkey = GlobalHotkey(self)
@@ -59,11 +61,16 @@ class ScreenWorkspaceController(QObject):
         self.window.set_invisible(self.settings.invisible)  # before it is shown, or it would flicker
         self.window.show()
         self.main_window.hide()
+        self._title = self.settings.title
+        self.main_window.usage_tracker.on_screen_started(self._title)
         self.apply_settings()
 
     def apply_settings(self):
         if not self._active:  # changed in the main window; ``enter`` applies them
             return
+        if self.settings.title != self._title:
+            self._title = self.settings.title
+            self.main_window.usage_tracker.on_screen_started(self._title)
         self.window.set_invisible(self.settings.invisible)
         self.controller.clear_line()
         problem = capture_problem()

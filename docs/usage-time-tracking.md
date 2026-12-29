@@ -18,6 +18,9 @@ How Language Immersion Tools decides what counts as study time. The user-facing 
 - **Segment**: a run of activity inside a file context. Each activity timestamp contributes a ±60 s window, and overlapping windows are merged. A segment closes after **120 s without activity** (`IDLE_TIMEOUT_SECONDS`) or when the file context ends. The next activity on the same file starts a new segment, so tracking always resumes after a break.
 - **Session record**: each closed segment is appended to `user_data["usage_time"]["sessions"]` with `duration_seconds` (merged active time), start/end location, and pages or minutes advanced. A segment that crosses local midnight is split into one record per day, so "today" totals are correct.
 - **Focus**: activity only counts while Language Immersion Tools is the active application (`QGuiApplication.applicationStateChanged`). Any Language Immersion Tools window counts, including dialogs and the translation popover. Losing focus marks the indicator idle immediately.
+- **Screen Miner** (`on_screen_started`): the game or video is in another window, so the focus is ignored and a segment closes `screen_idle_minutes` (10 by default) after the last capture, lookup or input in the app's windows. Its `file_type` is `screen`, its path `screen:<title>`.
+- **Checkpoint**: `checkpoint()` saves the time until now and goes on counting. `set_language()` does this too, because each record carries its language.
+- **For the immersion log**: `time_recorded` gives each record with the pages that were read, which are those that were open for 8 active seconds.
 - **Indicator refresh**: on every activity and focus change, plus a 5 s timer for the idle transition.
 
 ## What counts as activity
@@ -31,7 +34,7 @@ Counts:
 Does **not** count:
 - background pre-translation of the page's words (`visible=False`)
 - selection resets, page renders, loading a file
-- anything while another application is focused
+- anything while another application is focused (except in Screen Miner)
 
 ## Progress metadata
 

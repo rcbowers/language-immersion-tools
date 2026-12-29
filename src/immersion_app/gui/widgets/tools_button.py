@@ -9,6 +9,7 @@ from immersion_app.gui.theme import Theme
 class ToolsButton(QPushButton):
     space_sentences_requested = Signal()
     words_requested = Signal()
+    log_requested = Signal()
     queue_requested = Signal()
     theme_toggle_requested = Signal()
     report_requested = Signal()
@@ -25,6 +26,9 @@ class ToolsButton(QPushButton):
         self.space_action.setToolTip(
             "Make a copy of a PDF or EPUB with space between the sentences, to read dense text one sentence at a time")
         self.space_action.triggered.connect(lambda _checked=False: self.space_sentences_requested.emit())
+        self.log_action = self.menu_widget.addAction("Log immersion…")
+        self.log_action.setToolTip("Write what you read, watched and learned into a note, such as one in Obsidian")
+        self.log_action.triggered.connect(lambda _checked=False: self.log_requested.emit())
         self.queue_action = self.menu_widget.addAction("")
         self.queue_action.triggered.connect(lambda _checked=False: self.queue_requested.emit())
         self.set_queue_count(0)

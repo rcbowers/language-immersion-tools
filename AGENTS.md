@@ -222,6 +222,12 @@ These services have been extracted from `main_window.py` and exist in `core/`:
 - Tests send real touch events with `tests/gui/touch_helpers.py`.
 - Form dropdowns use `NoScrollComboBox`; style `SettingsDialog` widgets through `_style()` so *Apply* can restyle them.
 
+### Study time and the immersion log
+
+- `UsageTimeTracker` is the only thing that measures time; see `docs/usage-time-tracking.md`. In Screen Miner it ignores the focus and has a longer idle limit.
+- `core/immersion_log/` ports the Android log: `activity.py` keeps what isn't logged (`ImmersionRecord`), `draft.py` fills the template and table cells, `notes.py` and `tables.py` edit Markdown as text in, text out and may only insert, `vault.py` reads and writes the folder. Both sides test against `tests/fixtures/log_parity.json`: change where text goes, dates or placeholders on both sides, and add the case there.
+- `ImmersionLogController` feeds the record, runs *Tools → Log immersion* and does the disk work for `LogSettingsPanel`. A note or table counts as logged only after it was written (`mark_done`), so a retry never writes twice. A new way to look up a word needs a `word_looked_up` signal connected there.
+
 ### Android app (`android/`)
 
 - Kotlin, separate from the Python code. `android/core` has no Android imports and holds the logic (`MiningSession`, `PageText`, `Cards.kt`, `CardWriter.kt`); `android/app` holds the Compose screens, camera, ML Kit and AnkiDroid.

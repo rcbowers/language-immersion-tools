@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QThreadPool
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QThreadPool, Signal
 from PySide6.QtGui import QCursor, QGuiApplication, QPixmap
 
 from immersion_app.core.capture_support import capture_problem
@@ -29,6 +29,9 @@ def pixmap_to_png(pixmap: QPixmap) -> bytes:
 
 class ScreenMinerController(QObject):
     """``preferences()`` returns the current language/translation-mode dict."""
+
+    line_requested = Signal()  # the user captured, pasted or typed something
+    word_looked_up = Signal(str, str)  # (word or phrase, its language)
 
     def __init__(
         self,
@@ -115,6 +118,7 @@ class ScreenMinerController(QObject):
         self.read_image(pixmap_to_png(pixmap))
 
     def read_image(self, png: bytes) -> None:
+        self.line_requested.emit()
         self._new_line()
         language = self._language()
         self.state.begin_capture()
@@ -131,6 +135,7 @@ class ScreenMinerController(QObject):
         if not line:
             self.state.set_status("There is no text on the clipboard.", "warning")
             return
+        self.line_requested.emit()
         self.state.set_collapsed(False)
         language = self._language()
         self._new_line()
@@ -210,6 +215,7 @@ class ScreenMinerController(QObject):
         if not line or (line == self.state.line and not typed):
             self.state.set_editing(False)
             return
+        self.line_requested.emit()
         language = self._language() if typed else self.state.language
         split_lines = typed or self.state.split_lines
         self._new_line()
@@ -244,6 +250,7 @@ class ScreenMinerController(QObject):
         if capture_id != self._capture_id:
             return
         self._glosses[query] = gloss
+        self.word_looked_up.emit(query, self.state.language)
         if request_id == self._gloss_request:
             self.state.set_gloss(gloss)
             self._resume_add()

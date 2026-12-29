@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 class MiningController(QObject):
     editing_started = Signal()
+    word_looked_up = Signal(str)
     editing_finished = Signal()
 
     def __init__(self, window, selection_state, translation_service, anki_service, anki_analytics, parent=None):
@@ -55,6 +56,7 @@ class MiningController(QObject):
         cached = self.translation_service.cached_translation(text)
         if cached is not None:
             self.selection.set_translation(cached)
+            self.word_looked_up.emit(text)
             self.translation_service.alternatives_async(text)
             return
         request_id = self.translation_service.translate_async(text, visible=True)
@@ -202,6 +204,7 @@ class MiningController(QObject):
         if source_text != self._pending_translation_text:
             return
         self.selection.set_translation(translated_text)
+        self.word_looked_up.emit(source_text)
 
     def _on_translation_failed(self, request_id: int, source_text: str, error_message: str, visible: bool):
         if not visible:

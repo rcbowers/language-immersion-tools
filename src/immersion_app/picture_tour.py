@@ -152,7 +152,7 @@ class _Tour:
             self.step("06_video", self.watch)
             self.step("07_video_word", self.click_subtitle)
         self.step("08_lookup", self.look_up)
-        for page in ("general", "reading", "translation", "anki"):
+        for page in ("general", "reading", "translation", "anki", "log"):
             self.step(f"09_settings_{page}", lambda page=page: self.settings(page))
         self.step("10_help", self.help)
         self.step("11_screen_miner", self.screen_miner)

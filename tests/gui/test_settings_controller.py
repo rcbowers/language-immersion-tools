@@ -153,7 +153,8 @@ def _disk(monkeypatch, anki_values=None, **prefs):
                         "prefetch_enabled": True, "translation_mode": "auto", "auto_send_queue": True, "check_updates": True, "pause_on_click": True, "highlight_words": "targets", "highlight_skip_common": 0,
                         "theme_mode": "light", "shortcuts": {},
                         "reading_text_size": 100, "reading_font": "book", "reading_spacing": "book",
-                        "reading_width": "wide", **prefs},
+                        "reading_width": "wide",
+                        "log_enabled": False, "log_vault": "", "log_targets": {}, "screen_idle_minutes": 10, **prefs},
     }
     monkeypatch.setattr(sc, "read_settings", lambda: settings)
     monkeypatch.setattr(sc, "flush_user_data", lambda timeout_ms=0: None)

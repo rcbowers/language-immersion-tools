@@ -16,6 +16,9 @@ from immersion_app.core.user_data import save_user_data
 IDLE_TIMEOUT_SECONDS = 120
 SHORTEST_SESSION_SECONDS = 5  # a glance at a file, up to this long, isn't study time
 STATUS_CHECK_INTERVAL_MS = 5000
+SCREEN = "screen"  # the file type of what is mined with Screen Miner
+SCREEN_IDLE_MINUTES = 10
+SHORTEST_PAGE_SECONDS = 8  # a page that was only passed wasn't read
 
 
 class UsageTimeTracker(QObject):
@@ -30,12 +33,16 @@ class UsageTimeTracker(QObject):
     Each finished segment is saved as one session record (split at local
     midnight), and the next activity on the same file starts a new segment.
     Time in other windows isn't counted.
+
+    Screen Miner is different, because the game or video is in another window: the focus doesn't matter, and a
+    segment ends ``screen_idle_minutes`` after the last capture or lookup.
     """
 
     session_started = Signal(str, str)  # (file_path, file_type)
     session_ended = Signal(str, int)  # (file_path, duration_seconds)
     stats_updated = Signal(int, int)  # (today_seconds, total_seconds)
     active_status_changed = Signal(bool)  # (is_active)
+    time_recorded = Signal(object, object)  # (session record, the 1-based pages that were read)
 
     def __init__(self, user_data: dict, clock: Callable[[], datetime] = datetime.now):
         super().__init__()
@@ -48,6 +55,9 @@ class UsageTimeTracker(QObject):
         self._away: list[list[datetime | None]] = []  # when the window lost the focus, and got it back
         self._current_file_path: str = ""
         self._current_file_type: str = ""
+        self._source_name: str = ""
+        self._language: str = ""
+        self.screen_idle_minutes = SCREEN_IDLE_MINUTES
         self._session_start_time: datetime | None = None
         self._session_start_location: str = ""
         self._current_location: str = ""
@@ -56,6 +66,9 @@ class UsageTimeTracker(QObject):
         self._start_position_ms: int | None = None
         self._current_position_ms: int | None = None
         self._is_window_focused: bool = False
+        self._pages: set[int] = set()  # read in this segment, 1-based
+        self._page_since: datetime | None = None
+        self._page_counted = False  # it counts once, however long it stays open
 
         # Inactivity timer: keeps the active indicator fresh and closes idle segments
         self._inactivity_timer = QTimer(self)
@@ -83,13 +96,36 @@ class UsageTimeTracker(QObject):
 
     def set_window_focused(self, focused: bool) -> None:
         """Track window focus state."""
-        if self._session_start_time is not None and focused != self._is_window_focused:
+        if self._session_start_time is not None and focused != self._is_window_focused and self._needs_focus():
             if focused and self._away:
                 self._away[-1][1] = self._clock()
             elif not focused:
                 self._away.append([self._clock(), None])
         self._is_window_focused = focused
         self._update_active_status()
+
+    def _needs_focus(self) -> bool:
+        return self._current_file_type != SCREEN
+
+    def _idle_seconds(self) -> int:
+        return IDLE_TIMEOUT_SECONDS if self._needs_focus() else self.screen_idle_minutes * 60
+
+    @property
+    def current_source(self) -> tuple[str, str, str] | None:
+        """(path, file type, name) of what is open."""
+        return (self._current_file_path, self._current_file_type, self._source_name) if self._current_file_path else None
+
+    def set_language(self, language: str) -> None:
+        """The language being learned; time until now belongs to the one before."""
+        if language != self._language:
+            self.checkpoint()
+            self._language = language
+
+    def checkpoint(self) -> None:
+        """Save the time until now, and go on counting."""
+        if self._session_start_time is not None:
+            self._close_segment()
+            self.record_activity()
 
     @staticmethod
     def _doc_kind(file_path: str) -> str:
@@ -104,6 +140,7 @@ class UsageTimeTracker(QObject):
         # Start new session
         self._current_file_path = self._normalize_path(file_path)
         self._current_file_type = self._doc_kind(file_path)
+        self._source_name = os.path.basename(self._current_file_path)
         self._session_start_time = self._clock()
         self._session_start_location = "Page 1"
         self._current_location = "Page 1"
@@ -129,6 +166,7 @@ class UsageTimeTracker(QObject):
         # Start new session
         self._current_file_path = self._normalize_path(file_path)
         self._current_file_type = "video"
+        self._source_name = os.path.basename(self._current_file_path)
         self._session_start_time = self._clock()
         self._session_start_location = "00:00:00"
         self._current_location = "00:00:00"
@@ -145,6 +183,16 @@ class UsageTimeTracker(QObject):
         """Session end for video."""
         self.finalize_current_session()
 
+    def on_screen_started(self, title: str) -> None:
+        """Screen Miner was opened. ``title``: what is being played or watched, or ""."""
+        self.finalize_current_session()
+        self._source_name = title or "Screen Miner"
+        self._current_file_path = f"{SCREEN}:{title}"
+        self._current_file_type = SCREEN
+        self._begin_segment(self._clock())
+        self.session_started.emit(self._current_file_path, SCREEN)
+        self._update_active_status()
+
     def update_location(self, location: str) -> None:
         """Update current location (page number, video timestamp, etc.)."""
         self._current_location = location
@@ -152,6 +200,10 @@ class UsageTimeTracker(QObject):
     def set_pdf_page_index(self, page_index: int) -> None:
         """Track the current PDF page for analytics and location metadata."""
         normalized_index = max(0, int(page_index))
+        if normalized_index != self._current_page_index:
+            self._count_page()
+            self._page_since = self._clock()
+            self._page_counted = False
         self._current_page_index = normalized_index
         self._current_location = f"Page {normalized_index + 1}"
         if self._current_file_type in PAGE_FILE_TYPES and self._start_page_index is None:
@@ -173,7 +225,7 @@ class UsageTimeTracker(QObject):
         If the previous segment was closed for inactivity, this starts a new
         segment on the same file rather than being ignored.
         """
-        if not self._is_window_focused:
+        if not self._is_window_focused and self._needs_focus():
             return
 
         if not self._current_file_path:
@@ -198,7 +250,17 @@ class UsageTimeTracker(QObject):
         """
         self._session_start_time = start_time
         self._activity_buffer.clear()
-        self._away = [] if self._is_window_focused else [[start_time, None]]
+        self._away = [] if self._is_window_focused or not self._needs_focus() else [[start_time, None]]
+        self._pages = set()
+
+    def _count_page(self) -> None:
+        """The page shown until now was read, if that was long enough."""
+        if self._page_since is None or self._page_counted or self._session_start_time is None:
+            return
+        since = self._page_since.timestamp()
+        if sum(max(0.0, end - max(start, since)) for start, end in self._active_ranges()) >= SHORTEST_PAGE_SECONDS:
+            self._pages.add(self._current_page_index + 1)
+            self._page_counted = True
 
     def finalize_current_session(self) -> None:
         """Save the current segment and close the file context."""
@@ -215,6 +277,7 @@ class UsageTimeTracker(QObject):
             self._clear_segment()
             return
 
+        self._count_page()
         merged_windows = self._active_ranges()
         duration_seconds = int(sum(end - start for start, end in merged_windows))
         if duration_seconds <= SHORTEST_SESSION_SECONDS:
@@ -246,13 +309,15 @@ class UsageTimeTracker(QObject):
             self.get_today_usage_seconds(),
             self.get_total_usage_seconds()
         )
+        for record in session_records:
+            self.time_recorded.emit(record, sorted(self._pages) if record is session_records[-1] else [])
 
         self._clear_segment()
 
     def _build_session_record(self, start_time: datetime, end_time: datetime, duration_seconds: int) -> dict:
         elapsed_seconds = max(duration_seconds, max(0, int((end_time - start_time).total_seconds())))
         metadata = {
-            "source_name": os.path.basename(self._current_file_path) if self._current_file_path else "",
+            "source_name": self._source_name,
             "start_location": self._session_start_location,
             "end_location": self._current_location,
         }
@@ -270,6 +335,7 @@ class UsageTimeTracker(QObject):
             metadata["minutes_advanced"] = max(0.0, (end_position_ms - start_position_ms) / 60000.0)
 
         return {
+            **({"language": self._language} if self._language else {}),
             "file_path": self._current_file_path,
             "file_type": self._current_file_type,
             "start_time": start_time.isoformat(),
@@ -294,6 +360,9 @@ class UsageTimeTracker(QObject):
         self._activity_buffer.clear()
         self._current_file_path = ""
         self._current_file_type = ""
+        self._source_name = ""
+        self._page_since = None
+        self._page_counted = False
         self._session_start_time = None
         self._session_start_location = ""
         self._current_location = ""
@@ -311,7 +380,7 @@ class UsageTimeTracker(QObject):
         merged: list[list[float]] = []
         for mark in sorted([self._session_start_time, *self._activity_buffer]):
             start = mark.timestamp()
-            end = min(start + IDLE_TIMEOUT_SECONDS, now)
+            end = min(start + self._idle_seconds(), now)
             if merged and start <= merged[-1][1]:
                 merged[-1][1] = max(merged[-1][1], end)
             elif end > start:
@@ -359,7 +428,7 @@ class UsageTimeTracker(QObject):
             return
 
         time_since_last_activity = (self._clock() - max(self._activity_buffer)).total_seconds()
-        if time_since_last_activity > IDLE_TIMEOUT_SECONDS:
+        if time_since_last_activity > self._idle_seconds():
             # Close the idle segment but keep the file open so the user's
             # next action resumes tracking.
             self._close_segment()
@@ -400,24 +469,23 @@ class UsageTimeTracker(QObject):
 
         Active means:
         - Session is running (file is loaded)
-        - Window is focused
+        - Window is focused, except in Screen Miner
         - Recent activity within the idle timeout
         """
         if self._session_start_time is None:
             return False
 
-        if not self._is_window_focused:
+        if not self._is_window_focused and self._needs_focus():
             return False
 
         if not self._activity_buffer:
             return False
 
-        # Check if there's been activity in the last 2 minutes
         now = self._clock()
         last_activity = max(self._activity_buffer)
         time_since_last_activity = (now - last_activity).total_seconds()
 
-        return time_since_last_activity <= IDLE_TIMEOUT_SECONDS
+        return time_since_last_activity <= self._idle_seconds()
 
     def _update_active_status(self) -> None:
         """Update and emit active status if changed."""

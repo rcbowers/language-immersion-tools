@@ -35,6 +35,8 @@ from immersion_app.core.reading_layout import ReadingLayout
 from immersion_app.core.word_highlighter import HIGHLIGHTS, highlight_preferences
 from immersion_app.gui.theme import Theme
 from immersion_app.gui.widgets.known_choices_panel import LimitCombo
+from immersion_app.core.immersion_log.target import DEFAULT_SCREEN_IDLE, SCREEN_IDLE_MINUTES
+from immersion_app.gui.widgets.log_settings_panel import LogSettingsPanel
 from immersion_app.gui.widgets.no_scroll_combo import NoScrollComboBox
 from immersion_app.gui.widgets.shortcut_editor import ShortcutEditor
 from immersion_app.gui.widgets.text_options import TextOptions
@@ -87,6 +89,7 @@ class SettingsDialog(QDialog):
             ("reading", "Reading", self._build_reading_page),
             ("video", "Video", self._build_video_page),
             ("screen-miner", "Screen Miner", self._build_screen_miner_page),
+            ("log", "Immersion log", self._build_log_page),
             ("shortcuts", "Shortcuts", self._build_shortcuts_page),
             ("data", "Data", lambda form: self._build_data_page(form, data_folder)),
         ):
@@ -186,6 +189,7 @@ class SettingsDialog(QDialog):
             widget.setStyleSheet(get_style())
         self.shortcut_editor.refresh_theme()
         self.text_options.refresh_theme()
+        self.log_panel.refresh_theme()
 
     def _combo(self, editable: bool = False) -> QComboBox:
         combo = NoScrollComboBox()
@@ -345,6 +349,22 @@ class SettingsDialog(QDialog):
         self._add_note(form, "Invisible: a transparent window with only the original and translated lines. "
                              "Move the mouse over it for the controls; drag it to move it.")
 
+        self.screen_title_edit = QLineEdit()
+        self.screen_title_edit.setPlaceholderText("Such as the name of a game or a series")
+        self.screen_title_edit.setToolTip("Your study time is counted under this name")
+        self._style(self.screen_title_edit, Theme.get_input_style)
+        form.addRow("Now playing or watching", self.screen_title_edit)
+        self.screen_idle_combo = self._combo()
+        for minutes in SCREEN_IDLE_MINUTES:
+            self.screen_idle_combo.addItem(f"{minutes} minutes", minutes)
+        form.addRow("Count study time for", self.screen_idle_combo)
+        self._add_note(form, "After each capture or lookup, this much time counts as study time while Screen Miner is open. "
+                             "The app can't see whether you are still playing or watching.")
+
+    def _build_log_page(self, form: QFormLayout) -> None:
+        self.log_panel = LogSettingsPanel()
+        form.addRow(self.log_panel)
+
     def _build_shortcuts_page(self, form: QFormLayout) -> None:
         self.shortcut_editor = ShortcutEditor()
         self.shortcut_editor.changed.connect(self._on_shortcuts_changed)
@@ -397,6 +417,9 @@ class SettingsDialog(QDialog):
         self._select_data(self.theme_combo, values.get("theme_mode"))
         self.hotkey_edit.setText(values.get("hotkey", ""))
         self._select_data(self.scheme_combo, bool(values.get("invisible")))
+        self.screen_title_edit.setText(values.get("screen_title", ""))
+        self._select_data(self.screen_idle_combo, values.get("screen_idle_minutes", DEFAULT_SCREEN_IDLE))
+        self.log_panel.set_values(values, self._anki_language, self.learning_combo.currentText())
         self.shortcut_editor.set_overrides(values.get("shortcuts", {}))
         self.text_options.set_layout_choice(ReadingLayout.from_preferences(values))
         highlights = highlight_preferences(values)
@@ -421,6 +444,7 @@ class SettingsDialog(QDialog):
             return
         self._edited_profiles[self._anki_language] = self._anki_values()
         self._anki_language = language
+        self.log_panel.set_language(language, self.learning_combo.currentText())
         self._show_anki_profile(self._edited_profiles.get(language) or self._anki_profiles.get(language) or self._anki_values())
         self.refresh_anki_requested.emit(self.connect_url())
 
@@ -488,6 +512,9 @@ class SettingsDialog(QDialog):
             "theme_mode": self.theme_combo.currentData(),
             "hotkey": self.hotkey_edit.text().strip(),
             "invisible": self.scheme_combo.currentData(),
+            "screen_title": self.screen_title_edit.text().strip(),
+            "screen_idle_minutes": self.screen_idle_combo.currentData(),
+            **self.log_panel.values(),
             "shortcuts": self.shortcut_editor.overrides(),
             "highlight_words": self.highlight_combo.currentData(),
             "highlight_skip_common": self.skip_combo.currentData(),

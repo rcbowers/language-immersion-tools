@@ -26,6 +26,7 @@ class LookupController(QObject):
     """
 
     card_added = Signal()  # after a card was added or queued, so the panel can reset
+    word_looked_up = Signal(str)
     sources_changed = Signal()  # the recent-sources list changed
 
     def __init__(self, window, state: LookupState, anki_service, *, thread_pool: QThreadPool | None = None, parent=None):
@@ -152,6 +153,7 @@ class LookupController(QObject):
     def _on_word_translated(self, request_id, translation):
         if request_id == self._lookup_request:
             self.state.set_translation(translation)
+            self.word_looked_up.emit(self.state.word)
 
     def _on_lookup_failed(self, request_id: int, message: str):
         if request_id == self._lookup_request:

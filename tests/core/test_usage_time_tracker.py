@@ -576,3 +576,92 @@ class TestMidnightSplit:
         assert datetime.fromisoformat(sessions[0]["start_time"]).date() == (midnight - timedelta(days=1)).date()
         assert datetime.fromisoformat(sessions[1]["start_time"]).date() == midnight.date()
         assert empty_user_data["usage_time"]["total_seconds"] == 360
+
+
+@patch("immersion_app.core.usage_time_tracker.save_user_data")
+class TestScreenMiner:
+    """The game or video is in another window, so the focus doesn't matter and idle time is longer."""
+
+    def test_time_counts_after_each_capture(self, _save, empty_user_data):
+        tracker = _tracker(empty_user_data)
+        clock = tracker.clock
+        tracker.set_window_focused(False)
+        tracker.on_screen_started("Zelda")
+        for minutes in (4, 9, 30):  # the last one comes after a break
+            clock.pass_time(minutes * 60)
+            tracker._check_inactivity()
+            tracker.record_activity()
+        clock.pass_time(3 * 60)
+        tracker.finalize_current_session()
+        sessions = empty_user_data["usage_time"]["sessions"]
+        assert [session["duration_seconds"] // 60 for session in sessions] == [23, 3]
+        assert {session["file_type"] for session in sessions} == {"screen"}
+        assert sessions[0]["metadata"]["source_name"] == "Zelda"
+
+    def test_the_idle_time_can_be_changed(self, _save, empty_user_data):
+        tracker = _tracker(empty_user_data)
+        clock = tracker.clock
+        tracker.screen_idle_minutes = 5
+        tracker.on_screen_started("")
+        tracker.record_activity()
+        clock.pass_time(3600)
+        tracker.finalize_current_session()
+        session = empty_user_data["usage_time"]["sessions"][0]
+        assert (session["duration_seconds"], session["metadata"]["source_name"]) == (300, "Screen Miner")
+
+    def test_only_opening_it_counts_nothing(self, _save, empty_user_data):
+        tracker = _tracker(empty_user_data)
+        clock = tracker.clock
+        tracker.on_screen_started("")
+        clock.pass_time(3600)
+        tracker.finalize_current_session()
+        assert empty_user_data["usage_time"]["sessions"] == []
+
+    def test_a_book_opened_afterwards_needs_the_focus_again(self, _save, empty_user_data):
+        tracker = _tracker(empty_user_data)
+        tracker.on_screen_started("")
+        tracker.on_document_loaded("/tmp/book.pdf")
+        tracker.record_activity()
+        assert not tracker.is_currently_active()
+
+
+@patch("immersion_app.core.usage_time_tracker.save_user_data")
+class TestTimeForTheLog:
+    def _reader(self, user_data):
+        tracker = _tracker(user_data)
+        clock = tracker.clock
+        recorded = []
+        tracker.time_recorded.connect(lambda session, pages: recorded.append((session, pages)))
+        tracker.set_window_focused(True)
+        tracker.on_document_loaded("/tmp/book.pdf")
+        tracker.set_pdf_page_index(4)
+        return tracker, clock, recorded
+
+    def test_pages_that_were_only_passed_are_not_read(self, _save, empty_user_data):
+        tracker, clock, recorded = self._reader(empty_user_data)
+        for page, seconds in ((5, 60), (6, 2), (7, 2), (8, 30)):
+            clock.pass_time(seconds)
+            tracker.set_pdf_page_index(page)
+            tracker.record_activity()
+        clock.pass_time(5)
+        tracker.finalize_current_session()
+        assert [pages for _session, pages in recorded] == [[5, 8]]
+
+    def test_a_page_counts_once_across_checkpoints(self, _save, empty_user_data):
+        tracker, clock, recorded = self._reader(empty_user_data)
+        tracker.record_activity()
+        for _ in range(2):
+            clock.pass_time(30)
+            tracker.checkpoint()
+        assert [(session["duration_seconds"], pages) for session, pages in recorded] == [(30, [5]), (30, [])]
+        assert tracker.is_currently_active()
+
+    def test_time_belongs_to_the_language_learned_then(self, _save, empty_user_data):
+        tracker, clock, recorded = self._reader(empty_user_data)
+        tracker.set_language("es")
+        tracker.record_activity()
+        clock.pass_time(30)
+        tracker.set_language("ja")
+        clock.pass_time(40)
+        tracker.finalize_current_session()
+        assert [(session["language"], session["duration_seconds"]) for session, _pages in recorded] == [("es", 30), ("ja", 40)]

@@ -12,6 +12,6 @@ class ScreenMinerSettingsDialog(SettingsDialog):
         super().__init__(parent, languages=languages, data_folder=data_folder)
         self.setWindowTitle("Screen Miner settings")
         # These are about the main window, and restoring a backup restarts the app.
-        for name in ("reading", "video", "shortcuts", "data"):
+        for name in ("reading", "video", "log", "shortcuts", "data"):
             self.hide_page(name)
         self.show_page("screen-miner")

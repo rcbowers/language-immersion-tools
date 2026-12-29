@@ -91,6 +91,7 @@ def test_bad_values_are_normalised(state):
         "reading_font": "book",
         "reading_spacing": "book",
         "reading_width": "wide",
+        "log_enabled": False, "log_vault": "", "log_targets": {}, "screen_idle_minutes": 10,
     }
     assert data["analytics"] == {"cards_added_total": 7, "cards_added_by_day": {}, "vocabulary_seen": []}
     assert data["progress"] == {"completed_pages": {}, "completed_videos": {"a.mp4": True}, "bookmarks": {}, "layouts": {}}

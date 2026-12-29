@@ -5,6 +5,8 @@ All notable changes to Language Immersion Tools. Versions follow [semantic versi
 ## [Unreleased]
 
 ### Added
+- Desktop, *Tools → Log immersion*: drafts a log of the time, books, videos, pages, words added and words translated since the last log. Edit it, and it is added to a note in your Obsidian vault or another folder with Markdown notes, and as rows in one of its tables if you like. Switch it on in *Settings → Immersion log*, where each language has its own note, text format and table columns.
+- Screen Miner: study time is counted. Each capture or lookup counts as up to 10 minutes, which you can change in *Settings → Screen Miner*. Enter there what you're playing or watching to see its time by name in *Activity*.
 - *Tools → Words in a book or show* tells you how many of the different words of a book, a video or a whole folder of subtitles you know. A chart shows how common its words are in the language; click a bar to list them, mark words as known, learning or ignored, and export any list. Also on right-click in the library.
 - You decide what counts as known: words you made cards for, every word in your cards' sentences, the most common 500 to 5,000 words of the language (or your own number), words you mark by hand, and lists from a file. Counting runs in the background, and goes on where it stopped.
 - Reading and Video: choose which words are highlighted in *Settings → Reading*: words you made a card for, all words on your cards with their sentences, words you marked, new words, or nothing. Leave out the most common words of the language if you like (`highlight` and `highlight-skip-common` in `immersion_settings.py`).
